@@ -20,8 +20,13 @@ type CreateOptions = Parameters<typeof OpenCodeWorkerd.create>[0];
 
 export type HostOptions = Omit<CreateOptions, "instances">;
 
-/** The host interface both the promise SDK and this builder return. */
-export type HostInterface = OpenCodeWorkerd.Interface;
+/**
+ * The host interface both the promise SDK and this builder return.
+ *
+ * The embedded host is built without a Durable Object `state`, so it never
+ * accepts a hibernating machine link and has nothing to forward a socket to.
+ */
+export type HostInterface = Omit<OpenCodeWorkerd.Interface, keyof OpenCodeWorkerd.Hibernation>;
 
 export async function createHost(options: HostOptions): Promise<HostInterface> {
 	const { plugins = [], ...rest } = options;
@@ -55,6 +60,10 @@ export async function createHost(options: HostOptions): Promise<HostInterface> {
 		sessions: client.session,
 		events: client.event,
 		plugin: Object.assign(register, client.plugin),
+		fetch: host.handler,
+		alarm: async () => {
+			await host.runtime.runPromise(host.workspace.suspendIdle());
+		},
 		close: host.close,
 		[Symbol.asyncDispose]: host.close,
 	};

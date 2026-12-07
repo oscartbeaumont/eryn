@@ -34,10 +34,9 @@ const BASE_CONFIG = {
 	websearch: { provider: "random" },
 	agents: { title: { disabled: true } },
 	experimental: {
-		schedules: true,
-		mcp_events: true,
 		full_codemode: true,
-		all_flags: true,
+		codemode_agents: true,
+		mcp_skills: true,
 	},
 } as const;
 
@@ -231,6 +230,13 @@ function assembleConfig(
 	} = user;
 	const extraPermissions = Array.isArray(userPermissions) ? (userPermissions as Schema.Json[]) : [];
 	const inlineCommands = record(userCommands) ?? {};
+	const userFlags = { ...record(userExperimental) };
+
+	// An older seed wrote flags this version removed; dropping them here reaches
+	// servers seeded before the upgrade, which `writeIfAbsent` would never rewrite.
+	delete userFlags.schedules;
+	delete userFlags.mcp_events;
+	delete userFlags.all_flags;
 
 	const config = {
 		...BASE_CONFIG,
@@ -242,11 +248,10 @@ function assembleConfig(
 		} as never,
 		experimental: {
 			...BASE_CONFIG.experimental,
-			...record(userExperimental),
-			schedules: true,
-			mcp_events: true,
+			...userFlags,
 			full_codemode: true,
-			all_flags: true,
+			codemode_agents: true,
+			mcp_skills: true,
 		} as never,
 		autoupdate: false,
 	} as Mutable<Configuration>;
