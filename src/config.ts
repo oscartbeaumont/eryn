@@ -71,10 +71,10 @@ export const KEYS = {
 	link: "link:",
 	/** A sign-in with an external MCP server, sealed. */
 	mcpAuth: "mcp:auth:",
-	/** An OpenCode session id for one channel project. */
-	session: "session:",
-	/** A channel's project configuration and activity bookkeeping. */
+	/** A conversation's binding, in Hub. */
 	channel: "channel:",
+	/** A conversation's OpenCode session and message watch, in the Server. */
+	project: "project:",
 	/** One messaging provider connection, sealed. */
 	messaging: "messaging:",
 	/** Which channel an OpenCode session belongs to, so a tool can default. */

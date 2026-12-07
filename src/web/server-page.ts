@@ -2,6 +2,9 @@
 
 import { escapeHtml, errorBox, html, okBox, page, topBar } from "./pages.ts";
 import type { ServerPolicy } from "../core/policy.ts";
+import type { PublicLink, PublicPlugin } from "../core/schema.ts";
+import type { Automation, DiscordDirectory, ServerStatus } from "../server/do.ts";
+import type { Conversation, PendingOAuth } from "../server/models.ts";
 
 export interface ServerPageData {
 	readonly email: string;
@@ -9,43 +12,18 @@ export interface ServerPageData {
 	readonly name: string;
 	readonly model: string;
 	readonly ready: boolean;
-	readonly channels: ReadonlyArray<{
-		readonly id: string;
-		readonly provider: string;
-		readonly name?: string;
-		readonly enabled: boolean;
-	}>;
-	messaging: {
-		discord?: { configured?: boolean; guildId?: string; guildName?: string };
-		imessage?: { configured?: boolean; fromNumber?: string };
-		webhookUrl?: string;
-	};
-	readonly providers: ReadonlyArray<{ integrationID: string; method: string }>;
-	readonly links: ReadonlyArray<{ id: string; name: string; url: string }>;
-	readonly mcp: ReadonlyArray<{ name: string; status: string; error?: string }>;
+	readonly conversations: readonly Conversation[];
+	readonly messaging: ServerStatus["messaging"];
+	readonly providers: ServerStatus["providers"];
+	readonly links: readonly PublicLink[];
+	readonly mcp: ServerStatus["mcp"];
 	readonly policy: ServerPolicy;
-	readonly discordRoles: ReadonlyArray<{ id: string; name: string }>;
-	readonly models: ReadonlyArray<{ id: string; name: string }>;
-	readonly automations: ReadonlyArray<{
-		channelId: string;
-		channelName?: string;
-		id: string;
-		name: string;
-		status: string;
-		runCount: number;
-	}>;
-	readonly oauth?: {
-		readonly integrationID: string;
-		readonly attemptID: string;
-		readonly url: string;
-		readonly instructions: string;
-		readonly mode: string;
-	};
-	readonly claim?: string;
-	readonly plugins: ReadonlyArray<{ id: string; name: string; version: string; enabled: boolean }>;
-	readonly guilds: ReadonlyArray<{ id: string; name: string }>;
-	readonly guild?: string;
-	readonly guildChannels: ReadonlyArray<{ id: string; name: string }>;
+	/** The bound guild's channels and roles; empty until Discord is connected. */
+	readonly discord: DiscordDirectory;
+	readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+	readonly automations: readonly Automation[];
+	readonly oauth?: PendingOAuth;
+	readonly plugins: readonly PublicPlugin[];
 	readonly error?: string;
 	readonly ok?: string;
 }
@@ -68,16 +46,16 @@ function option(value: string, label: string, selected = false): string {
 
 export function serverPage(data: ServerPageData): Response {
 	const base = "/app/servers/" + encodeURIComponent(data.id);
-	const discordConfigured = data.messaging.discord?.configured === true;
-	const imessageConfigured = data.messaging.imessage?.configured === true;
+	const guild = data.messaging.discord;
+	const imessageConfigured = data.messaging.imessage !== undefined;
 
-	const channelRows = data.channels.length
+	const channelRows = data.conversations.length
 		? '<ul class="items">' +
-			data.channels
+			data.conversations
 				.map(
 					(channel) =>
 						"<li><div><code>" +
-						escapeHtml(channel.id) +
+						escapeHtml(channel.channelId) +
 						"</code> " +
 						'<span class="faint">' +
 						escapeHtml(channel.provider) +
@@ -85,53 +63,41 @@ export function serverPage(data: ServerPageData): Response {
 						'</span></div><form method="post" action="' +
 						base +
 						'/channels/detach" class="inline"><input type="hidden" name="channelId" value="' +
-						escapeHtml(channel.id) +
+						escapeHtml(channel.channelId) +
 						'"><button class="ghost" type="submit">Disconnect</button></form></li>',
 				)
 				.join("") +
 			"</ul>"
 		: '<p class="muted">No conversations connected.</p>';
 
-	const discord = data.guilds.length
-		? section(
-				"Discord",
-				[
-					'<form method="post" action="' + base + '/messaging/discord">',
-					'<label for="guildId">Guild</label>',
-					'<select id="guildId" name="guildId" required>',
-					data.guilds
-						.map((guild) =>
-							option(guild.id, guild.name, data.messaging.discord?.guildId === guild.id),
-						)
-						.join(""),
-					"</select>",
-					'<button type="submit">Save Discord server</button>',
-					"</form>",
-					discordConfigured
-						? '<p class="faint">Connected to guild <code>' +
-							escapeHtml(data.messaging.discord?.guildId ?? "") +
-							'</code>. <a href="/install?guild=' +
-							encodeURIComponent(data.messaging.discord?.guildId ?? "") +
-							'">Grant permissions</a></p>'
-						: '<p class="faint">Install the bot in a guild, then choose it here. <a href="/install">Add to Discord</a></p>',
-				].join(""),
-			)
-		: '<section class="card"><h2>Discord</h2><p class="muted">Discord is not reachable. Check DISCORD_BOT_TOKEN.</p></section>';
+	// Discord's own "add bot" screen lists only the servers this person
+	// manages, and its answer is what binds the guild: nothing here lists the
+	// guilds the shared bot is in.
+	const discord = section(
+		"Discord",
+		[
+			guild
+				? '<p class="muted">Connected to <strong>' +
+					escapeHtml(guild.guildName ?? guild.guildId) +
+					'</strong>. <a href="/install?guild=' +
+					encodeURIComponent(guild.guildId) +
+					'">Grant missing permissions</a></p>'
+				: '<p class="muted">Add Eryn to a Discord server you manage. Discord shows only the servers you can manage.</p>',
+			'<form method="post" action="' + base + '/messaging/discord">',
+			'<button type="submit">' + (guild ? "Connect a different server" : "Connect Discord") + "</button>",
+			"</form>",
+		].join(""),
+	);
 
 	const discordChannels =
-		discordConfigured && data.guildChannels.length
+		guild && data.discord.channels.length
 			? '<form method="post" action="' +
 				base +
 				'/channels/attach">' +
 				'<input type="hidden" name="provider" value="discord">' +
-				'<input type="hidden" name="containerId" value="' +
-				escapeHtml(data.messaging.discord?.guildId ?? "") +
-				'">' +
 				'<label for="discordChannel">Connect a channel</label>' +
 				'<select id="discordChannel" name="channelId" required>' +
-				data.guildChannels
-					.map((channel) => option(channel.id, "#" + channel.name))
-					.join("") +
+				data.discord.channels.map((channel) => option(channel.id, "#" + (channel.name ?? channel.id))).join("") +
 				"</select>" +
 				'<label for="discordChannelName">Name</label>' +
 				'<input id="discordChannelName" name="name" placeholder="Optional">' +
@@ -223,28 +189,28 @@ export function serverPage(data: ServerPageData): Response {
 
 	const profiles = data.policy.profiles;
 	const allRoles = [
-		...data.discordRoles,
+		...data.discord.roles,
 		...data.policy.roles
-			.filter((role) => !data.discordRoles.some((discord) => discord.id === role.roleId))
+			.filter((role) => !data.discord.roles.some((discord) => discord.id === role.roleId))
 			.map((role) => ({ id: role.roleId, name: role.roleName })),
 	];
-	const channelOverrideRows = data.channels
+	const channelOverrideRows = data.conversations
 		.map((channel) => {
-			const override = data.policy.channelOverrides?.[channel.id];
+			const override = data.policy.channelOverrides?.[channel.channelId];
 			const value = override ? JSON.stringify(override, null, 2) : "";
 
 			return (
 				'<div class="card"><strong>' +
-				escapeHtml(channel.name ?? channel.id) +
+				escapeHtml(channel.name ?? channel.channelId) +
 				'</strong> <span class="faint">' +
 				escapeHtml(channel.provider) +
 				"</span>" +
 				'<label for="channel-' +
-				escapeHtml(channel.id) +
+				escapeHtml(channel.channelId) +
 				'">Channel overrides (JSON, optional)</label><textarea id="channel-' +
-				escapeHtml(channel.id) +
+				escapeHtml(channel.channelId) +
 				'" name="channel:' +
-				escapeHtml(channel.id) +
+				escapeHtml(channel.channelId) +
 				'">' +
 				escapeHtml(value) +
 				"</textarea></div>"
@@ -255,7 +221,7 @@ export function serverPage(data: ServerPageData): Response {
 	const access = section(
 		"Access",
 		[
-			'<p class="muted">The Discord guild owner always has full access. Every other role starts blocked until you map it to a profile. iMessage numbers are trusted.</p>',
+			'<p class="muted">Whoever connected Discord, and the iMessage owner number, always have full access. Everyone else starts blocked until you map a role to a profile.</p>',
 			'<form method="post" action="' + base + '/access/save">',
 			'<label for="defaultProfile">Default profile for unmapped roles</label>',
 			'<select id="defaultProfile" name="defaultProfile">',
@@ -274,9 +240,9 @@ export function serverPage(data: ServerPageData): Response {
 								'<div class="card"><input type="hidden" name="rolename:' +
 								escapeHtml(role.id) +
 								'" value="' +
-								escapeHtml(role.name) +
+								escapeHtml(role.name ?? role.id) +
 								'"><strong>' +
-								escapeHtml(role.name) +
+								escapeHtml(role.name ?? role.id) +
 								'</strong><label for="role-' +
 								escapeHtml(role.id) +
 								'">Profile</label><select id="role-' +
@@ -306,7 +272,7 @@ export function serverPage(data: ServerPageData): Response {
 						})
 						.join("") +
 					"</div>"
-				: '<p class="faint">Connect Discord and install the bot to see its roles.</p>',
+				: '<p class="faint">Connect Discord to see its roles.</p>',
 			channelOverrideRows,
 			'<button type="submit">Save access</button>',
 			"</form>",
@@ -349,17 +315,6 @@ export function serverPage(data: ServerPageData): Response {
 				.join("") +
 			"</ul>"
 		: '<p class="muted">No automations. Ask Eryn to schedule something in a conversation.</p>';
-
-	const claimCard = data.claim
-		? section(
-				"Finish in Discord",
-				[
-					'<p class="muted">Binding a Discord server proves you can manage it, and only Discord can say that. Run this in the server:</p>',
-					'<pre><code>/eryn claim ' + escapeHtml(data.claim) + "</code></pre>",
-					'<p class="faint">The code expires in fifteen minutes. Anyone with Manage Server can run it.</p>',
-				].join(""),
-			)
-		: "";
 
 	const oauthCard = data.oauth
 		? section(
@@ -504,7 +459,6 @@ export function serverPage(data: ServerPageData): Response {
 		errorBox(data.error),
 		okBox(data.ok),
 		'<div class="grid" style="margin-top:1rem">',
-		claimCard,
 		discord,
 		imessage,
 		"</div>",

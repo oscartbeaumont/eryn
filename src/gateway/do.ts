@@ -3,21 +3,17 @@
  *
  * One object holds the sharded socket and nothing else. It maps a guild to the
  * Eryn server that bound it and forwards normalised messages to that server's
- * Hub. It never builds an agent, so a socket restart cannot interrupt a turn.
+ * `inbound` method. It also keeps the per-guild permission cache the Discord
+ * provider asks for its speaker checks. It never builds an agent, so a socket
+ * restart cannot interrupt a turn.
  */
 
-import { DurableObject } from "cloudflare:workers";
-import { Schema } from "effect";
-
 import { KEYS, configuredOrigin, log, optional } from "../config.ts";
-import { newId } from "../core/ids.ts";
-import { body, failure, json } from "../core/http.ts";
-import { stringField, toJsonObject } from "../json.ts";
 import { InboundMessageSchema } from "../core/schema.ts";
-import { ORIGIN_HEADER, deployRestart, withDeploy, withOrigin } from "../deploy.ts";
-import { describeError } from "../errors.ts";
+import { botError, describeError } from "../errors.ts";
 import { discordRest } from "../discord/api.ts";
-import { controlCall } from "../platform/clients.ts";
+import { fromObject } from "../platform/clients.ts";
+import { RpcObject } from "../platform/object.ts";
 import { DiscordAuthority } from "../discord/authority.ts";
 import { DiscordSocket } from "../discord/socket.ts";
 import type { DiscordModal } from "../discord/components.ts";
@@ -28,29 +24,15 @@ import type {
 	DiscordMessage,
 	DiscordSocketHandlers,
 } from "../discord/socket.ts";
+import type { ChannelRef } from "../providers/types.ts";
 
-const WAKE_PATH = "/wake";
-const INTERACTION_PATH = "/interaction";
-const REGISTER_PATH = "/register";
-const UNREGISTER_PATH = "/unregister";
+/** A speaker's Discord capabilities in one channel. */
+export type Capabilities = Awaited<ReturnType<DiscordAuthority["scopeCapabilities"]>>;
 
 const KEEPALIVE_MS = 120_000;
 
-const RegisterSchema = Schema.Struct({ guildId: Schema.String, serverId: Schema.String });
-
-const UnregisterSchema = Schema.Struct({ guildId: Schema.String });
-
-interface FormSubmitBody {
-	approvalId: string;
-	values: Record<string, string>;
-	userId?: string;
-}
-
-const AuthoritySchema = Schema.Struct({
-	guildId: Schema.String,
-	userId: Schema.String,
-	channelId: Schema.String,
-});
+/** Text and announcement channels: the ones a conversation can happen in. */
+const TEXT_TYPES = new Set([0, 5]);
 
 /** The commands this build registers. */
 const COMMANDS = [
@@ -60,12 +42,6 @@ const COMMANDS = [
 		description: "Eryn",
 		options: [
 			{ type: 1, name: "setup", description: "Open this server's settings" },
-			{
-				type: 1,
-				name: "claim",
-				description: "Bind this Discord server to an Eryn server with a code",
-				options: [{ type: 3, name: "code", description: "The code from the Eryn settings page", required: true }],
-			},
 			{ type: 1, name: "stop", description: "Stop the current run" },
 			{ type: 1, name: "compact", description: "Compact this conversation" },
 			{
@@ -118,15 +94,13 @@ function attachmentsOf(message: DiscordMessage) {
 	});
 }
 
-export class Gateway extends DurableObject<Env> {
+export class Gateway extends RpcObject {
 	private readonly token: string;
 	private readonly rest: ReturnType<typeof discordRest>;
 	private socket: DiscordSocket | undefined;
 	private botUserId: string | undefined;
-	private origin: string | undefined;
 	private commandsRegistered = false;
 	private active = 0;
-	private restartPending = false;
 
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env);
@@ -154,96 +128,75 @@ export class Gateway extends DurableObject<Env> {
 			});
 	}
 
-	async fetch(request: Request): Promise<Response> {
-		const path = new URL(request.url).pathname;
-		const origin = request.headers.get(ORIGIN_HEADER);
-
-		if (origin) this.origin = origin.replace(/\/$/, "");
-		if (await deployRestart(this.ctx.storage, request, this.env)) this.restartPending = true;
-
-		try {
-			if (path === WAKE_PATH) return await this.wake();
-			if (path === INTERACTION_PATH && request.method === "POST") return await this.interactionRequest(request);
-			if (path === REGISTER_PATH && request.method === "POST") return await this.register(request);
-			if (path === "/authority" && request.method === "POST") return await this.authority(request);
-			if (path === UNREGISTER_PATH && request.method === "POST") return await this.unregister(request);
-			return failure("Not found.", 404);
-		} catch (error) {
-			log("gateway", "route failed: " + describeError(error));
-
-			return failure("The gateway could not answer.", 500);
-		}
-	}
-
-	async alarm(): Promise<void> {
+	override async alarm(): Promise<void> {
 		if (this.restartPending) {
-			if (this.active > 0) {
-				await this.ctx.storage.setAlarm(Date.now() + 5_000);
+			// A message being forwarded finishes before the socket goes.
+			if (this.active > 0) return await this.ctx.storage.setAlarm(Date.now() + 5_000);
 
-				return;
-			}
-
-			this.ctx.abort("deploy changed", { retryAlarm: true });
-
-			return;
+			return await super.alarm();
 		}
 
 		await this.keepAlive();
 	}
 
-	private async wake(): Promise<Response> {
+	/** Make sure the socket is up. The Worker's cron calls this. */
+	async wake(): Promise<{ connected: boolean; guilds: number }> {
 		await this.keepAlive();
+		const index = await this.ctx.storage.list<string>({ prefix: KEYS.guildIndex });
 
-		return json({ ok: true, connected: this.socket?.open ?? false, guilds: await this.guildCount() });
+		return { connected: this.socket?.open ?? false, guilds: index.size };
 	}
 
-	private async guildCount(): Promise<number> {
-		const index = await this.ctx.storage.list<boolean>({ prefix: KEYS.guildIndex });
-
-		return index.size;
+	/** One interaction the Worker verified. */
+	async interaction(interaction: DiscordInteraction): Promise<void> {
+		await this.knownOrigin();
+		await this.onInteraction(interaction);
 	}
 
-	private async register(request: Request): Promise<Response> {
-		const input = await body(request, RegisterSchema);
+	/** Route a guild's messages to an Eryn server. A guild belongs to one server. */
+	async register(guildId: string, serverId: string, previousGuildId?: string): Promise<void> {
+		const owner = await this.ctx.storage.get<string>(KEYS.guildIndex + guildId);
 
-		if (input instanceof Response) return input;
-		const previous = await this.ctx.storage.get<string>(KEYS.guildIndex + input.guildId);
-
-		if (previous && previous !== input.serverId) {
-			return failure("That Discord server is already bound to another Eryn server.", 409);
-		}
-
-		await this.ctx.storage.put(KEYS.guildIndex + input.guildId, input.serverId);
+		if (owner && owner !== serverId) throw botError("That Discord server is already connected to another Eryn server.");
+		if (previousGuildId && previousGuildId !== guildId) await this.ctx.storage.delete(KEYS.guildIndex + previousGuildId);
+		await this.ctx.storage.put(KEYS.guildIndex + guildId, serverId);
 		await this.ensureCommands();
-
-		return json({ ok: true });
 	}
 
-	private async unregister(request: Request): Promise<Response> {
-		const input = await body(request, UnregisterSchema);
+	/**
+	 * What a member may do in one channel of a guild, or undefined when the
+	 * channel is not in that guild: a channel elsewhere is not this server's to
+	 * grant, whatever the member may do there.
+	 */
+	async authority(guildId: string, userId: string, channelId: string): Promise<Capabilities | undefined> {
+		const channel = await this.rest.channel(channelId).catch(() => undefined);
 
-		if (input instanceof Response) return input;
-		await this.ctx.storage.delete(KEYS.guildIndex + input.guildId);
+		if (channel?.guild_id !== guildId) return undefined;
 
-		return json({ ok: true });
+		return await this.authorityFor(guildId).scopeCapabilities(userId, channel);
 	}
 
-	private async authority(request: Request): Promise<Response> {
-		const input = await body(request, AuthoritySchema);
+	/** The text channels or active threads in a guild that a member can see. */
+	async visible(guildId: string, userId: string, kind: "channels" | "threads"): Promise<ChannelRef[]> {
+		const listed =
+			kind === "channels"
+				? (await this.rest.guildChannels(guildId)).filter((channel) => TEXT_TYPES.has(channel.type ?? 0))
+				: await this.rest.activeThreads(guildId);
+		const visible = await this.authorityFor(guildId).filterVisible(userId, listed);
 
-		if (input instanceof Response) return input;
-		const channel = await this.rest.channel(input.channelId).catch(() => undefined);
+		return visible.map((channel) => ({ id: channel.id, name: channel.name ?? "" }));
+	}
 
-		if (!channel) return json({ ok: false, error: "That channel does not exist." });
-
-		let authority = this.authorities.get(input.guildId);
+	/** The permission cache for one guild, shared by every check against it. */
+	private authorityFor(guildId: string): DiscordAuthority {
+		let authority = this.authorities.get(guildId);
 
 		if (!authority) {
-			authority = new DiscordAuthority(this.rest, input.guildId);
-			this.authorities.set(input.guildId, authority);
+			authority = new DiscordAuthority(this.rest, guildId);
+			this.authorities.set(guildId, authority);
 		}
 
-		return json({ ok: true, capabilities: await authority.scopeCapabilities(input.userId, channel) });
+		return authority;
 	}
 
 	/** Whether the person who ran a slash command holds a capability here. */
@@ -256,77 +209,12 @@ export class Gateway extends DurableObject<Env> {
 		const channelId = interaction.channel_id;
 
 		if (!actor || !channelId) return false;
-		let authority = this.authorities.get(guildId);
-
-		if (!authority) {
-			authority = new DiscordAuthority(this.rest, guildId);
-			this.authorities.set(guildId, authority);
-		}
-
 		const channel = await this.rest.channel(channelId).catch(() => undefined);
 
 		if (!channel) return false;
-		const capabilities = await authority.scopeCapabilities(actor, channel);
+		const capabilities = await this.authorityFor(guildId).scopeCapabilities(actor, channel);
 
 		return capabilities[capability];
-	}
-
-	/**
-	 * Bind this guild to an Eryn server.
-	 *
-	 * A deployment-wide bot token is in every guild, so which guild is not proof
-	 * of anything. The code comes from the settings page and the claim is
-	 * accepted only from someone with Manage Server here, which is the one place
-	 * Discord can vouch for the person asking.
-	 */
-	private async claim(interaction: DiscordInteraction, guildId: string): Promise<void> {
-		const code = optionValue(subOptions(interaction), "code") ?? "";
-		const actor = interaction.member?.user?.id ?? interaction.user?.id;
-		const reply = async (text: string) =>
-			await this.rest.interactionReply(interaction.id, interaction.token, text);
-
-		if (!actor) return await reply("Could not identify you.");
-		if (!code.trim()) return await reply("Include the code from the Eryn settings page.");
-
-		const claim = await controlCall(this.env, "/claim/get", { code: code.trim() });
-
-		if (!claim.ok) {
-			return await reply(
-				typeof claim.data.error === "string" ? claim.data.error : "That code is not valid.",
-			);
-		}
-
-		if (claim.data.guildId !== guildId) {
-			return await reply("That code belongs to a different Discord server.");
-		}
-
-		let authority = this.authorities.get(guildId);
-
-		if (!authority) {
-			authority = new DiscordAuthority(this.rest, guildId);
-			this.authorities.set(guildId, authority);
-		}
-
-		if (!(await authority.canManageGuild(actor))) {
-			return await reply("You need Manage Server here to connect Eryn.");
-		}
-
-		const serverId = String(claim.data.serverId ?? "");
-		const confirmed = await this.toServer(serverId, "/messaging/discord/confirm", {
-			guildId,
-			code: code.trim(),
-			ownerDiscordId: actor,
-		}).catch(() => undefined);
-
-		if (confirmed?.ok !== true) {
-			return await reply(
-				typeof confirmed?.error === "string"
-					? confirmed.error
-					: "That Eryn server could not be connected.",
-			);
-		}
-
-		await reply("Eryn is connected to this Discord server.");
 	}
 
 	private async keepAlive(): Promise<void> {
@@ -421,17 +309,7 @@ export class Gateway extends DurableObject<Env> {
 			channelName,
 		});
 
-		const consumed = await this.toServer(serverId, "/consume", {
-			channel: message.channel_id,
-			text: outbound.text,
-			userId: message.author?.id,
-		});
-
-		if (consumed?.consumed === true) return;
-		const ingested = await this.toHub(serverId, "/ingest", { message: outbound });
-
-		if (ingested?.ignored === true) return;
-		await this.toServer(serverId, "/nudge", { message: outbound });
+		await this.server(serverId).inbound(outbound);
 	}
 
 	private channelNames = new Map<string, string>();
@@ -484,15 +362,6 @@ export class Gateway extends DurableObject<Env> {
 		if (channel.name) this.channelNames.set(channel.id, channel.name);
 	}
 
-	private async interactionRequest(request: Request): Promise<Response> {
-		const body = await request.json().catch(() => undefined);
-
-		if (!body || typeof body !== "object") return failure("Bad interaction.");
-		await this.onInteraction(body as DiscordInteraction);
-
-		return json({ ok: true });
-	}
-
 	private async onInteraction(interaction: DiscordInteraction): Promise<void> {
 		if (interaction.type === 3) return await this.onComponent(interaction);
 		if (interaction.type === 5) return await this.onModal(interaction);
@@ -504,12 +373,6 @@ export class Gateway extends DurableObject<Env> {
 		const sub = interaction.data?.options?.[0]?.name ?? "help";
 		const serverId = await this.ctx.storage.get<string>(KEYS.guildIndex + guildId);
 		const origin = configuredOrigin(this.env) ?? this.origin;
-
-		if (sub === "claim") {
-			await this.claim(interaction, guildId);
-
-			return;
-		}
 
 		if (sub === "setup") {
 			const target = serverId
@@ -538,7 +401,7 @@ export class Gateway extends DurableObject<Env> {
 				);
 			}
 
-			if (serverId) await this.toServer(serverId, "/compact", { channelId: interaction.channel_id });
+			if (serverId && interaction.channel_id) await this.server(serverId).compact(interaction.channel_id);
 			await this.rest.interactionReply(interaction.id, interaction.token, "Compacting this conversation.");
 
 			return;
@@ -556,44 +419,35 @@ export class Gateway extends DurableObject<Env> {
 			const commandName = optionValue(subOptions(interaction), "name");
 			const argumentsText = optionValue(subOptions(interaction), "arguments") ?? "";
 
-			if (!serverId || !commandName) {
+			if (!serverId || !commandName || !interaction.channel_id) {
 				await this.rest.interactionReply(interaction.id, interaction.token, "Name the command to run.");
 
 				return;
 			}
 
-			const result = await this.toServer(serverId, "/command", {
-				channelId: interaction.channel_id,
-				command: commandName,
-				text: argumentsText,
-			});
+			const started = await this.server(serverId)
+				.command(interaction.channel_id, commandName, argumentsText)
+				.catch(() => false);
 
 			await this.rest.interactionReply(
 				interaction.id,
 				interaction.token,
-				result?.ok === true ? "Running " + commandName + "." : "That command could not be started.",
+				started ? "Running " + commandName + "." : "That command could not be started.",
 			);
 
 			return;
 		}
 
 		if (sub === "commands") {
-			if (!serverId) {
+			if (!serverId || !interaction.channel_id) {
 				await this.rest.interactionReply(interaction.id, interaction.token, "Connect this server first.");
 
 				return;
 			}
 
-			const result = await this.toServer(serverId, "/commands", { channelId: interaction.channel_id });
-			const commands = Array.isArray(result?.commands) ? result.commands : [];
+			const commands = await this.server(serverId).commands(interaction.channel_id);
 			const text = commands.length
-				? commands
-						.map((entry) => {
-							const command = toJsonObject(entry as never);
-
-							return "/eryn command " + (stringField(command, "name") ?? "?");
-						})
-						.join("\n")
+				? commands.map((command) => "/eryn command " + command.name).join("\n")
 				: "No commands in this project.";
 
 			await this.rest.interactionReply(interaction.id, interaction.token, text);
@@ -622,7 +476,7 @@ export class Gateway extends DurableObject<Env> {
 				);
 			}
 
-			if (serverId) await this.toServer(serverId, "/interrupt", { channelId: interaction.channel_id });
+			if (serverId && interaction.channel_id) await this.server(serverId).interrupt(interaction.channel_id);
 			await this.rest.interactionReply(interaction.id, interaction.token, "Stopped.");
 
 			return;
@@ -662,7 +516,7 @@ export class Gateway extends DurableObject<Env> {
 			return;
 		}
 
-		await this.toServer(serverId, "/approval", { approvalId: id, decision, userId });
+		await this.server(serverId).approval(id, decision, userId);
 		await this.rest.interactionDeferUpdate(interaction.id, interaction.token);
 	}
 
@@ -679,8 +533,8 @@ export class Gateway extends DurableObject<Env> {
 			return;
 		}
 
-		const definition = await this.toServer(serverId, "/form/definition", { approvalId });
-		const fields = Array.isArray(definition?.fields) ? definition.fields : [];
+		const definition = await this.server(serverId).formDefinition(approvalId);
+		const fields = definition?.fields ?? [];
 
 		if (!definition || fields.length === 0 || fields.length > 5) {
 			await this.rest.interactionReply(interaction.id, interaction.token, "This form is no longer available.");
@@ -688,29 +542,17 @@ export class Gateway extends DurableObject<Env> {
 			return;
 		}
 
-		const inputs = fields.flatMap((raw) => {
-			const field = toJsonObject(raw as never);
-
-			if (!field || typeof field.key !== "string") return [];
-			const title = (typeof field.title === "string" ? field.title : field.key).slice(0, 45);
-			const type = typeof field.type === "string" ? field.type : "string";
-
-			return [
-				{
-					type: 4 as const,
-					custom_id: field.key,
-					label: title || "Answer",
-					style: type === "string" ? (2 as const) : (1 as const),
-					required: field.required !== false,
-					max_length: type === "string" ? 4_000 : 100,
-				},
-			];
-		});
-
-		if (inputs.length === 0) return;
+		const inputs = fields.map((field) => ({
+			type: 4 as const,
+			custom_id: field.key,
+			label: (field.title ?? field.key).slice(0, 45) || "Answer",
+			style: field.type === "string" ? (2 as const) : (1 as const),
+			required: field.required,
+			max_length: field.type === "string" ? 4_000 : 100,
+		}));
 		const modal: DiscordModal = {
 			custom_id: "form:" + approvalId,
-			title: (typeof definition.title === "string" ? definition.title : "Input needed").slice(0, 45),
+			title: definition.title.slice(0, 45),
 			components: inputs.map((input) => ({ type: 1, components: [input] })),
 		};
 
@@ -741,46 +583,11 @@ export class Gateway extends DurableObject<Env> {
 
 		const userId = interaction.member?.user?.id ?? interaction.user?.id;
 
-		const body: FormSubmitBody = {
-			approvalId,
-			values,
-		};
-
-		if (userId) body.userId = userId;
-		await this.toServer(serverId, "/form/submit", body);
+		await this.server(serverId).formSubmit(approvalId, values, userId);
 		await this.rest.interactionDeferUpdate(interaction.id, interaction.token);
 	}
 
-	private async toHub(serverId: string, path: string, payload: unknown): Promise<Schema.JsonObject | undefined> {
-		const stub = this.env.HUB.get(this.env.HUB.idFromName(serverId));
-		const response = await stub.fetch("https://hub.internal" + path, withDeploy(this.env, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(payload),
-		}));
-
-		if (!response.ok) log("gateway", "hub returned HTTP " + response.status);
-
-		return toJsonObject((await response.json().catch(() => undefined)) as never);
-	}
-
-	private async toServer(serverId: string, path: string, payload: unknown): Promise<Schema.JsonObject | undefined> {
-		const stub = this.env.SERVER.get(this.env.SERVER.idFromName(serverId));
-		const init = withDeploy(this.env, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(payload),
-		});
-		const response = await stub.fetch(
-			"https://server.internal" + path,
-			this.origin ? withOrigin(init, this.origin) : init,
-		);
-
-		if (!response.ok) log("gateway", "server returned HTTP " + response.status);
-
-		return toJsonObject((await response.json().catch(() => undefined)) as never);
+	private server(serverId: string) {
+		return fromObject(this.env, configuredOrigin(this.env) ?? this.origin).server(serverId);
 	}
 }
-
-/** A random id for a channel this build has not seen. */
-export { newId };

@@ -2,25 +2,30 @@
  * Approval and elicitation messages on the chat surface.
  *
  * The broker owns the wait: OpenCode emits a permission or form event, the
- * broker posts a message through Hub, and a Discord button or an iMessage text
- * reply resolves it. It never stores message content; the only payload it
- * keeps is the tool name and the form fields.
+ * broker posts a message through Hub, and a button or a text reply resolves
+ * it. Every message carries both, so the broker never asks which surface it is
+ * talking to: a surface with buttons renders them, and the rest ignore them.
+ * It never stores message content; the only payload it keeps is the tool name
+ * and the form fields.
  */
 
 import { newId } from "../core/ids.ts";
 import { log } from "../config.ts";
 import { describeError } from "../errors.ts";
-import { actionButton, buttonRow } from "../discord/components.ts";
-import type { DiscordComponent } from "../discord/components.ts";
 import { toJsonObject } from "../json.ts";
+import type { MessageAction } from "../providers/types.ts";
 
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 
-interface OutboundMessage {
-	channel: string;
-	text: string;
-	components?: readonly DiscordComponent[];
+export interface OutboundMessage {
+	readonly channel: string;
+	readonly text: string;
+	readonly actions?: readonly MessageAction[];
 }
+
+/** The longest form a button can open as a modal, and the field types one can hold. */
+const MODAL_FIELDS = 5;
+const MODAL_TYPES = new Set(["string", "number", "integer", "boolean"]);
 
 interface PendingPermission {
 	readonly kind: "permission";
@@ -28,14 +33,13 @@ interface PendingPermission {
 	readonly sessionID: string;
 	readonly requestID: string;
 	readonly channel: string;
-	readonly provider: string;
 	readonly action: string;
 	requesterId?: string;
 	readonly resolve: (decision: "once" | "always" | "block") => void;
 	readonly timer: ReturnType<typeof setTimeout>;
 }
 
-interface ApprovalField {
+export interface ApprovalField {
 	key: string;
 	title?: string;
 	description?: string;
@@ -50,7 +54,6 @@ interface PendingForm {
 	readonly sessionID: string;
 	readonly formID: string;
 	readonly channel: string;
-	readonly provider: string;
 	readonly title: string;
 	readonly fields: readonly ApprovalField[];
 	values: Record<string, string>;
@@ -62,11 +65,7 @@ interface PendingForm {
 type Pending = PendingPermission | PendingForm;
 
 export interface ApprovalBrokerOptions {
-	readonly send: (input: {
-		channel: string;
-		text: string;
-		components?: readonly DiscordComponent[];
-	}) => Promise<void>;
+	readonly send: (message: OutboundMessage) => Promise<void>;
 	readonly replyPermission: (input: {
 		sessionID: string;
 		requestID: string;
@@ -137,7 +136,7 @@ function formPrompt(title: string, fields: readonly ApprovalField[]): string {
 	return [
 		"**Input needed: " + title + "**",
 		"",
-		"Reply with one `key: value` line per field.",
+		"Reply with one `key: value` line per field, or press Fill form where there is one.",
 		"",
 		...fields.map(fieldPrompt),
 	].join("\n");
@@ -198,7 +197,6 @@ export class ApprovalBroker {
 	async permission(input: {
 		sessionID: string;
 		channel: string;
-		provider: string;
 		action: string;
 		resources?: readonly string[];
 		message?: string;
@@ -232,7 +230,6 @@ export class ApprovalBroker {
 				sessionID: input.sessionID,
 				requestID: input.requestID,
 				channel: input.channel,
-				provider: input.provider,
 				action: input.action,
 				resolve: (decision) => {
 					clearTimeout(timer);
@@ -255,22 +252,16 @@ export class ApprovalBroker {
 			]
 				.filter(Boolean)
 				.join("\n");
-			const components =
-				input.provider === "discord"
-					? [
-							buttonRow([
-								actionButton("Allow once", "approval:" + id + ":once", 1),
-								actionButton("Always (session)", "approval:" + id + ":always", 2),
-								actionButton("Block", "approval:" + id + ":block", 4),
-							]),
-						]
-					: undefined;
-
-			const message: OutboundMessage = { channel: input.channel, text };
-
-			if (components) message.components = components;
 			void this.options
-				.send(message)
+				.send({
+					channel: input.channel,
+					text,
+					actions: [
+						{ id: "approval:" + id + ":once", label: "Allow once", style: "primary" },
+						{ id: "approval:" + id + ":always", label: "Always (session)" },
+						{ id: "approval:" + id + ":block", label: "Block", style: "danger" },
+					],
+				})
 				.catch((error: unknown) => {
 					log("approvals", "could not post an approval: " + describeError(error));
 					const entry = this.pending.get(id);
@@ -293,7 +284,7 @@ export class ApprovalBroker {
 	}
 
 	/** The fields of a pending form, for a Discord modal. */
-	formDefinition(id: string): { title: string; fields: readonly unknown[] } | undefined {
+	formDefinition(id: string): { title: string; fields: readonly ApprovalField[] } | undefined {
 		const pending = this.pending.get(id);
 
 		if (!pending || pending.kind !== "form") return undefined;
@@ -357,7 +348,6 @@ export class ApprovalBroker {
 	async form(input: {
 		sessionID: string;
 		channel: string;
-		provider: string;
 		formID: string;
 		title: string;
 		fields: unknown;
@@ -387,7 +377,6 @@ export class ApprovalBroker {
 			sessionID: input.sessionID,
 			formID: input.formID,
 			channel: input.channel,
-			provider: input.provider,
 			title: input.title,
 			fields,
 			values: {},
@@ -398,57 +387,27 @@ export class ApprovalBroker {
 		if (input.requesterId) pendingForm.requesterId = input.requesterId;
 		this.pending.set(id, pendingForm);
 
-		const modal =
-			input.provider === "discord" &&
-			fields.length <= 5 &&
-			fields.every(
-				(field) =>
-					field.type === "string" ||
-					field.type === "number" ||
-					field.type === "integer" ||
-					field.type === "boolean",
-			);
+		// A short, simple form can also open as a modal behind a button.
+		const modal = fields.length <= MODAL_FIELDS && fields.every((field) => MODAL_TYPES.has(field.type));
+		const message: OutboundMessage = modal
+			? { channel: input.channel, text: formPrompt(input.title, fields), actions: [{ id: "form:" + id, label: "Fill form", style: "primary" }] }
+			: { channel: input.channel, text: formPrompt(input.title, fields) };
 
-		if (modal) {
+		await this.options.send(message).catch(async (error: unknown) => {
+			log("approvals", "could not post a form: " + describeError(error));
+			clearTimeout(timer);
+			this.pending.delete(id);
 			await this.options
-				.send({
-					channel: input.channel,
-					text: "**Input needed: " + input.title + "**",
-					components: [buttonRow([actionButton("Fill form", "form:" + id, 1)])],
+				.cancelForm({
+					sessionID: input.sessionID,
+					formID: input.formID,
+					message: "The form could not be delivered.",
 				})
-				.catch(async (error: unknown) => {
-					log("approvals", "could not post a form: " + describeError(error));
-					clearTimeout(timer);
-					this.pending.delete(id);
-					await this.options
-						.cancelForm({
-							sessionID: input.sessionID,
-							formID: input.formID,
-							message: "The form could not be delivered.",
-						})
-						.catch(() => undefined);
-				});
-
-			return;
-		}
-
-		await this.options
-			.send({ channel: input.channel, text: formPrompt(input.title, fields) })
-			.catch(async (error: unknown) => {
-				log("approvals", "could not post a form: " + describeError(error));
-				clearTimeout(timer);
-				this.pending.delete(id);
-				await this.options
-					.cancelForm({
-						sessionID: input.sessionID,
-						formID: input.formID,
-						message: "The form could not be delivered.",
-					})
-					.catch(() => undefined);
-			});
+				.catch(() => undefined);
+		});
 	}
 
-	/** A Discord button or another caller that already knows the decision. */
+	/** A button or another caller that already knows the decision. */
 	async reply(
 		id: string,
 		decision: "once" | "always" | "block",

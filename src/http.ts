@@ -1,6 +1,5 @@
 /**
- * Shared HTTP plumbing: following redirects ourselves for outbound fetches,
- * and the JSON response helper the internal APIs answer with.
+ * Outbound HTTP: following redirects ourselves for calls to external services.
  *
  * Cloudflare's `fetch` only implements `follow` and `manual` for `redirect`.
  * Following automatically would let an external MCP server bounce an HTTPS
@@ -22,16 +21,6 @@ function isLoopback(hostname: string): boolean {
 
 /** The loopback hosts a development deployment may talk to over plain HTTP. */
 export { isLoopback };
-
-/**
- * A JSON response body with the status the caller wants.
- *
- * The body is passed straight to the platform's encoder, so its parameter type
- * is the contract: callers build plain data and `Response.json` serialises it.
- */
-export function json(body: Parameters<typeof Response.json>[0], status = 200): Response {
-	return Response.json(body, { status });
-}
 
 /**
  * Whether a URL is acceptable to talk to: HTTPS, or loopback HTTP during

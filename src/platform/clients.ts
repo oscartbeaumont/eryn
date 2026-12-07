@@ -1,87 +1,49 @@
-/** Typed-ish clients for the internal objects, used by the Worker routes. */
+/** Typed clients for the internal objects, and the browser session helpers. */
 
-import type { Schema } from "effect";
+import type { Control } from "../control/do.ts";
+import type { Gateway } from "../gateway/do.ts";
+import type { Hub } from "../hub/do.ts";
+import type { Server } from "../server/do.ts";
+import { client } from "./rpc.ts";
+import type { Client } from "./rpc.ts";
 
-import { CONTROL_NAME } from "../control/do.ts";
-import { withDeploy, withOrigin } from "../deploy.ts";
-import { toJsonObject } from "../json.ts";
+const CONTROL_NAME = "control";
 
-function object(value: unknown): Schema.JsonObject | undefined {
-	return toJsonObject(value as never);
+const GATEWAY_NAME = "gateway";
+
+/** Clients for the internal objects, as one caller sees them. */
+export interface Peers {
+	control(): Client<Control>;
+	server(serverId: string): Client<Server>;
+	hub(serverId: string): Client<Hub>;
+	gateway(): Client<Gateway>;
 }
 
-export interface CallResult {
-	readonly ok: boolean;
-	readonly status: number;
-	readonly data: Schema.JsonObject;
-}
-
-export async function controlCall(
-	env: Env,
-	path: string,
-	body: unknown = {},
-): Promise<CallResult> {
-	const response = await env.CONTROL.get(env.CONTROL.idFromName(CONTROL_NAME)).fetch(
-		"https://control.internal" + path,
-		{
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
-		},
-	);
-
+function peers(env: Env, deploy: string | undefined, origin: string | undefined): Peers {
 	return {
-		ok: response.ok,
-		status: response.status,
-		data: object(await response.json().catch(() => undefined)) ?? {},
+		control: () => client<Control>(env.CONTROL.get(env.CONTROL.idFromName(CONTROL_NAME)), deploy, origin),
+		server: (serverId) => client<Server>(env.SERVER.get(env.SERVER.idFromName(serverId)), deploy, origin),
+		hub: (serverId) => client<Hub>(env.HUB.get(env.HUB.idFromName(serverId)), deploy, origin),
+		gateway: () => client<Gateway>(env.GATEWAY.get(env.GATEWAY.idFromName(GATEWAY_NAME)), deploy, origin),
 	};
 }
 
-export async function serverCall(
-	env: Env,
-	serverId: string,
-	path: string,
-	body: unknown = {},
-	origin?: string,
-): Promise<CallResult> {
-	const response = await env.SERVER.get(env.SERVER.idFromName(serverId)).fetch(
-		"https://server.internal" + path,
-		withOrigin(
-			withDeploy(env, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(body),
-			}),
-			origin,
-		),
-	);
-
-	return {
-		ok: response.ok,
-		status: response.status,
-		data: object(await response.json().catch(() => undefined)) ?? {},
-	};
+/**
+ * Clients for the Worker. It always runs the current code, so its calls carry
+ * the current deploy, which is how a live object learns it has fallen behind.
+ * Pass the origin the request was served on when a call may build a link.
+ */
+export function fromWorker(env: Env, origin?: string): Peers {
+	return peers(env, env.CF_VERSION?.id, origin);
 }
 
-export async function gatewayCall(
-	env: Env,
-	path: string,
-	body: unknown = {},
-	origin?: string,
-): Promise<Schema.JsonObject> {
-	const response = await env.GATEWAY.get(env.GATEWAY.idFromName("gateway")).fetch(
-		"https://gateway.internal" + path,
-		withOrigin(
-			withDeploy(env, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(body),
-			}),
-			origin,
-		),
-	);
-
-	return object(await response.json().catch(() => undefined)) ?? {};
+/**
+ * Clients for one object calling another. An object may still be running an
+ * older deploy, and its version binding reports that one, so it never claims
+ * a deploy: a stale caller must not restart an object that is already current.
+ */
+export function fromObject(env: Env, origin?: string): Peers {
+	return peers(env, undefined, origin);
 }
 
 export interface BrowserUser {
@@ -124,14 +86,9 @@ export async function currentUser(env: Env, request: Request): Promise<BrowserUs
 	const id = sessionId(request);
 
 	if (!id) return undefined;
-	const result = await controlCall(env, "/session", { id });
-	const user = object(result.data.user);
-	const userId = typeof user?.id === "string" ? user.id : undefined;
-	const email = typeof user?.email === "string" ? user.email : undefined;
+	const user = await fromWorker(env).control().session(id);
 
-	if (!userId || !email) return undefined;
-
-	return { id: userId, email };
+	return user ? { id: user.id, email: user.email } : undefined;
 }
 
 export interface ServerSummary {
@@ -140,20 +97,11 @@ export interface ServerSummary {
 }
 
 export async function ownedServers(env: Env, userId: string): Promise<ServerSummary[]> {
-	const result = await controlCall(env, "/servers/list", { userId });
-	const servers = Array.isArray(result.data.servers) ? result.data.servers : [];
-
-	return servers.flatMap((server) => {
-		const entry = object(server);
-
-		if (typeof entry?.id !== "string" || typeof entry.name !== "string") return [];
-
-		return [{ id: entry.id, name: entry.name }];
-	});
+	return (await fromWorker(env).control().listServers(userId)).map((entry) => ({ id: entry.id, name: entry.name }));
 }
 
 export async function ownsServer(env: Env, userId: string, serverId: string): Promise<boolean> {
-	return (await ownedServers(env, userId)).some((server) => server.id === serverId);
+	return (await ownedServers(env, userId)).some((entry) => entry.id === serverId);
 }
 
 /** Form fields, with an empty string for anything missing. */

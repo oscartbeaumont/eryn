@@ -2,35 +2,28 @@
  * The messaging data plane.
  *
  * Hub is the only object that knows how a conversation is addressed. It stores
- * provider configuration, channel bindings, and a replayable event log, and it
- * serves the MCP event stream the agent subscribes to. It never builds an
- * OpenCode host, so a tool call cannot re-enter the object that is waiting on
- * it.
+ * provider configuration, the access policy, conversation bindings, and a
+ * replayable event log, and it serves the MCP event stream the agent
+ * subscribes to. Every surface-specific action goes through a
+ * {@link MessagingProvider}, so nothing here checks which surface a
+ * conversation is on. It never builds an OpenCode host, so a tool call cannot
+ * re-enter the object that is waiting on it.
  */
 
-import { DurableObject } from "cloudflare:workers";
 import { Schema } from "effect";
 
 import { capture } from "../analytics.ts";
 import type { AnalyticsValue } from "../analytics.ts";
-import { KEYS, log, optional } from "../config.ts";
-import { deployRestart } from "../deploy.ts";
+import { KEYS, log } from "../config.ts";
 import { cursor as newCursor } from "../core/ids.ts";
-import { body, failure, json } from "../core/http.ts";
-import {
-	BindChannelRequestSchema,
-	ChannelBindingSchema,
-	HistoryRequestSchema,
-	HistoryResponseSchema,
-	IngestRequestSchema,
-	InboundMessageSchema,
-	MessagingConfigSchema,
-	RememberSessionSchema,
-	SendMessageRequestSchema,
-	SendMessageResponseSchema,
-	UnbindChannelRequestSchema,
+import { ChannelBindingSchema, InboundMessageSchema, MessagingConfigSchema } from "../core/schema.ts";
+import type {
+	Attachment,
+	ChannelBinding,
+	InboundMessage,
+	MessagingConfig,
+	ProviderKind,
 } from "../core/schema.ts";
-import type { Attachment, ChannelBinding, InboundMessage, MessagingConfig } from "../core/schema.ts";
 import { recordStore } from "../core/store.ts";
 import {
 	PrincipalRecordSchema,
@@ -42,12 +35,11 @@ import {
 } from "../core/policy.ts";
 import type { PrincipalRecord, ServerPolicy } from "../core/policy.ts";
 import type { RecordStore } from "../core/store.ts";
-import { discordRest } from "../discord/api.ts";
+import { RpcObject } from "../platform/object.ts";
 import { discordProvider } from "../providers/discord.ts";
-import { imessageProvider } from "../providers/imessage.ts";
-import type { MessagingProvider } from "../providers/types.ts";
-import { classifyError, describeError } from "../errors.ts";
-import { toJsonObject, stringField } from "../json.ts";
+import { imessageProvider, sameNumber } from "../providers/imessage.ts";
+import type { Capability, ChannelRef, MessageAction, MessagingProvider } from "../providers/types.ts";
+import { BotError, botError, classifyError, describeError } from "../errors.ts";
 
 /** A frame on the raw SSE stream Hub serves to the Worker's MCP route. */
 type Frame =
@@ -63,20 +55,6 @@ interface RecordedEvent {
 	readonly data: unknown;
 }
 
-interface DiscordCapabilities {
-	read: boolean;
-	send: boolean;
-	react: boolean;
-	manage: boolean;
-	createThread: boolean;
-	sendInThreads: boolean;
-}
-
-interface ChannelListBody {
-	channels: ChannelBinding[];
-	sessionChannel?: string;
-}
-
 interface Subscriber {
 	readonly channel: string | undefined;
 	readonly write: (frame: Frame) => void;
@@ -84,36 +62,99 @@ interface Subscriber {
 	pending: Frame[];
 }
 
+/** The conversation and speaker behind a tool call, when it came from a turn. */
+interface Turn {
+	readonly channel?: string;
+	readonly speaker?: PrincipalRecord;
+}
+
+export interface SendInput {
+	/** Empty to send to the turn's own conversation. */
+	readonly channel: string;
+	readonly text: string;
+	readonly attachments?: readonly Attachment[];
+	readonly replyTo?: string;
+	readonly actions?: readonly MessageAction[];
+}
+
+/** Everything the agent can ask a surface to do beyond sending a message. */
+export type HubAction =
+	| "react"
+	| "edit"
+	| "remove"
+	| "pin"
+	| "startThread"
+	| "archiveThread"
+	| "joinThread"
+	| "leaveThread"
+	| "listChannels"
+	| "listThreads"
+	| "joinChannel"
+	| "leaveChannel";
+
+export interface ActInput {
+	readonly action: HubAction;
+	readonly channel?: string;
+	readonly thread?: string;
+	readonly messageId?: string;
+	readonly emoji?: string;
+	readonly text?: string;
+	readonly title?: string;
+}
+
+export interface ActResult {
+	/** A listing, for `listChannels` and `listThreads`. */
+	readonly channels?: readonly ChannelRef[];
+	/** The new conversation, for `startThread`. */
+	readonly channel?: string;
+}
+
+/** What the settings page may show about a surface: no secrets. */
+export interface MessagingStatus {
+	readonly discord?: { readonly guildId: string; readonly guildName?: string };
+	readonly imessage?: { readonly fromNumber: string };
+}
+
+/** The capability each action needs from the speaker, on surfaces that check. */
+const NEEDS: Partial<Record<HubAction, Capability>> = {
+	react: "react",
+	edit: "manage",
+	remove: "manage",
+	pin: "manage",
+	startThread: "createThread",
+	archiveThread: "manage",
+	joinThread: "read",
+	leaveThread: "read",
+	joinChannel: "read",
+	leaveChannel: "manage",
+};
+
 /** How long a message is kept for replay. */
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const HEARTBEAT_MS = 20_000;
 
 const encoder = new TextEncoder();
 
-/** Whether two phone numbers are the same, tolerating formatting differences. */
-function digitsOf(value: string): string {
-	return value.replaceAll(/\D/g, "");
-}
-
-function sameNumber(left: string, right: string): boolean {
-	const a = digitsOf(left);
-	const b = digitsOf(right);
-	const shorter = a.length < b.length ? a : b;
-
-	// Compare the subscriber part so "+1 555 010 4477" matches "5550104477".
-	return shorter.length >= 7 && (a.endsWith(shorter) || b.endsWith(shorter));
-}
-
 function frameText(frame: Frame): Uint8Array {
 	return encoder.encode(`data: ${JSON.stringify(frame)}\n\n`);
 }
 
-export class Hub extends DurableObject<Env> {
+function newBinding(
+	provider: ProviderKind,
+	externalId: string,
+	source: ChannelBinding["source"],
+	name?: string,
+): ChannelBinding {
+	return { provider, externalId, name, source, enabled: true, createdAt: Date.now() };
+}
+
+export class Hub extends RpcObject {
 	private readonly serverId: string;
 	private readonly store: RecordStore;
 	private readonly subscribers = new Set<Subscriber>();
-	private restartPending = false;
 
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env);
@@ -131,673 +172,216 @@ export class Hub extends DurableObject<Env> {
 		state.storage.sql.exec("CREATE INDEX IF NOT EXISTS event_channel ON event (channel, seq)");
 		// Only arm when nothing is scheduled. Re-arming on every cold start
 		// pushes the retention sweep into the future forever.
-		void state.storage
-			.getAlarm()
-			.then((at) => (at === null ? state.storage.setAlarm(Date.now() + 24 * 60 * 60 * 1000) : undefined));
+		void state.storage.getAlarm().then((at) => (at === null ? state.storage.setAlarm(Date.now() + DAY_MS) : undefined));
 	}
 
-	async fetch(request: Request): Promise<Response> {
-		const path = new URL(request.url).pathname;
-
-		try {
-			if (path === "/events") return this.events(request);
-			if (path === "/ingest" && request.method === "POST") return await this.ingest(request);
-			if (path === "/send" && request.method === "POST") return await this.send(request);
-			if (path === "/history" && request.method === "POST") return await this.history(request);
-			if (path === "/bind" && request.method === "POST") return await this.bind(request);
-			if (path === "/unbind" && request.method === "POST") return await this.unbind(request);
-			if (path === "/channels" && request.method === "POST") return await this.channels(request);
-			if (path === "/messaging" && request.method === "POST") return await this.putMessaging(request);
-			if (path === "/messaging/status" && request.method === "POST") return await this.messagingStatus();
-			if (path === "/remember-session" && request.method === "POST") return await this.rememberSession(request);
-			if (path === "/policy" && request.method === "POST") return await this.putPolicy(request);
-			if (path === "/context" && request.method === "POST") return await this.context(request);
-			if (path === "/principal/bind" && request.method === "POST")
-				return await this.bindPrincipal(request);
-			if (path === "/thread" && request.method === "POST") return await this.startThread(request);
-			if (path === "/threads" && request.method === "POST") return await this.listThreads(request);
-			if (path === "/react" && request.method === "POST") return await this.react(request);
-			if (path === "/edit" && request.method === "POST") return await this.edit(request);
-			if (path === "/delete" && request.method === "POST") return await this.removeMessage(request);
-			if (path === "/pin" && request.method === "POST") return await this.pin(request);
-			if (path === "/join" && request.method === "POST") return await this.join(request);
-			if (path === "/guild/channels" && request.method === "POST") return await this.guildChannels(request);
-			if (path === "/thread/archive" && request.method === "POST") return await this.threadAction(request, "archive");
-			if (path === "/thread/join" && request.method === "POST") return await this.threadAction(request, "join");
-			if (path === "/thread/leave" && request.method === "POST") return await this.threadAction(request, "leave");
-			if (path === "/leave" && request.method === "POST") return await this.leave(request);
-			return failure("Not found.", 404);
-		} catch (error) {
-			log("hub", `route ${path} failed: ${describeError(error)}`);
-
-			return failure("The messaging hub could not answer.", 500);
-		} finally {
-			if (await deployRestart(this.ctx.storage, request, this.env)) this.restartPending = true;
-		}
-	}
-
-	// --- Channels -------------------------------------------------------------
-
-	/** Coarse product analytics for this server; never blocks the request. */
+	/** Coarse product analytics for this server; never blocks the call. */
 	private track(event: string, properties: Record<string, AnalyticsValue> = {}): void {
 		this.ctx.waitUntil(capture(this.env, event, properties, { serverId: this.serverId }));
 	}
 
-	private channelKey(externalId: string): string {
-		return KEYS.channel + externalId;
-	}
+	// --- Conversations --------------------------------------------------------
 
 	private async binding(externalId: string): Promise<ChannelBinding | undefined> {
-		return await this.store.plain(this.channelKey(externalId), ChannelBindingSchema);
+		return await this.store.plain(KEYS.channel + externalId, ChannelBindingSchema);
 	}
 
 	private async putBinding(binding: ChannelBinding): Promise<void> {
-		await this.store.putPlain(this.channelKey(binding.externalId), ChannelBindingSchema, binding);
+		await this.store.putPlain(KEYS.channel + binding.externalId, ChannelBindingSchema, binding);
 	}
 
-	/** Start a Discord thread and bind it as a conversation. */
-	private async startThread(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ channel: Schema.optional(Schema.String), title: Schema.String }));
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
-		const binding = channel ? await this.binding(channel) : undefined;
-
-		if (!binding || binding.provider !== "discord") {
-			return json({ ok: false, error: "Threads are only available on Discord conversations." });
-		}
-
-		if (!(await this.speakerAllows(request, binding.externalId, "createThread"))) {
-			return json({ ok: false, error: "Your Discord permissions do not allow creating threads here." });
-		}
-
-		try {
-			const rest = discordRest(optional(this.env, "DISCORD_BOT_TOKEN") ?? "");
-			const thread = await rest.startThread(binding.externalId, input.title.trim().slice(0, 100) || "Eryn");
-
-			await this.putBinding({
-				id: thread.id,
-				provider: "discord",
-				externalId: thread.id,
-				name: input.title.trim().slice(0, 100) || "Eryn",
-				containerId: binding.containerId,
-				source: "thread",
-				enabled: true,
-				createdAt: Date.now(),
-			});
-			this.track("thread_created", { provider: "discord" });
-
-			return json({ ok: true, channelId: thread.id });
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private discord() {
-		return discordRest(optional(this.env, "DISCORD_BOT_TOKEN") ?? "");
-	}
-
-	private async listThreads(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ channel: Schema.optional(Schema.String) }));
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
-		const binding = channel ? await this.binding(channel) : undefined;
-
-		if (!binding || binding.provider !== "discord" || !binding.containerId) {
-			return json({ ok: false, error: "Threads are only available on Discord conversations." });
-		}
-
-		try {
-			const threads = await this.discord().activeThreads(binding.containerId);
-
-			return json({
-				ok: true,
-				threads: threads.map((thread) => ({ id: thread.id, name: thread.name })),
-			});
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async reactionTarget(request: Request) {
-		const input = await body(
-			request,
-			Schema.Struct({
-				channel: Schema.optional(Schema.String),
-				messageId: Schema.String,
-				emoji: Schema.String,
-			}),
-		);
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
-		const binding = channel ? await this.binding(channel) : undefined;
-
-		return { input, binding };
-	}
-
-	private async react(request: Request): Promise<Response> {
-		const target = await this.reactionTarget(request);
-
-		if (target instanceof Response) return target;
-
-		if (!target.binding || target.binding.provider !== "discord") {
-			return json({ ok: false, error: "Reactions are only available on Discord conversations." });
-		}
-
-		if (!(await this.speakerAllows(request, target.binding.externalId, "react"))) {
-			return json({ ok: false, error: "Your Discord permissions do not allow reacting here." });
-		}
-
-		try {
-			await this.discord().addReaction(target.binding.externalId, target.input.messageId, target.input.emoji);
-
-			return json({ ok: true });
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async edit(request: Request): Promise<Response> {
-		const input = await body(
-			request,
-			Schema.Struct({
-				channel: Schema.optional(Schema.String),
-				messageId: Schema.String,
-				text: Schema.String,
-			}),
-		);
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
-		const binding = channel ? await this.binding(channel) : undefined;
-
-		if (!binding || binding.provider !== "discord") {
-			return json({ ok: false, error: "Editing is only available on Discord conversations." });
-		}
-
-		if (!(await this.speakerAllows(request, binding.externalId, "manage"))) {
-			return json({ ok: false, error: "Your Discord permissions do not allow editing messages here." });
-		}
-
-		try {
-			await this.discord().editMessage(binding.externalId, input.messageId, input.text);
-
-			return json({ ok: true });
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async removeMessage(request: Request): Promise<Response> {
-		const input = await body(
-			request,
-			Schema.Struct({ channel: Schema.optional(Schema.String), messageId: Schema.String }),
-		);
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
-		const binding = channel ? await this.binding(channel) : undefined;
-
-		if (!binding || binding.provider !== "discord") {
-			return json({ ok: false, error: "Deleting is only available on Discord conversations." });
-		}
-
-		if (!(await this.speakerAllows(request, binding.externalId, "manage"))) {
-			return json({ ok: false, error: "Your Discord permissions do not allow deleting messages here." });
-		}
-
-		try {
-			await this.discord().deleteMessage(binding.externalId, input.messageId);
-
-			return json({ ok: true });
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async pin(request: Request): Promise<Response> {
-		const input = await body(
-			request,
-			Schema.Struct({ channel: Schema.optional(Schema.String), messageId: Schema.String }),
-		);
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
-		const binding = channel ? await this.binding(channel) : undefined;
-
-		if (!binding || binding.provider !== "discord") {
-			return json({ ok: false, error: "Pinning is only available on Discord conversations." });
-		}
-
-		if (!(await this.speakerAllows(request, binding.externalId, "manage"))) {
-			return json({ ok: false, error: "Your Discord permissions do not allow pinning here." });
-		}
-
-		try {
-			await this.discord().pinMessage(binding.externalId, input.messageId);
-
-			return json({ ok: true });
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async guildChannels(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ channel: Schema.optional(Schema.String) }));
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
-		const binding = channel ? await this.binding(channel) : undefined;
-
-		if (!binding || binding.provider !== "discord" || !binding.containerId) {
-			return json({ ok: false, error: "Channels are only available on Discord conversations." });
-		}
-
-		try {
-			const channels = await this.discord().guildChannels(binding.containerId);
-			const speaker = sessionChannel ? await this.principal(sessionChannel) : undefined;
-			const visible = await Promise.all(
-				channels
-					.filter((entry) => (entry.type ?? 0) === 0 || (entry.type ?? 0) === 5)
-					.map(async (entry) => {
-						if (!speaker) return undefined;
-						const capabilities = await this.capabilities(
-							binding.containerId as string,
-							speaker.authorId,
-							entry.id,
-						);
-
-						return capabilities?.read ? entry : undefined;
-					}),
-			);
-
-			return json({
-				ok: true,
-				channels: visible
-					.filter((entry) => entry !== undefined)
-					.map((entry) => ({ id: entry.id, name: entry.name, type: entry.type })),
-			});
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async threadAction(request: Request, action: "archive" | "join" | "leave"): Promise<Response> {
-		const input = await body(request, Schema.Struct({ threadId: Schema.String }));
-
-		if (input instanceof Response) return input;
-
-		try {
-			// A thread id is a channel id. Check the speaker against its guild
-			// before the bot acts on it, exactly like a top-level channel.
-			const rest = this.discord();
-			const thread = await rest.channel(input.threadId);
-
-			if (!thread) return json({ ok: false, error: "That thread does not exist." });
-			const guildId =
-				(thread as { guild_id?: string }).guild_id ??
-				(await rest.channel((thread as { parent_id?: string }).parent_id ?? ""))?.guild_id;
-
-			if (!guildId) return json({ ok: false, error: "That thread has no guild." });
-			const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-			const speaker = sessionChannel ? await this.principal(sessionChannel) : undefined;
-
-			if (!speaker) return json({ ok: false, error: "Eryn could not verify your access to that thread." });
-
-			const capabilities = await this.capabilities(
-				guildId,
-				speaker.authorId,
-				(thread as { parent_id?: string }).parent_id ?? input.threadId,
-			);
-
-			if (action === "archive" ? !capabilities?.manage : !capabilities?.read) {
-				return json({
-					ok: false,
-					error:
-						action === "archive"
-							? "Your Discord permissions do not allow archiving that thread."
-							: "Your Discord permissions do not allow reading that thread.",
-				});
-			}
-
-			if (action === "archive") await rest.setThreadArchived(input.threadId, true);
-			else if (action === "join") await rest.joinThread(input.threadId);
-			else await rest.leaveThread(input.threadId);
-
-			return json({ ok: true });
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async join(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ channel: Schema.String }));
-
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const speaker = sessionChannel ? await this.principal(sessionChannel) : undefined;
-		const rest = this.discord();
-
-		try {
-			const channel = await rest.channel(input.channel);
-
-			if (!channel) return json({ ok: false, error: "That channel does not exist." });
-
-			if (!speaker || !channel.guild_id) {
-				return json({ ok: false, error: "Eryn could not verify your access to that channel." });
-			}
-
-			const capabilities = await this.capabilities(channel.guild_id, speaker.authorId, input.channel);
-
-			if (!capabilities?.read) {
-				return json({ ok: false, error: "Your Discord permissions do not allow reading that channel." });
-			}
-			await this.putBinding({
-				id: input.channel,
-				provider: "discord",
-				externalId: input.channel,
-				name: channel.name,
-				containerId: channel.guild_id,
-				source: "manual",
-				enabled: true,
-				createdAt: Date.now(),
-			});
-
-			return json({ ok: true });
-		} catch (error) {
-			return json({ ok: false, error: describeError(error) });
-		}
-	}
-
-	private async leave(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ channel: Schema.String }));
-
-		if (input instanceof Response) return input;
-		// Unbinding is destructive: it stops the agent watching a channel, so it
-		// takes the same permission as the other management actions.
-		if (!(await this.speakerAllows(request, input.channel, "manage"))) {
-			return json({ ok: false, error: "Your Discord permissions do not allow leaving that channel." });
-		}
-
-		await this.unbindChannel(input.channel);
-
-		return json({ ok: true });
-	}
-
-	private async unbindChannel(id: string): Promise<void> {
-		await this.store.remove(this.channelKey(id));
-	}
-
-	private async bind(request: Request): Promise<Response> {
-		const input = await body(request, BindChannelRequestSchema);
-
-		if (input instanceof Response) return input;
-		const existing = await this.binding(input.externalId);
-		const binding: ChannelBinding =
-			existing === undefined
-				? {
-						id: input.externalId,
-						provider: input.provider,
-						externalId: input.externalId,
-						name: input.name,
-						containerId: input.containerId,
-						source: input.source,
-						enabled: true,
-						createdAt: Date.now(),
-					}
-				: {
-						...existing,
-						provider: input.provider,
-						name: input.name ?? existing.name,
-						containerId: input.containerId ?? existing.containerId,
-						source: input.source ?? existing.source,
-						enabled: true,
-					};
+	/** Bind a conversation from the settings page. */
+	async bind(provider: ProviderKind, externalId: string, name?: string): Promise<ChannelBinding> {
+		const surface = await this.provider(provider).catch(() => undefined);
+
+		if (!surface) throw botError(`Connect ${provider === "discord" ? "Discord" : "iMessage"} before adding its conversations.`);
+
+		// The bot token is deployment-wide, so a channel id alone proves nothing:
+		// a surface that can say which channels belong to this server must agree.
+		const lookup = surface.operations.lookup;
+		const found = lookup ? await lookup(externalId).catch(() => undefined) : { id: externalId };
+
+		if (!found) throw botError("That conversation is not part of this server's connected workspace.");
+		const existing = await this.binding(externalId);
+		const binding: ChannelBinding = existing
+			? { ...existing, name: name ?? existing.name, enabled: true }
+			: newBinding(provider, externalId, "manual", name ?? found.name);
 
 		await this.putBinding(binding);
 
-		return json({ binding });
+		return binding;
 	}
 
-	private async unbind(request: Request): Promise<Response> {
-		const input = await body(request, UnbindChannelRequestSchema);
-
-		if (input instanceof Response) return input;
-		await this.store.remove(this.channelKey(input.id));
-
-		return json({ ok: true });
+	async unbind(externalId: string): Promise<void> {
+		await this.store.remove(KEYS.channel + externalId);
 	}
 
-	private async channels(request: Request): Promise<Response> {
+	/** Every bound conversation, oldest first. */
+	async channels(): Promise<ChannelBinding[]> {
 		const bindings = await this.store.listPlain(KEYS.channel, ChannelBindingSchema);
-		bindings.sort((a, b) => a.createdAt - b.createdAt);
-		const session = request.headers.get("x-eryn-session");
-		const sessionChannel = await this.sessionChannel(session ?? undefined);
-		const body: ChannelListBody = { channels: bindings };
 
-		if (sessionChannel) body.sessionChannel = sessionChannel;
-
-		return json(body);
+		return bindings.sort((a, b) => a.createdAt - b.createdAt);
 	}
 
-	/** The channel an OpenCode session is working in, so a send can default. */
-	private async rememberSession(request: Request): Promise<Response> {
-		const input = await body(request, RememberSessionSchema);
+	/** The conversation an OpenCode session is working in. */
+	async sessionChannel(sessionID: string): Promise<string | undefined> {
+		return await this.ctx.storage.get<string>(KEYS.channelSession + sessionID);
+	}
 
-		if (input instanceof Response) return input;
-		await this.ctx.storage.put(KEYS.channelSession + input.sessionID, input.channel);
-
-		return json({ ok: true });
+	/** Remember which conversation a session works in, so a tool call can default to it. */
+	async rememberSession(sessionID: string, channel: string): Promise<void> {
+		await this.ctx.storage.put(KEYS.channelSession + sessionID, channel);
 	}
 
 	// --- Policy and turn context ----------------------------------------------
 
-	private async policy(): Promise<ServerPolicy> {
+	/** The access policy. Hub owns it because every inbound message is checked here. */
+	async policy(): Promise<ServerPolicy> {
 		return (await this.store.plain(KEYS.policy, ServerPolicySchema)) ?? defaultPolicy();
 	}
 
-	private async putPolicy(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ policy: ServerPolicySchema }));
-
-		if (input instanceof Response) return input;
-		await this.store.putPlain(KEYS.policy, ServerPolicySchema, input.policy);
-
-		return json({ ok: true });
+	async setPolicy(policy: ServerPolicy): Promise<void> {
+		await this.store.putPlain(KEYS.policy, ServerPolicySchema, policy);
 	}
 
-	/** The latest speaker and permissions for a session's conversation. */
-	private async context(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ sessionID: Schema.String }));
+	/**
+	 * The principal for a session: the speaker frozen when its turn started.
+	 *
+	 * Reading the channel's latest speaker instead would let whoever posts next
+	 * in the channel change the permissions of a turn already running.
+	 */
+	async context(sessionID: string): Promise<PrincipalRecord | undefined> {
+		const channel = await this.sessionChannel(sessionID);
 
-		if (input instanceof Response) return input;
-		const channel = await this.sessionChannel(input.sessionID);
+		if (!channel) return undefined;
 
-		if (!channel) return json({ context: null });
-		// The principal is frozen when the turn starts. Reading the channel's
-		// latest speaker instead would let whoever posts next in the channel
-		// change the permissions of a turn already running.
-		const frozen = await this.store.plain(KEYS.sessionPrincipal + input.sessionID, PrincipalRecordSchema);
-		const principal =
-			frozen ?? (await this.store.plain(KEYS.principal + channel, PrincipalRecordSchema));
-
-		return json({ context: principal ?? null });
+		return (
+			(await this.store.plain(KEYS.sessionPrincipal + sessionID, PrincipalRecordSchema)) ??
+			(await this.store.plain(KEYS.principal + channel, PrincipalRecordSchema))
+		);
 	}
 
-	/** Freeze the current speaker as the principal for this session's turn. */
-	private async bindPrincipal(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ sessionID: Schema.String, channel: Schema.String }));
+	/** Freeze the channel's current speaker as the principal for this session's turn. */
+	async bindPrincipal(sessionID: string, channel: string): Promise<void> {
+		const principal = await this.store.plain(KEYS.principal + channel, PrincipalRecordSchema);
 
-		if (input instanceof Response) return input;
-		const principal = await this.store.plain(KEYS.principal + input.channel, PrincipalRecordSchema);
-
-		if (!principal) return json({ ok: false });
-		await this.store.putPlain(KEYS.sessionPrincipal + input.sessionID, PrincipalRecordSchema, principal);
-
-		return json({ ok: true });
+		if (principal) await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalRecordSchema, principal);
 	}
 
-	private async capabilities(guildId: string, userId: string, channelId: string): Promise<DiscordCapabilities | undefined> {
-		try {
-			const response = await this.env.GATEWAY.get(this.env.GATEWAY.idFromName("gateway")).fetch(
-				"https://gateway.internal/authority",
-				{
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ guildId, userId, channelId }),
-				},
-			);
-			const raw = (await response.json().catch(() => undefined)) as Schema.Json | undefined;
-			const payload = toJsonObject(raw);
-			const capabilities = toJsonObject(payload?.capabilities);
+	/** The conversation and speaker behind a call from the MCP route. */
+	private async turn(sessionID: string | undefined): Promise<Turn> {
+		const channel = sessionID ? await this.sessionChannel(sessionID) : undefined;
 
-			if (!capabilities) return undefined;
+		if (!sessionID || !channel) return {};
+		const speaker = await this.context(sessionID);
 
-			return {
-				read: capabilities.read === true,
-				send: capabilities.send === true,
-				react: capabilities.react === true,
-				manage: capabilities.manage === true,
-				createThread: capabilities.createThread === true,
-				sendInThreads: capabilities.sendInThreads === true,
-			};
-		} catch {
-			return undefined;
-		}
+		return speaker ? { channel, speaker } : { channel };
 	}
 
-	private async speakerAllows(
-		request: Request,
+	/**
+	 * Whether the turn's speaker may act on `channel`.
+	 *
+	 * The server policy already gated the tool call; this is the surface's own
+	 * permission model on top, for surfaces that have one. A turn whose speaker
+	 * is unknown is denied there, never granted.
+	 */
+	private async speakerMay(
+		provider: MessagingProvider,
+		turn: Turn,
 		channel: string,
-		capability: keyof DiscordCapabilities,
+		capability: Capability,
 	): Promise<boolean> {
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const speaker = sessionChannel ? await this.principal(sessionChannel) : undefined;
-		const binding = await this.binding(channel);
+		if (!provider.allows) return true;
+		if (!turn.speaker) return false;
 
-		if (!speaker || !binding?.containerId) return false;
-		const capabilities = await this.capabilities(binding.containerId, speaker.authorId, binding.externalId);
-
-		return capabilities?.[capability] === true;
+		return await provider.allows(turn.speaker.authorId, channel, capability);
 	}
 
-	private async principal(channel: string): Promise<PrincipalRecord | undefined> {
-		return await this.store.plain(KEYS.principal + channel, PrincipalRecordSchema);
-	}
+	/** Whether a turn may reach a conversation other than its own. */
+	private async mayReach(turn: Turn, target: ChannelBinding, capability: Capability): Promise<boolean> {
+		if (!turn.channel || target.externalId === turn.channel) return true;
+		if (turn.speaker?.permissions.crossChannel === "block") return false;
 
-	private async sessionChannel(sessionID: string | undefined): Promise<string | undefined> {
-		if (!sessionID) return undefined;
-		return await this.ctx.storage.get<string>(KEYS.channelSession + sessionID);
+		return await this.speakerMay(await this.provider(target.provider), turn, target.externalId, capability);
 	}
 
 	// --- Provider configuration -----------------------------------------------
 
-	private async putMessaging(request: Request): Promise<Response> {
-		const input = await body(request, Schema.Struct({ config: MessagingConfigSchema }));
-
-		if (input instanceof Response) return input;
-		await this.store.putSealed(KEYS.messaging + input.config.kind, MessagingConfigSchema, input.config);
-
-		return json({ ok: true });
+	async setMessaging(config: MessagingConfig): Promise<void> {
+		await this.store.putSealed(KEYS.messaging + config.kind, MessagingConfigSchema, config);
 	}
 
-	private async messagingConfig(kind: "discord" | "imessage"): Promise<MessagingConfig | undefined> {
+	private async messagingConfig(kind: ProviderKind): Promise<MessagingConfig | undefined> {
 		return await this.store.sealed(KEYS.messaging + kind, MessagingConfigSchema);
 	}
 
-	/** What the settings page may show: no secrets. */
-	private async messagingStatus(): Promise<Response> {
+	async messagingStatus(): Promise<MessagingStatus> {
 		const discord = await this.messagingConfig("discord");
 		const imessage = await this.messagingConfig("imessage");
-		const bindings = await this.store.listPlain(KEYS.channel, ChannelBindingSchema);
 
-		return json({
-			discord: discord?.kind === "discord" ? { configured: true, guildId: discord.guildId } : { configured: false },
-			imessage:
-				imessage?.kind === "imessage"
-					? { configured: true, fromNumber: imessage.fromNumber }
-					: { configured: false },
-			count: bindings.length,
-		});
+		return {
+			discord: discord?.kind === "discord" ? { guildId: discord.guildId, guildName: discord.guildName } : undefined,
+			imessage: imessage?.kind === "imessage" ? { fromNumber: imessage.fromNumber } : undefined,
+		};
 	}
 
-	private async provider(kind: "discord" | "imessage"): Promise<MessagingProvider> {
-		if (kind === "discord") return discordProvider(this.env);
-		const config = await this.messagingConfig("imessage");
+	/** The surface a conversation is on, built from this server's configuration. */
+	private async provider(kind: ProviderKind): Promise<MessagingProvider> {
+		const config = await this.messagingConfig(kind);
 
-		if (config?.kind !== "imessage") {
-			throw new Error("iMessage is not configured for this server.");
-		}
+		if (config?.kind === "discord") return discordProvider(this.env, config.guildId);
+		if (config?.kind === "imessage") return imessageProvider(config);
 
-		return imessageProvider({
-			apiKeyId: config.apiKeyId,
-			apiSecret: config.apiSecret,
-			fromNumber: config.fromNumber,
-		});
+		throw botError((kind === "discord" ? "Discord" : "iMessage") + " is not configured for this server.");
+	}
+
+	/**
+	 * Whether the sender speaks with the owner's authority.
+	 *
+	 * The Discord member who connected the guild is the owner. iMessage has no
+	 * roles, so the owner's own number is the only identity that may act as
+	 * owner; anyone else is granted access like an ordinary member.
+	 */
+	private async isOwner(message: InboundMessage, policy: ServerPolicy): Promise<boolean> {
+		if (message.provider === "discord") return message.author.id === policy.ownerDiscordId;
+		const config = await this.messagingConfig("imessage").catch(() => undefined);
+		const owner = config?.kind === "imessage" ? config.ownerNumber : undefined;
+
+		return owner !== undefined && sameNumber(message.author.id, owner);
 	}
 
 	// --- Inbound --------------------------------------------------------------
 
-	private async ingest(request: Request): Promise<Response> {
-		const input = await body(request, IngestRequestSchema);
-
-		if (input instanceof Response) return input;
-		const message = input.message;
+	/**
+	 * Check, record, and publish one inbound message.
+	 *
+	 * Returns false when the message is not for the agent: the sender may not
+	 * invoke it, the conversation is not open, or the message is a repeat.
+	 */
+	async ingest(message: InboundMessage): Promise<boolean> {
 		const policy = await this.policy();
-		// iMessage has no roles, so the owner's own number is the only identity
-		// that may act with owner authority. Anyone else is an ordinary
-		// principal and has to be granted access like a Discord member.
-		const config = await this.messagingConfig("imessage").catch(() => undefined);
-		const ownerNumber = config?.kind === "imessage" ? config.ownerNumber : undefined;
-		const fromOwner =
-			message.provider === "imessage" && ownerNumber !== undefined && sameNumber(message.author.id, ownerNumber);
-		const trusted = fromOwner || message.author.id === policy.ownerDiscordId;
-		const permissions = trusted
+		const owner = await this.isOwner(message, policy);
+		const permissions = owner
 			? ownerPermissions()
 			: permissionsFor(
 					policy,
-					{
-						id: message.author.id,
-						name: message.author.name,
-						roles: message.author.roles ?? [],
-					},
+					{ id: message.author.id, name: message.author.name, roles: message.author.roles ?? [] },
 					message.channel,
 				);
 
-		if (!trusted && (!permissions.invoke || !canUseChannel(permissions, message.channel))) {
-			return json({ ok: true, ignored: true, denied: true });
-		}
+		if (!owner && (!permissions.invoke || !canUseChannel(permissions, message.channel))) return false;
 
 		let binding = await this.binding(message.channel);
 
 		if (!binding) {
 			// A mention in a channel opens a binding; an iMessage conversation
 			// opens once its sender is allowed to speak.
-			const opens = message.addressed === true || message.provider === "imessage";
-
-			if (!opens) return json({ ok: true, ignored: true });
-			binding = {
-				id: message.channel,
-				provider: message.provider,
-				externalId: message.channel,
-				name: message.channelName ?? message.author.name,
-				source: "mention",
-				createdAt: Date.now(),
-				enabled: true,
-			};
+			if (message.addressed !== true && message.provider !== "imessage") return false;
+			binding = newBinding(message.provider, message.channel, "mention", message.channelName ?? message.author.name);
 			await this.putBinding(binding);
 		}
 
-		if (!binding.enabled) return json({ ok: true, ignored: true });
-		if (message.outbound === true) return json({ ok: true, ignored: true });
+		if (!binding.enabled || message.outbound === true) return false;
 
 		await this.store.putPlain(KEYS.principal + message.channel, PrincipalRecordSchema, {
 			channel: message.channel,
@@ -814,7 +398,7 @@ export class Hub extends DurableObject<Env> {
 		const key = message.provider + ":" + message.id;
 		const recent = (await this.ctx.storage.get<string[]>("recent:events")) ?? [];
 
-		if (recent.includes(key)) return json({ ok: true, ignored: true, duplicate: true });
+		if (recent.includes(key)) return false;
 
 		recent.push(key);
 		if (recent.length > 500) recent.splice(0, recent.length - 500);
@@ -829,7 +413,7 @@ export class Hub extends DurableObject<Env> {
 			addressed: message.addressed === true,
 		});
 
-		return json({ ok: true, cursor: stored.cursor });
+		return true;
 	}
 
 	private record(message: InboundMessage): RecordedEvent {
@@ -872,60 +456,21 @@ export class Hub extends DurableObject<Env> {
 
 	// --- Outbound -------------------------------------------------------------
 
-	private async send(request: Request): Promise<Response> {
-		const input = await body(request, SendMessageRequestSchema);
+	/** Send a message, as a turn when `sessionID` names one. Returns the message id. */
+	async send(input: SendInput, sessionID?: string): Promise<string | undefined> {
+		const turn = await this.turn(sessionID);
+		const channel = input.channel || turn.channel || "";
+		const binding = channel ? await this.binding(channel) : undefined;
 
-		if (input instanceof Response) return input;
-		const sessionChannel = await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined);
-		const channel = input.channel || sessionChannel || "";
+		if (!binding) throw botError(channel ? `No conversation is bound to ${channel}.` : "No channel to send to.");
 
-		if (!channel) return json(Schema.encodeSync(SendMessageResponseSchema)({ ok: false, error: "No channel to send to." }));
-
-		const targetBinding = await this.binding(channel);
-
-		if (sessionChannel && channel !== sessionChannel) {
-			const speaker = await this.principal(sessionChannel);
-
-			if (speaker?.permissions.crossChannel === "block") {
-				return json(
-					Schema.encodeSync(SendMessageResponseSchema)({
-						ok: false,
-						error: "You do not have permission to send outside this conversation.",
-					}),
-				);
-			}
-
-			if (speaker && targetBinding?.containerId) {
-				const capabilities = await this.capabilities(
-					targetBinding.containerId,
-					speaker.authorId,
-					targetBinding.externalId,
-				);
-
-				if (!capabilities?.send) {
-					return json(
-						Schema.encodeSync(SendMessageResponseSchema)({
-							ok: false,
-							error: "Your Discord permissions do not allow sending in that channel.",
-						}),
-					);
-				}
-			}
+		if (!(await this.mayReach(turn, binding, "send"))) {
+			throw botError("You do not have permission to send in that conversation.");
 		}
-
-		const binding = targetBinding;
-
-		if (!binding) return json(Schema.encodeSync(SendMessageResponseSchema)({ ok: false, error: `No messaging channel is bound to ${channel}.` }));
 
 		try {
 			const provider = await this.provider(binding.provider);
-			const result = await provider.send({
-				channel: binding.externalId,
-				text: input.text,
-				attachments: input.attachments,
-				replyTo: input.replyTo,
-				components: input.components,
-			});
+			const result = await provider.send({ ...input, channel: binding.externalId });
 
 			// Record the outbound message for history without feeding it to the agent.
 			this.record({
@@ -945,69 +490,142 @@ export class Hub extends DurableObject<Env> {
 				attachments: input.attachments?.length ?? 0,
 			});
 
-			return json(Schema.encodeSync(SendMessageResponseSchema)({ ok: true, id: result.id }));
+			return result.id;
 		} catch (error) {
 			log("hub", `could not send to ${binding.externalId}: ${describeError(error)}`);
-			this.track("message_sent", {
-				provider: binding.provider,
-				success: false,
-				error_class: classifyError(error),
-			});
+			this.track("message_sent", { provider: binding.provider, success: false, error_class: classifyError(error) });
 
-			return json(Schema.encodeSync(SendMessageResponseSchema)({ ok: false, error: describeError(error) }));
+			throw error instanceof BotError ? error : botError(describeError(error));
 		}
 	}
 
-	private async history(request: Request): Promise<Response> {
-		const input = await body(request, HistoryRequestSchema);
+	/** Recent messages in a conversation, oldest first. */
+	async history(channel: string, limit: number, sessionID?: string): Promise<InboundMessage[]> {
+		const turn = await this.turn(sessionID);
+		const target = channel || turn.channel || "";
+		const binding = target ? await this.binding(target) : undefined;
 
-		if (input instanceof Response) return input;
-		const channel =
-			input.channel || (await this.sessionChannel(request.headers.get("x-eryn-session") ?? undefined)) || "";
+		if (!binding || !(await this.mayReach(turn, binding, "read"))) return [];
 
-		if (!channel) return json(Schema.encodeSync(HistoryResponseSchema)({ messages: [] }));
-		const historySession = request.headers.get("x-eryn-session");
-		const current = historySession ? await this.sessionChannel(historySession) : undefined;
-
-		if (current && channel !== current) {
-			const speaker = await this.principal(current);
-			const target = await this.binding(channel);
-			const capabilities =
-				speaker && target?.containerId
-					? await this.capabilities(target.containerId, speaker.authorId, target.externalId)
-					: undefined;
-
-			if (!capabilities?.read) {
-				return json(Schema.encodeSync(HistoryResponseSchema)({ messages: [] }));
-			}
-		}
-
-		const limit = Math.min(Math.max(input.limit ?? 30, 1), 200);
 		const rows = this.ctx.storage.sql
 			.exec<{ payload: string }>(
 				"SELECT payload FROM event WHERE channel = ? ORDER BY seq DESC LIMIT ?",
-				channel,
-				limit,
+				target,
+				Math.min(Math.max(limit, 1), 200),
 			)
 			.toArray();
-		const messages = rows
+
+		return rows
 			.flatMap((row) => {
 				const decoded = Schema.decodeUnknownOption(InboundMessageSchema)(JSON.parse(row.payload));
 
 				return decoded._tag === "Some" ? [decoded.value] : [];
 			})
 			.reverse();
+	}
 
-		return json(Schema.encodeSync(HistoryResponseSchema)({ messages }));
+	/**
+	 * One surface action on behalf of a turn.
+	 *
+	 * The surface is the one the target conversation is on, or the turn's own
+	 * conversation for an id Hub has not bound. An operation the surface does
+	 * not offer is reported as unavailable; one the speaker may not perform
+	 * there is refused.
+	 */
+	async act(input: ActInput, sessionID?: string): Promise<ActResult> {
+		const turn = await this.turn(sessionID);
+		const home = turn.channel ? await this.binding(turn.channel) : undefined;
+		const bound = input.channel ? await this.binding(input.channel) : home;
+		const kind = (bound ?? home)?.provider;
+
+		if (!kind) throw botError("This session is not attached to a conversation.");
+		const provider = await this.provider(kind);
+		const ops = provider.operations;
+		const action = input.action;
+		const unsupported = botError(`That is not available on ${kind}.`);
+		// What the action acts on: a thread id, an id to look up, or a bound conversation.
+		const target =
+			action === "archiveThread" || action === "joinThread" || action === "leaveThread"
+				? (input.thread ?? "")
+				: action === "joinChannel"
+					? (input.channel ?? "")
+					: (bound?.externalId ?? "");
+		const needs = NEEDS[action];
+
+		if (needs) {
+			if (!target) throw botError(`No conversation is bound to ${input.channel ?? "this session"}.`);
+			if (!(await this.speakerMay(provider, turn, target, needs))) {
+				throw botError(`Your ${kind} permissions do not allow that here.`);
+			}
+		}
+
+		switch (action) {
+			case "listChannels":
+			case "listThreads":
+				if (!ops.list) throw unsupported;
+				if (!turn.speaker) throw botError("Eryn could not verify who is asking.");
+
+				return { channels: await ops.list(action === "listChannels" ? "channels" : "threads", turn.speaker.authorId) };
+			case "react":
+				if (!ops.react) throw unsupported;
+				await ops.react(target, input.messageId ?? "", input.emoji ?? "");
+				break;
+			case "edit":
+				if (!ops.edit) throw unsupported;
+				await ops.edit(target, input.messageId ?? "", input.text ?? "");
+				break;
+			case "remove":
+			case "pin": {
+				const op = ops[action];
+
+				if (!op) throw unsupported;
+				await op(target, input.messageId ?? "");
+				break;
+			}
+			case "archiveThread":
+			case "joinThread":
+			case "leaveThread": {
+				const op = ops[action];
+
+				if (!op) throw unsupported;
+				await op(target);
+				break;
+			}
+			case "startThread": {
+				if (!ops.startThread) throw unsupported;
+				const title = input.title?.trim().slice(0, 100) || "Eryn";
+				const thread = await ops.startThread(target, title);
+
+				await this.putBinding(newBinding(kind, thread.id, "thread", title));
+				this.track("thread_created", { provider: kind });
+
+				return { channel: thread.id };
+			}
+			case "joinChannel": {
+				if (!ops.lookup) throw unsupported;
+				const found = await ops.lookup(target);
+
+				if (!found) throw botError("That channel does not exist here.");
+				await this.putBinding(newBinding(kind, found.id, "manual", found.name));
+				break;
+			}
+			case "leaveChannel":
+				// Unbinding stops the agent watching a channel, so it takes the
+				// same permission as the other management actions.
+				await this.unbind(target);
+				break;
+		}
+
+		return {};
 	}
 
 	// --- MCP events -----------------------------------------------------------
 
-	/** The raw SSE stream the Worker's MCP route turns into JSON-RPC notifications. */
-	private events(request: Request): Response {
-		const url = new URL(request.url);
-		const channel = url.searchParams.get("channel") ?? undefined;
-		const from = url.searchParams.get("cursor") ?? undefined;
+	/**
+	 * The raw event stream the Worker's MCP route turns into JSON-RPC
+	 * notifications: a replay from `from`, then live messages.
+	 */
+	events(channel?: string, from?: string): ReadableStream<Uint8Array> {
 		let heartbeat: ReturnType<typeof setInterval> | undefined;
 		let subscriber: Subscriber | undefined;
 
@@ -1063,13 +681,7 @@ export class Hub extends DurableObject<Env> {
 			},
 		});
 
-		return new Response(stream, {
-			headers: {
-				"content-type": "text/event-stream",
-				"cache-control": "no-cache, no-transform",
-				connection: "keep-alive",
-			},
-		});
+		return stream;
 	}
 
 	private replay(
@@ -1104,44 +716,10 @@ export class Hub extends DurableObject<Env> {
 	}
 
 	/** Drop replay history past its retention window. */
-	async alarm(): Promise<void> {
-		if (this.restartPending) {
-			this.ctx.abort("deploy changed", { retryAlarm: true });
+	override async alarm(): Promise<void> {
+		if (this.restartPending) return await super.alarm();
 
-			return;
-		}
-
-		const cutoff = Date.now() - RETENTION_MS;
-
-		this.ctx.storage.sql.exec("DELETE FROM event WHERE created < ?", cutoff);
-		await this.ctx.storage.setAlarm(Date.now() + 24 * 60 * 60 * 1000);
+		this.ctx.storage.sql.exec("DELETE FROM event WHERE created < ?", Date.now() - RETENTION_MS);
+		await this.ctx.storage.setAlarm(Date.now() + DAY_MS);
 	}
-}
-
-/** Attach a name to a webhook secret without storing the secret publicly. */
-export function webhookMatches(expected: string, given: string | null): boolean {
-	if (!given) return false;
-	let mismatch = expected.length ^ given.length;
-
-	for (let index = 0; index < Math.max(expected.length, given.length); index++) {
-		mismatch |= (expected.charCodeAt(index) || 0) ^ (given.charCodeAt(index) || 0);
-	}
-
-	return mismatch === 0;
-}
-
-/** A JSON field this module reads from a provider payload. */
-export function attachmentOf(value: unknown): Attachment | undefined {
-	const object = toJsonObject(value as never);
-
-	if (!object) return undefined;
-	const url = stringField(object, "url") ?? stringField(object, "media_url");
-
-	if (!url) return undefined;
-
-	return {
-		url,
-		name: stringField(object, "name"),
-		contentType: stringField(object, "contentType") ?? stringField(object, "content_type"),
-	};
 }

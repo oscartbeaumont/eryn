@@ -6,6 +6,9 @@
  * and hands the normalised message to Hub, just as the Discord socket does.
  */
 
+import { newId } from "../core/ids.ts";
+import type { InboundMessage } from "../core/schema.ts";
+import { toJsonObject } from "../json.ts";
 import type { MessagingProvider, SendInput, SendResult } from "./types.ts";
 
 const API = "https://api.sendblue.co";
@@ -105,6 +108,7 @@ async function sendOne(
 export function imessageProvider(credentials: SendBlueCredentials): MessagingProvider {
 	return {
 		kind: "imessage",
+		operations: {},
 		async send(input: SendInput): Promise<SendResult> {
 			const attachments = [...(input.attachments ?? [])];
 			// SendBlue takes one media URL per message. Send the text with the first
@@ -121,4 +125,43 @@ export function imessageProvider(credentials: SendBlueCredentials): MessagingPro
 			return { id: result.id };
 		},
 	};
+}
+
+/**
+ * A SendBlue `receive` webhook as an inbound message, or undefined when it is
+ * not one Eryn should see (an echo of its own send, or an empty message).
+ */
+export function parseWebhook(payload: unknown): InboundMessage | undefined {
+	const body = toJsonObject(payload as never);
+
+	if (!body || body.is_outbound === true) return undefined;
+	const text = typeof body.content === "string" ? body.content : "";
+	const from = typeof body.from_number === "string" ? body.from_number : "";
+	const group = typeof body.group_id === "string" ? body.group_id : "";
+	const media = typeof body.media_url === "string" ? body.media_url : "";
+
+	if (!text && !media) return undefined;
+
+	return {
+		id: typeof body.message_handle === "string" ? body.message_handle : newId("msg"),
+		provider: "imessage",
+		// A group is a different send endpoint, so keep the distinction.
+		channel: group ? GROUP_PREFIX + group : from,
+		author: { id: from || "unknown", name: from || "unknown" },
+		text,
+		attachments: media ? [{ url: media }] : [],
+		mentions: [],
+		createdAt: Date.now(),
+		channelName: group || from,
+	};
+}
+
+/** Whether two phone numbers are the same, tolerating formatting differences. */
+export function sameNumber(left: string, right: string): boolean {
+	const a = left.replaceAll(/\D/g, "");
+	const b = right.replaceAll(/\D/g, "");
+	const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+
+	// Compare the subscriber part so "+1 555 010 4477" matches "5550104477".
+	return shorter.length >= 7 && longer.endsWith(shorter);
 }

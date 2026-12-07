@@ -18,7 +18,6 @@ import { configuredOrigin, INTERACTIONS_PATH, log, sessionSecret } from "./confi
 import { Control } from "./control/do.ts";
 import { verify } from "./crypto.ts";
 import { toJsonObject } from "./json.ts";
-import { withDeploy, withOrigin } from "./deploy.ts";
 import { application, applicationId, ensureEndpoint } from "./discord/application.ts";
 import type { DiscordInteraction } from "./discord/socket.ts";
 import { Gateway } from "./gateway/do.ts";
@@ -29,7 +28,8 @@ import { handleFileRequest } from "./files/routes.ts";
 import { handleMcp } from "./mcp/eryn.ts";
 import { mcpPage } from "./mcp/pages.ts";
 import { MCP_CALLBACK_PATH, MCP_START_PATH } from "./mcp/paths.ts";
-import { serverCall } from "./platform/clients.ts";
+import { fromWorker } from "./platform/clients.ts";
+import { describeError } from "./errors.ts";
 import { readMcpToken } from "./mcp/token.ts";
 import { BOT_PERMISSIONS, installUrl } from "./public.ts";
 import { Server } from "./server/do.ts";
@@ -117,22 +117,10 @@ async function handleInteractions(request: Request, env: Env, ctx: ExecutionCont
 	}
 
 	ctx.waitUntil(
-		env.GATEWAY.get(env.GATEWAY.idFromName("gateway"))
-			.fetch(
-				"https://gateway.internal/interaction",
-				withOrigin(
-					withDeploy(env, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body,
-					}),
-					new URL(request.url).origin,
-				),
-			)
-			.then((response) => {
-				if (!response.ok) log("interactions", "gateway returned HTTP " + response.status);
-			})
-			.catch((error: unknown) => log("interactions", "delivery failed: " + String(error))),
+		fromWorker(env, new URL(request.url).origin)
+			.gateway()
+			.interaction(interaction)
+			.catch((error: unknown) => log("interactions", "delivery failed: " + describeError(error))),
 	);
 
 	return new Response(null, { status: 202 });
@@ -141,21 +129,15 @@ async function handleInteractions(request: Request, env: Env, ctx: ExecutionCont
 /** A SendBlue message webhook, forwarded to the server that owns the number. */
 async function handleSendBlue(request: Request, env: Env, serverId: string, token: string | null): Promise<Response> {
 	if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-	const body = await request.text();
+	const payload: unknown = await request.json().catch(() => undefined);
 
-	const response = await env.SERVER.get(env.SERVER.idFromName(serverId)).fetch(
-		"https://server.internal/webhook/sendblue",
-		withOrigin(
-			withDeploy(env, {
-				method: "POST",
-				headers: { "content-type": "application/json", "x-eryn-token": token ?? "" },
-				body,
-			}),
-			new URL(request.url).origin,
-		),
-	);
+	try {
+		await fromWorker(env, new URL(request.url).origin).server(serverId).sendblueWebhook(token ?? "", payload);
 
-	return new Response(null, { status: response.ok ? 200 : response.status });
+		return new Response(null, { status: 200 });
+	} catch {
+		return new Response(null, { status: 401 });
+	}
 }
 
 async function readMcpPointer(
@@ -185,16 +167,12 @@ async function handleMcpStart(request: Request, env: Env, state: string): Promis
 		});
 	}
 
-	const result = await serverCall(
-		env,
-		pointer.serverId,
-		"/link/oauth/url",
-		{ attemptId: pointer.attemptId },
-		new URL(request.url).origin,
-	);
-	const target = typeof result.data.url === "string" ? result.data.url : undefined;
+	const target = await fromWorker(env, new URL(request.url).origin)
+		.server(pointer.serverId)
+		.linkSignInUrl(pointer.attemptId)
+		.catch(() => undefined);
 
-	if (!result.ok || !target) {
+	if (!target) {
 		return mcpPage({
 			title: "Sign-in link expired",
 			message: "Start the sign-in again from the server settings.",
@@ -203,12 +181,6 @@ async function handleMcpStart(request: Request, env: Env, state: string): Promis
 	}
 
 	return Response.redirect(target, 302);
-}
-
-interface LinkCompleteBody {
-	attemptId: string;
-	code?: string;
-	error?: string;
 }
 
 async function handleMcpCallback(request: Request, env: Env): Promise<Response> {
@@ -223,15 +195,12 @@ async function handleMcpCallback(request: Request, env: Env): Promise<Response> 
 		});
 	}
 
-	const code = url.searchParams.get("code") ?? undefined;
-	const error = url.searchParams.get("error") ?? undefined;
-	const body: LinkCompleteBody = { attemptId: pointer.attemptId };
+	const failed = await fromWorker(env, url.origin).server(pointer.serverId)
+		.completeLinkSignIn(pointer.attemptId, url.searchParams.get("code") ?? undefined, url.searchParams.get("error") ?? undefined)
+		.then(() => undefined)
+		.catch((error: unknown) => describeError(error));
 
-	if (code) body.code = code;
-	if (error) body.error = error;
-	const result = await serverCall(env, pointer.serverId, "/link/oauth/complete", body, url.origin);
-
-	if (result.ok && result.data.status === "complete") {
+	if (failed === undefined) {
 		return mcpPage({
 			title: "Connected",
 			message: "The MCP server is connected. You can close this tab and return to the server settings.",
@@ -240,12 +209,11 @@ async function handleMcpCallback(request: Request, env: Env): Promise<Response> 
 		});
 	}
 
-	const message = typeof result.data.message === "string" ? result.data.message : "The sign-in did not complete.";
 	const link = url.origin + "/app/servers/" + pointer.serverId;
 
 	return mcpPage({
 		title: "Sign-in did not complete",
-		message,
+		message: failed,
 		link,
 		linkLabel: "Back to settings",
 		status: 400,
@@ -315,15 +283,9 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	if (web) return web;
 
 	if (path === "/health") {
-		const gateway = await env.GATEWAY.get(env.GATEWAY.idFromName("gateway"))
-			.fetch(
-				"https://gateway.internal/wake",
-				withOrigin(withDeploy(env, { method: "POST" }), url.origin),
-			)
-			.then(async (response) => (await response.json().catch(() => undefined)) as Schema.Json)
-			.catch(() => undefined);
+		const socket = await fromWorker(env, url.origin).gateway().wake().catch(() => undefined);
 
-		return Response.json({ ok: true, service: "eryn", deploy: env.CF_VERSION.id, gateway: gateway ?? null });
+		return Response.json({ ok: true, service: "eryn", deploy: env.CF_VERSION.id, gateway: socket ?? null });
 	}
 
 	return undefined;
@@ -347,13 +309,6 @@ export default {
 	},
 
 	scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-		ctx.waitUntil(
-			env.GATEWAY.get(env.GATEWAY.idFromName("gateway"))
-				.fetch(
-					"https://gateway.internal/wake",
-					withOrigin(withDeploy(env, { method: "POST" }), configuredOrigin(env)),
-				)
-				.catch(() => undefined),
-		);
+		ctx.waitUntil(fromWorker(env, configuredOrigin(env)).gateway().wake().catch(() => undefined));
 	},
 } satisfies ExportedHandler<Env>;

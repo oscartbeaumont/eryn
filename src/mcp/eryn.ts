@@ -18,7 +18,9 @@ import { log } from "../config.ts";
 import { describeError } from "../errors.ts";
 import { externalFetch } from "../http.ts";
 import { toJsonObject, stringField } from "../json.ts";
-import type { Attachment } from "../core/schema.ts";
+import type { ActInput, Hub, HubAction } from "../hub/do.ts";
+import { fromWorker } from "../platform/clients.ts";
+import type { Client } from "../platform/rpc.ts";
 
 const EVENTS_EXTENSION = "io.modelcontextprotocol/events";
 const SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId";
@@ -106,206 +108,6 @@ function base64(bytes: Uint8Array): string {
 	return btoa(binary);
 }
 
-const TOOLS = [
-	{
-		name: "send_message",
-		title: "Send a message",
-		description:
-			"Send text to the conversation this session belongs to. Omit channel to reply where the current message arrived.",
-		inputSchema: {
-			type: "object",
-			properties: {
-				text: { type: "string", description: "The message to send." },
-				channel: {
-					type: "string",
-					description:
-						"Another conversation id. Omit to send to the channel this session is working in.",
-				},
-				reply_to: { type: "string", description: "A message id to reply to." },
-				files: {
-					type: "array",
-					items: { type: "string" },
-					description: "Absolute URLs of files to attach.",
-				},
-			},
-			required: ["text"],
-		},
-	},
-	{
-		name: "read_attachment",
-		title: "Read an attachment",
-		description: "Fetch an image or file from a message so it can be read or analysed.",
-		inputSchema: {
-			type: "object",
-			properties: {
-				url: { type: "string", description: "The attachment URL from a message." },
-			},
-			required: ["url"],
-		},
-	},
-	{
-		name: "start_thread",
-		title: "Start a thread",
-		description:
-			"Start a Discord thread for a longer piece of work. Not supported on iMessage.",
-		inputSchema: {
-			type: "object",
-			properties: {
-				title: { type: "string", description: "A short thread title." },
-				channel: {
-					type: "string",
-					description: "Parent conversation. Omit to use the current conversation.",
-				},
-			},
-			required: ["title"],
-		},
-	},
-	{
-		name: "list_guild_channels",
-		title: "List channels",
-		description: "List the Discord channels the bot can see in this server.",
-		inputSchema: { type: "object", properties: { channel: { type: "string" } } },
-	},
-	{
-		name: "archive_thread",
-		title: "Archive a thread",
-		description: "Archive one Discord thread.",
-		inputSchema: {
-			type: "object",
-			properties: { threadId: { type: "string" } },
-			required: ["threadId"],
-		},
-	},
-	{
-		name: "join_thread",
-		title: "Join a thread",
-		description: "Follow one Discord thread.",
-		inputSchema: {
-			type: "object",
-			properties: { threadId: { type: "string" } },
-			required: ["threadId"],
-		},
-	},
-	{
-		name: "leave_thread",
-		title: "Leave a thread",
-		description: "Stop following one Discord thread.",
-		inputSchema: {
-			type: "object",
-			properties: { threadId: { type: "string" } },
-			required: ["threadId"],
-		},
-	},
-	{
-		name: "list_threads",
-		title: "List threads",
-		description: "List active threads in the current Discord server.",
-		inputSchema: { type: "object", properties: { channel: { type: "string" } } },
-	},
-	{
-		name: "react",
-		title: "React to a message",
-		description: "Add a reaction to a message in the current conversation.",
-		inputSchema: {
-			type: "object",
-			properties: {
-				messageId: { type: "string" },
-				emoji: { type: "string" },
-				channel: { type: "string" },
-			},
-			required: ["messageId", "emoji"],
-		},
-	},
-	{
-		name: "edit_message",
-		title: "Edit a message",
-		description: "Edit a message the bot posted.",
-		inputSchema: {
-			type: "object",
-			properties: {
-				messageId: { type: "string" },
-				text: { type: "string" },
-				channel: { type: "string" },
-			},
-			required: ["messageId", "text"],
-		},
-	},
-	{
-		name: "delete_message",
-		title: "Delete a message",
-		description: "Delete a message in the current conversation.",
-		inputSchema: {
-			type: "object",
-			properties: { messageId: { type: "string" }, channel: { type: "string" } },
-			required: ["messageId"],
-		},
-	},
-	{
-		name: "pin_message",
-		title: "Pin a message",
-		description: "Pin a message in the current conversation.",
-		inputSchema: {
-			type: "object",
-			properties: { messageId: { type: "string" }, channel: { type: "string" } },
-			required: ["messageId"],
-		},
-	},
-	{
-		name: "join_channel",
-		title: "Join a channel",
-		description: "Start following another Discord channel.",
-		inputSchema: {
-			type: "object",
-			properties: { channel: { type: "string" } },
-			required: ["channel"],
-		},
-	},
-	{
-		name: "leave_channel",
-		title: "Leave a channel",
-		description: "Stop following a Discord channel.",
-		inputSchema: {
-			type: "object",
-			properties: { channel: { type: "string" } },
-			required: ["channel"],
-		},
-	},
-	{
-		name: "ask_user",
-		title: "Ask the user",
-		description: "Send a question and end the turn; the answer arrives as the next message.",
-		inputSchema: {
-			type: "object",
-			properties: { question: { type: "string" } },
-			required: ["question"],
-		},
-	},
-	{
-		name: "read_history",
-		title: "Read conversation history",
-		description: "Read recent messages from a conversation, oldest first.",
-		inputSchema: {
-			type: "object",
-			properties: {
-				channel: { type: "string" },
-				limit: { type: "number", description: "How many messages, up to 200." },
-			},
-		},
-	},
-	{
-		name: "list_channels",
-		title: "List conversations",
-		description: "List the conversations this Eryn server is connected to.",
-		inputSchema: { type: "object", properties: {} },
-	},
-	{
-		name: "current_channel",
-		title: "Current conversation",
-		description: "Describe the conversation this session is working in.",
-		inputSchema: { type: "object", properties: {} },
-	},
-] as const;
-
 const EVENT_TYPES = [
 	{
 		name: "message",
@@ -346,79 +148,131 @@ export interface McpOptions {
 	readonly ctx: ExecutionContext;
 }
 
-function hub(env: Env, serverId: string): DurableObjectStub {
-	return env.HUB.get(env.HUB.idFromName(serverId));
+interface ToolContext {
+	readonly options: McpOptions;
+	/** The OpenCode session behind the call, which Hub resolves to a turn. */
+	readonly session: string | undefined;
+	readonly hub: Client<Hub>;
 }
 
-async function hubJson(
-	env: Env,
-	serverId: string,
-	path: string,
-	body: unknown,
-	headers: Record<string, string> = {},
-): Promise<Json> {
-	const response = await hub(env, serverId).fetch("https://hub.internal" + path, {
-		method: "POST",
-		headers: { "content-type": "application/json", ...headers },
-		body: JSON.stringify(body),
-	});
-	const payload = await response.json().catch(() => undefined);
-
-	return toJsonObject(payload as Schema.Json | undefined) ?? {};
+interface Tool {
+	readonly name: string;
+	readonly title: string;
+	readonly description: string;
+	readonly inputSchema: Json;
+	/** A refusal is thrown; the dispatcher turns it into an error result. */
+	readonly run: (args: Json, context: ToolContext) => Promise<Json>;
 }
 
-interface SendBody {
-	channel: string;
-	text: string;
-	replyTo?: string;
-	attachments: Attachment[];
+function str(args: Json, key: string): string {
+	return stringField(args, key) ?? "";
 }
 
-function sessionOf(params: Json | undefined): string | undefined {
-	return stringField(toJsonObject(params?._meta), "ai.opencode/sessionID");
-}
+function schema(properties: Record<string, string>, required: readonly string[] = []): Json {
+	const shape: Record<string, Json> = {};
 
-function attachmentsOf(files: unknown): Attachment[] {
-	if (!Array.isArray(files)) return [];
-
-	return files.flatMap((file) => (typeof file === "string" && file ? [{ url: file }] : []));
-}
-
-async function callTool(options: McpOptions, params: Json | undefined): Promise<Json> {
-	const name = stringField(params, "name");
-	const args = toJsonObject(params?.arguments) ?? {};
-	const session = sessionOf(params);
-	const headers: Record<string, string> = {};
-
-	if (session) headers["x-eryn-session"] = session;
-
-	if (name === "send_message") {
-		const body = stringField(args, "text") ?? "";
-		const channel = stringField(args, "channel") ?? "";
-
-		if (!body.trim()) return text("Refusing to send an empty message.", true);
-		const send: SendBody = {
-			channel,
-			text: body,
-			attachments: attachmentsOf(args.files),
-		};
-		const replyTo = stringField(args, "reply_to");
-
-		if (replyTo) send.replyTo = replyTo;
-		const response = await hubJson(options.env, options.serverId, "/send", send, headers);
-		const id = stringField(response, "id");
-
-		return response.ok === true
-			? text("Sent" + (id ? " (id " + id + ")" : "") + ".")
-			: text(stringField(response, "error") ?? "The message could not be sent.", true);
+	for (const [key, description] of Object.entries(properties)) {
+		shape[key] = description ? { type: "string", description } : { type: "string" };
 	}
 
-	if (name === "read_attachment") {
-		const url = stringField(args, "url");
+	return required.length ? { type: "object", properties: shape, required: [...required] } : { type: "object", properties: shape };
+}
 
-		if (!url || !url.startsWith("https://")) return text("An HTTPS attachment URL is required.", true);
+/** One line per entry, or a placeholder when there are none. */
+function lines<T>(entries: readonly T[], line: (entry: T) => string, empty: string): Json {
+	return text(entries.length ? entries.map(line).join("\n") : empty);
+}
 
-		try {
+/** A tool that is one Hub surface action. */
+function action(
+	name: string,
+	title: string,
+	description: string,
+	input: Json,
+	act: HubAction,
+	pick: (args: Json) => Omit<ActInput, "action">,
+	done: (args: Json) => string,
+): Tool {
+	return {
+		name,
+		title,
+		description,
+		inputSchema: input,
+		run: async (args, { hub, session }) => {
+			await hub.act({ action: act, ...pick(args) }, session);
+
+			return text(done(args));
+		},
+	};
+}
+
+function listing(name: string, title: string, description: string, act: HubAction, empty: string): Tool {
+	return {
+		name,
+		title,
+		description,
+		inputSchema: schema({ channel: "" }),
+		run: async (args, { hub, session }) => {
+			const { channels = [] } = await hub.act({ action: act, channel: str(args, "channel") }, session);
+
+			return lines(channels, (entry) => entry.id + "\t" + (entry.name ?? ""), empty);
+		},
+	};
+}
+
+const threadInput = schema({ threadId: "" }, ["threadId"]);
+const messageInput = (extra: Record<string, string> = {}, required: readonly string[] = []) =>
+	schema({ messageId: "", ...extra, channel: "" }, ["messageId", ...required]);
+const thread = (args: Json) => ({ thread: str(args, "threadId") });
+const message = (args: Json) => ({ channel: str(args, "channel"), messageId: str(args, "messageId") });
+
+const TOOLS: readonly Tool[] = [
+	{
+		name: "send_message",
+		title: "Send a message",
+		description:
+			"Send text to the conversation this session belongs to. Omit channel to reply where the current message arrived.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				text: { type: "string", description: "The message to send." },
+				channel: {
+					type: "string",
+					description: "Another conversation id. Omit to send to the channel this session is working in.",
+				},
+				reply_to: { type: "string", description: "A message id to reply to." },
+				files: { type: "array", items: { type: "string" }, description: "Absolute URLs of files to attach." },
+			},
+			required: ["text"],
+		},
+		run: async (args, { hub, session }) => {
+			const body = str(args, "text");
+
+			if (!body.trim()) return text("Refusing to send an empty message.", true);
+			const files: readonly Schema.Json[] = Array.isArray(args.files) ? args.files : [];
+			const replyTo = stringField(args, "reply_to");
+			const id = await hub.send(
+				{
+					channel: str(args, "channel"),
+					text: body,
+					attachments: files.flatMap((file) => (typeof file === "string" && file ? [{ url: file }] : [])),
+					replyTo,
+				},
+				session,
+			);
+
+			return text("Sent" + (id ? " (id " + id + ")" : "") + ".");
+		},
+	},
+	{
+		name: "read_attachment",
+		title: "Read an attachment",
+		description: "Fetch an image or file from a message so it can be read or analysed.",
+		inputSchema: schema({ url: "The attachment URL from a message." }, ["url"]),
+		run: async (args, { options }) => {
+			const url = str(args, "url");
+
+			if (!url.startsWith("https://")) return text("An HTTPS attachment URL is required.", true);
 			const response = await fetchExternal(url);
 
 			if (!response.ok) return text("The attachment returned HTTP " + response.status, true);
@@ -427,240 +281,146 @@ async function callTool(options: McpOptions, params: Json | undefined): Promise<
 			if (!bytes) return text("That attachment is larger than 20 MB.", true);
 			const mime = response.headers.get("content-type") ?? "application/octet-stream";
 
-			options.ctx.waitUntil(
-				capture(
-					options.env,
-					"file_downloaded",
-					{ success: true, mime },
-					{ serverId: options.serverId },
-				),
-			);
+			options.ctx.waitUntil(capture(options.env, "file_downloaded", { success: true, mime }, { serverId: options.serverId }));
 
 			return media(base64(bytes), mime);
-		} catch (error) {
-			return text(describeError(error), true);
-		}
-	}
+		},
+	},
+	{
+		name: "start_thread",
+		title: "Start a thread",
+		description: "Start a thread for a longer piece of work, on surfaces that have threads.",
+		inputSchema: schema(
+			{ title: "A short thread title.", channel: "Parent conversation. Omit to use the current conversation." },
+			["title"],
+		),
+		run: async (args, { hub, session }) => {
+			const { channel: id } = await hub.act({ action: "startThread", channel: str(args, "channel"), title: str(args, "title") }, session);
 
-	if (name === "start_thread") {
-		const title = stringField(args, "title") ?? "Eryn";
-		const channel = stringField(args, "channel") ?? "";
-		const response = await hubJson(options.env, options.serverId, "/thread", { channel, title }, headers);
-		const id = stringField(response, "channelId");
+			return text(
+				"Started thread " +
+					(id ?? "?") +
+					'. It is a new conversation: use send_message with channel "' +
+					(id ?? "?") +
+					'" to work there. The first message in the thread starts its own session; do not create a watch for it in this conversation.',
+			);
+		},
+	},
+	listing("list_guild_channels", "List channels", "List the channels you can see in this server.", "listChannels", "(no channels)"),
+	listing("list_threads", "List threads", "List active threads you can see in this server.", "listThreads", "(no active threads)"),
+	action("archive_thread", "Archive a thread", "Archive one thread.", threadInput, "archiveThread", thread, () => "Archived."),
+	action("join_thread", "Join a thread", "Follow one thread.", threadInput, "joinThread", thread, () => "Following."),
+	action("leave_thread", "Leave a thread", "Stop following one thread.", threadInput, "leaveThread", thread, () => "Left."),
+	action(
+		"react",
+		"React to a message",
+		"Add a reaction to a message in the current conversation.",
+		messageInput({ emoji: "" }, ["emoji"]),
+		"react",
+		(args) => ({ ...message(args), emoji: str(args, "emoji") }),
+		() => "Reacted.",
+	),
+	action(
+		"edit_message",
+		"Edit a message",
+		"Edit a message the bot posted.",
+		messageInput({ text: "" }, ["text"]),
+		"edit",
+		(args) => ({ ...message(args), text: str(args, "text") }),
+		() => "Edited.",
+	),
+	action("delete_message", "Delete a message", "Delete a message in the current conversation.", messageInput(), "remove", message, () => "Deleted."),
+	action("pin_message", "Pin a message", "Pin a message in the current conversation.", messageInput(), "pin", message, () => "Pinned."),
+	action(
+		"join_channel",
+		"Join a channel",
+		"Start following another channel in this server.",
+		schema({ channel: "" }, ["channel"]),
+		"joinChannel",
+		(args) => ({ channel: str(args, "channel") }),
+		(args) => "Following " + str(args, "channel") + ".",
+	),
+	action(
+		"leave_channel",
+		"Leave a channel",
+		"Stop following a channel.",
+		schema({ channel: "" }, ["channel"]),
+		"leaveChannel",
+		(args) => ({ channel: str(args, "channel") }),
+		(args) => "Stopped following " + str(args, "channel") + ".",
+	),
+	{
+		name: "ask_user",
+		title: "Ask the user",
+		description: "Send a question and end the turn; the answer arrives as the next message.",
+		inputSchema: schema({ question: "" }, ["question"]),
+		run: async (args, { hub, session }) => {
+			const question = str(args, "question");
 
-		if (response.ok !== true || !id) {
-			return text(stringField(response, "error") ?? "The thread could not be started.", true);
-		}
+			if (!question.trim()) return text("Ask a non-empty question.", true);
+			await hub.send({ channel: "", text: question }, session);
 
-		return text(
-			"Started thread " +
-				id +
-				". It is a new conversation: use send_message with channel \"" +
-				id +
-				"\" to work there. The first message in the thread starts its own session; do not create a watch for it in this conversation.",
-		);
-	}
-
-	if (name === "list_guild_channels") {
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			"/guild/channels",
-			{ channel: stringField(args, "channel") ?? "" },
-			headers,
-		);
-		const channels = Array.isArray(response.channels) ? response.channels : [];
-
-		if (response.ok !== true) return text(stringField(response, "error") ?? "Channels could not be listed.", true);
-
-		return text(
-			channels.length
-				? channels
-						.map((channel) => {
-							const object = toJsonObject(channel as never) ?? {};
-
-							return (stringField(object, "id") ?? "?") + "\t#" + (stringField(object, "name") ?? "");
-						})
-						.join("\n")
-				: "(no channels)",
-		);
-	}
-
-	if (name === "archive_thread" || name === "join_thread" || name === "leave_thread") {
-		const action = name === "archive_thread" ? "archive" : name === "join_thread" ? "join" : "leave";
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			"/thread/" + action,
-			{ threadId: stringField(args, "threadId") ?? "" },
-			headers,
-		);
-
-		return response.ok === true
-			? text(action === "archive" ? "Archived." : action === "join" ? "Following." : "Left.")
-			: text(stringField(response, "error") ?? "That thread action failed.", true);
-	}
-
-	if (name === "list_threads") {
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			"/threads",
-			{ channel: stringField(args, "channel") ?? "" },
-			headers,
-		);
-		const threads = Array.isArray(response.threads) ? response.threads : [];
-
-		if (response.ok !== true) return text(stringField(response, "error") ?? "Threads could not be listed.", true);
-
-		return text(
-			threads.length
-				? threads
-						.map((thread) => {
-							const object = toJsonObject(thread as never) ?? {};
-
-							return (stringField(object, "id") ?? "?") + "\t" + (stringField(object, "name") ?? "");
-						})
-						.join("\n")
-				: "(no active threads)",
-		);
-	}
-
-	if (name === "react") {
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			"/react",
-			{
-				messageId: stringField(args, "messageId") ?? "",
-				emoji: stringField(args, "emoji") ?? "",
-				channel: stringField(args, "channel") ?? "",
+			return text("Question sent. End the turn and wait for the reply.");
+		},
+	},
+	{
+		name: "read_history",
+		title: "Read conversation history",
+		description: "Read recent messages from a conversation, oldest first.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				channel: { type: "string" },
+				limit: { type: "number", description: "How many messages, up to 200." },
 			},
-			headers,
-		);
+		},
+		run: async (args, { hub, session }) =>
+			lines(
+				await hub.history(str(args, "channel"), typeof args.limit === "number" ? args.limit : 30, session),
+				(entry) => "[" + new Date(entry.createdAt).toISOString() + "] " + entry.author.name + ": " + entry.text,
+				"(no messages)",
+			),
+	},
+	{
+		name: "list_channels",
+		title: "List conversations",
+		description: "List the conversations this Eryn server is connected to.",
+		inputSchema: schema({}),
+		run: async (_args, { hub }) =>
+			lines(
+				await hub.channels(),
+				(entry) => entry.externalId + "\t" + entry.provider + "\t" + (entry.name ?? entry.externalId),
+				"(no conversations are connected)",
+			),
+	},
+	{
+		name: "current_channel",
+		title: "Current conversation",
+		description: "Describe the conversation this session is working in.",
+		inputSchema: schema({}),
+		run: async (_args, { hub, session }) => {
+			if (!session) return text("This call did not name a session.", true);
+			const current = await hub.sessionChannel(session);
+			const binding = (await hub.channels()).find((entry) => entry.externalId === current);
 
-		return response.ok === true
-			? text("Reacted.")
-			: text(stringField(response, "error") ?? "The reaction failed.", true);
-	}
+			return binding
+				? text(binding.externalId + " (" + binding.provider + ")")
+				: text("Session " + session + " is not mapped to a conversation yet.");
+		},
+	},
+];
 
-	if (name === "edit_message") {
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			"/edit",
-			{
-				messageId: stringField(args, "messageId") ?? "",
-				text: stringField(args, "text") ?? "",
-				channel: stringField(args, "channel") ?? "",
-			},
-			headers,
-		);
+async function callTool(options: McpOptions, params: Json | undefined): Promise<Json> {
+	const name = stringField(params, "name");
+	const tool = TOOLS.find((entry) => entry.name === name);
 
-		return response.ok === true
-			? text("Edited.")
-			: text(stringField(response, "error") ?? "The edit failed.", true);
-	}
+	if (!tool) return text("Unknown tool: " + (name ?? "(missing)"), true);
 
-	if (name === "delete_message" || name === "pin_message") {
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			name === "delete_message" ? "/delete" : "/pin",
-			{
-				messageId: stringField(args, "messageId") ?? "",
-				channel: stringField(args, "channel") ?? "",
-			},
-			headers,
-		);
-
-		return response.ok === true
-			? text(name === "delete_message" ? "Deleted." : "Pinned.")
-			: text(stringField(response, "error") ?? "That action failed.", true);
-	}
-
-	if (name === "join_channel" || name === "leave_channel") {
-		const channel = stringField(args, "channel") ?? "";
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			name === "join_channel" ? "/join" : "/leave",
-			{ channel },
-			headers,
-		);
-
-		return response.ok === true
-			? text(name === "join_channel" ? "Following " + channel + "." : "Stopped following " + channel + ".")
-			: text(stringField(response, "error") ?? "That channel could not be changed.", true);
-	}
-
-	if (name === "ask_user") {
-		const question = stringField(args, "question") ?? "";
-
-		if (!question.trim()) return text("Ask a non-empty question.", true);
-		const response = await hubJson(options.env, options.serverId, "/send", { channel: "", text: question }, headers);
-
-		return response.ok === true
-			? text("Question sent. End the turn and wait for the reply.")
-			: text(stringField(response, "error") ?? "The question could not be sent.", true);
-	}
-
-	if (name === "read_history") {
-		const channel = stringField(args, "channel") ?? "";
-		const response = await hubJson(
-			options.env,
-			options.serverId,
-			"/history",
-			{ channel, limit: typeof args.limit === "number" ? args.limit : 30 },
-			headers,
-		);
-		const messages = Array.isArray(response.messages) ? response.messages : [];
-		const lines = messages.map((message) => {
-			const object = toJsonObject(message as never) ?? {};
-			const author = toJsonObject(object.author) ?? {};
-			const who = stringField(author, "name") ?? "unknown";
-			const when = typeof object.createdAt === "number" ? new Date(object.createdAt).toISOString() : "";
-
-			return "[" + when + "] " + who + ": " + (stringField(object, "text") ?? "");
-		});
-
-		return text(lines.length ? lines.join("\n") : "(no messages)");
-	}
-
-	if (name === "list_channels") {
-		const response = await hubJson(options.env, options.serverId, "/channels", {});
-		const channels = Array.isArray(response.channels) ? response.channels : [];
-		const lines = channels.map((channel) => {
-			const object = toJsonObject(channel as never) ?? {};
-			const id = stringField(object, "externalId") ?? "?";
-			const label = stringField(object, "name") ?? id;
-			const provider = stringField(object, "provider") ?? "unknown";
-
-			return id + "\t" + provider + "\t" + label;
-		});
-
-		return text(lines.length ? lines.join("\n") : "(no conversations are connected)");
-	}
-
-	if (name === "current_channel") {
-		if (!session) return text("This call did not name a session.", true);
-		const response = await hubJson(options.env, options.serverId, "/channels", {}, headers);
-		const channels = Array.isArray(response.channels) ? response.channels : [];
-		const current = stringField(response, "sessionChannel");
-
-		for (const channel of channels) {
-			const object = toJsonObject(channel as never) ?? {};
-			const id = stringField(object, "externalId");
-
-			if (id && id === current) {
-				return text(id + " (" + (stringField(object, "provider") ?? "unknown") + ")");
-			}
-		}
-
-		return text("Session " + session + " is not mapped to a conversation yet.");
-	}
-
-	return text("Unknown tool: " + (name ?? "(missing)"), true);
+	return await tool.run(toJsonObject(params?.arguments) ?? {}, {
+		options,
+		session: stringField(toJsonObject(params?._meta), "ai.opencode/sessionID"),
+		hub: fromWorker(options.env).hub(options.serverId),
+	});
 }
 
 /** Transform Hub raw SSE frames into MCP JSON-RPC notifications. */
@@ -780,14 +540,12 @@ async function streamEvents(options: McpOptions, body: RequestBody): Promise<Res
 
 	if (channel) query.set("channel", channel);
 	if (cursor) query.set("cursor", cursor);
-	const upstream = await hub(options.env, options.serverId).fetch(
-		"https://hub.internal/events?" + query.toString(),
-		{ headers: { accept: "text/event-stream" } },
-	);
+	const upstream = await fromWorker(options.env)
+		.hub(options.serverId)
+		.events(channel, cursor)
+		.catch(() => undefined);
 
-	if (!upstream.ok || !upstream.body) {
-		return error(body.id ?? null, -32603, "The event stream could not be opened.");
-	}
+	if (!upstream) return error(body.id ?? null, -32603, "The event stream could not be opened.");
 
 	options.ctx.waitUntil(
 		capture(
@@ -809,7 +567,7 @@ async function streamEvents(options: McpOptions, body: RequestBody): Promise<Res
 				return;
 			}
 
-			stop = notifyFrames(upstream.body as ReadableStream<Uint8Array>, id, controller);
+			stop = notifyFrames(upstream, id, controller);
 		},
 		cancel() {
 			stop?.();
@@ -880,7 +638,7 @@ export async function handleMcp(options: McpOptions, request: Request): Promise<
 		case "ping":
 			return result(message.id, {});
 		case "tools/list":
-			return result(message.id, { tools: TOOLS });
+			return result(message.id, { tools: TOOLS.map(({ run: _run, ...tool }) => tool) });
 		case "tools/call": {
 			const tool = stringField(message.params, "name") ?? "unknown";
 

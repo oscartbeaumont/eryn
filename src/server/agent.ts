@@ -6,8 +6,6 @@
  * knows how a message is delivered: replies leave through the MCP server.
  */
 
-import { Schema } from "effect";
-
 import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
 import { SERVER_ROOT, channelRoot } from "../core/paths.ts";
@@ -17,22 +15,22 @@ import { buildHost, hostSignature } from "./host.ts";
 import type { HostConfig } from "./host.ts";
 import type { HostInterface } from "../agent/host.ts";
 import { seedChannel } from "./seed.ts";
-import type { ChannelRecord } from "./models.ts";
-import { PermissionSetSchema } from "../core/policy.ts";
-import type { PermissionSet, SessionGrants } from "../core/policy.ts";
+import type { Conversation, Project } from "./models.ts";
+import type { PrincipalRecord, SessionGrants } from "../core/policy.ts";
 import { ApprovalBroker } from "./approvals.ts";
-import type { DiscordComponent } from "../discord/components.ts";
+import type { ApprovalField } from "./approvals.ts";
 import { stringField, toJsonObject } from "../json.ts";
+import { fromObject } from "../platform/clients.ts";
+import type { Schema } from "effect";
 
 export interface AgentDeps {
 	readonly env: Env;
 	readonly storage: DurableObjectStorage;
 	readonly serverId: string;
 	readonly origin: () => string | undefined;
-	readonly servers: DurableObjectNamespace;
-	readonly hubs: DurableObjectNamespace;
-	readonly channels: () => Promise<ChannelRecord[]>;
-	readonly saveChannel: (record: ChannelRecord) => Promise<void>;
+	/** Every bound conversation, joined with its project. */
+	readonly conversations: () => Promise<Conversation[]>;
+	readonly saveProject: (project: Project) => Promise<void>;
 	readonly settings: () => Promise<{ model: string }>;
 	readonly connections: () => Promise<HostConfig["connections"]>;
 	readonly links: () => Promise<HostConfig["links"]>;
@@ -105,7 +103,7 @@ function renderMessage(message: InboundMessage): string {
 export class ServerAgent {
 	private running: RunningHost | undefined;
 	private readonly sessionChannel = new Map<string, string>();
-	private readonly attaching = new Map<string, Promise<ChannelRecord>>();
+	private readonly attaching = new Map<string, Promise<Conversation>>();
 	private readonly channelSession = new Map<string, string>();
 	private readonly grants = new Map<string, SessionGrants>();
 	private readonly approvals: ApprovalBroker;
@@ -115,7 +113,9 @@ export class ServerAgent {
 
 	constructor(private readonly deps: AgentDeps) {
 		this.approvals = new ApprovalBroker({
-			send: (input) => this.send(input),
+			send: async (message) => {
+				await this.hub().send(message);
+			},
 			replyPermission: async (input) => {
 				const host = await this.currentHost();
 
@@ -220,7 +220,7 @@ export class ServerAgent {
 	}
 
 	private async attachAll(host: HostInterface): Promise<void> {
-		for (const channel of await this.deps.channels()) {
+		for (const channel of await this.deps.conversations()) {
 			try {
 				await this.attach(host, channel);
 			} catch (error) {
@@ -230,7 +230,7 @@ export class ServerAgent {
 	}
 
 	/** Create the session and message automation for one channel. */
-	async attach(host: HostInterface, input: ChannelRecord): Promise<ChannelRecord> {
+	async attach(host: HostInterface, input: Conversation): Promise<Conversation> {
 		const pending = this.attaching.get(input.channelId);
 
 		if (pending) return await pending;
@@ -243,7 +243,7 @@ export class ServerAgent {
 		return await run;
 	}
 
-	private async attachInner(host: HostInterface, input: ChannelRecord): Promise<ChannelRecord> {
+	private async attachInner(host: HostInterface, input: Conversation): Promise<Conversation> {
 		await seedChannel(this.deps.storage, input.channelId, input.provider, input.name);
 		const root = channelRoot(input.channelId);
 		const ref = modelRef((await this.deps.settings()).model);
@@ -294,42 +294,14 @@ export class ServerAgent {
 			log("server", "could not list automations: " + describeError(error));
 		}
 
-		const record: ChannelRecord = { ...input, sessionID, automationID };
+		await this.deps.saveProject({ channelId: input.channelId, sessionID, automationID });
+		await this.hub().rememberSession(sessionID, input.channelId).catch(() => undefined);
 
-		await this.deps.saveChannel(record);
-		await this.deps.hubs
-			.get(this.deps.hubs.idFromName(this.deps.serverId))
-			.fetch("https://hub.internal/remember-session", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ sessionID, channel: input.channelId }),
-			})
-			.catch(() => undefined);
-
-		return record;
+		return { ...input, sessionID, automationID };
 	}
 
-	/** Send a message through Hub without going through the agent's tool list. */
-	private async send(input: {
-		channel: string;
-		text: string;
-		components?: readonly DiscordComponent[];
-	}): Promise<void> {
-		const response = await this.deps.hubs
-			.get(this.deps.hubs.idFromName(this.deps.serverId))
-			.fetch("https://hub.internal/send", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(input),
-			});
-
-		if (!response.ok) log("server", "hub returned HTTP " + response.status + " while sending an approval");
-	}
-
-	private async providerFor(channel: string): Promise<string> {
-		const record = (await this.deps.channels()).find((entry) => entry.channelId === channel);
-
-		return record?.provider ?? "discord";
+	private hub() {
+		return fromObject(this.deps.env).hub(this.deps.serverId);
 	}
 
 	private async currentHost(): Promise<HostInterface | undefined> {
@@ -387,12 +359,10 @@ export class ServerAgent {
 			const channel = sessionID ? this.sessionChannel.get(sessionID) : undefined;
 
 			if (!sessionID || !requestID || !channel) return;
-			const [context, provider] = await Promise.all([this.contextFor(sessionID), this.providerFor(channel)]);
-
+			const context = await this.contextFor(sessionID);
 			const approval: Parameters<ApprovalBroker["permission"]>[0] = {
 				sessionID,
 				channel,
-				provider,
 				requestID,
 				action: stringField(data, "action") ?? "tool",
 				resources: Array.isArray(data.resources)
@@ -405,7 +375,7 @@ export class ServerAgent {
 			void capture(
 				this.deps.env,
 				"approval_requested",
-				{ tool: approval.action, provider },
+				{ tool: approval.action },
 				{ serverId: this.deps.serverId },
 			);
 			const decision = await this.approvals.permission(approval);
@@ -428,7 +398,7 @@ export class ServerAgent {
 			const channel = this.sessionChannel.get(sessionID);
 
 			if (!channel) return;
-			const [context, provider] = await Promise.all([this.contextFor(sessionID), this.providerFor(channel)]);
+			const context = await this.contextFor(sessionID);
 			const formID = stringField(form, "id");
 			const title = stringField(form, "title") ?? "Input needed";
 
@@ -436,14 +406,13 @@ export class ServerAgent {
 			const request: Parameters<ApprovalBroker["form"]>[0] = {
 				sessionID,
 				channel,
-				provider,
 				formID,
 				title,
 				fields: form.fields,
 			};
 
 			if (context?.authorId) request.requesterId = context.authorId;
-			void capture(this.deps.env, "form_requested", { provider }, { serverId: this.deps.serverId });
+			void capture(this.deps.env, "form_requested", {}, { serverId: this.deps.serverId });
 			await this.approvals.form(request);
 		}
 	}
@@ -454,7 +423,7 @@ export class ServerAgent {
 	}
 
 	/** The fields of a pending form, for a Discord modal. */
-	formDefinition(id: string): { title: string; fields: readonly unknown[] } | undefined {
+	formDefinition(id: string): { title: string; fields: readonly ApprovalField[] } | undefined {
 		return this.approvals.formDefinition(id);
 	}
 
@@ -473,37 +442,9 @@ export class ServerAgent {
 	}
 
 	/** The conversation and permissions Hub resolved for a session. */
-	private async contextFor(
-		sessionID: string,
-	): Promise<
-		| {
-				channel: string;
-				authorId: string;
-				name: string;
-				permissions: PermissionSet;
-		  }
-		| undefined
-	> {
+	private async contextFor(sessionID: string): Promise<PrincipalRecord | undefined> {
 		try {
-			const response = await this.deps.hubs
-				.get(this.deps.hubs.idFromName(this.deps.serverId))
-				.fetch("https://hub.internal/context", {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ sessionID }),
-				});
-			const payload = toJsonObject((await response.json().catch(() => undefined)) as never);
-			const context = toJsonObject(payload?.context);
-			const channel = typeof context?.channel === "string" ? context.channel : undefined;
-			const authorId = typeof context?.authorId === "string" ? context.authorId : undefined;
-			const name = typeof context?.name === "string" ? context.name : undefined;
-			const permissions = context
-				? Schema.decodeUnknownOption(PermissionSetSchema)(context.permissions)
-				: undefined;
-
-			if (!channel || !authorId || !name || !permissions || permissions._tag !== "Some") return undefined;
-
-			return { channel, authorId, name, permissions: permissions.value };
+			return await this.hub().context(sessionID);
 		} catch (error) {
 			log("server", "could not read the turn context: " + describeError(error));
 
@@ -536,46 +477,26 @@ export class ServerAgent {
 		this.grants.set(sessionID, grant);
 	}
 
-	/** Attach a new channel, after Hub has bound it. */
-	async attachChannel(input: ChannelRecord): Promise<ChannelRecord> {
-		await this.deps.saveChannel(input);
+	/** Attach a new conversation, after Hub has bound it. */
+	async attachChannel(input: Conversation): Promise<Conversation> {
 		const host = await this.ensureHost();
 
 		return await this.attach(host, input);
 	}
 
-	/** Prompt a channel directly while its agent-owned message watch is absent. */
-	async prompt(channel: string, message: InboundMessage): Promise<boolean> {
+	/**
+	 * Prompt a conversation directly while its agent-owned message watch is
+	 * absent. Hub has already accepted the message, so a conversation it opened
+	 * (a mention, a new iMessage sender, a thread) gets its project here.
+	 */
+	async prompt(message: InboundMessage): Promise<boolean> {
 		const host = await this.ensureHost();
-		let existing = (await this.deps.channels()).find((entry) => entry.channelId === channel);
-
-		if (!existing) {
-			// A thread is created by Hub with a binding but no channel record yet.
-			// Its first message starts a new conversation for it.
-			const response = await this.deps.hubs
-				.get(this.deps.hubs.idFromName(this.deps.serverId))
-				.fetch("https://hub.internal/channels", {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({}),
-				});
-			const payload = toJsonObject((await response.json().catch(() => undefined)) as never);
-			const bindings = Array.isArray(payload?.channels) ? payload.channels : [];
-			const binding = bindings
-				.map((entry) => toJsonObject(entry as Schema.Json))
-				.find((entry) => entry?.externalId === channel && entry.source === "thread");
-
-			if (!binding) return false;
-			existing = {
-				channelId: channel,
-				provider: typeof binding.provider === "string" ? binding.provider : "discord",
-				name: typeof binding.name === "string" ? binding.name : undefined,
-				containerId: typeof binding.containerId === "string" ? binding.containerId : undefined,
-				createdAt: Date.now(),
-			};
-		}
-
-		const record = await this.attach(host, existing);
+		const channel = message.channel;
+		const existing = (await this.deps.conversations()).find((entry) => entry.channelId === channel);
+		const record = await this.attach(
+			host,
+			existing ?? { channelId: channel, provider: message.provider, name: message.channelName ?? message.author.name },
+		);
 
 		// Freeze who is asking before the turn starts, so a message arriving
 		// mid-turn cannot change the permissions this turn runs with.
@@ -599,18 +520,11 @@ export class ServerAgent {
 
 	/** Snapshot the speaker as this session's principal. */
 	private async freezePrincipal(sessionID: string, channel: string): Promise<void> {
-		await this.deps.hubs
-			.get(this.deps.hubs.idFromName(this.deps.serverId))
-			.fetch("https://hub.internal/principal/bind", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ sessionID, channel }),
-			})
-			.catch((error: unknown) => log("server", "could not freeze the principal: " + describeError(error)));
+		await this.hub().bindPrincipal(sessionID, channel).catch((error: unknown) => log("server", "could not freeze the principal: " + describeError(error)));
 	}
 
 	/** Remove a channel's watch and session when it is detached. */
-	async detach(record: ChannelRecord): Promise<void> {
+	async detach(record: Project): Promise<void> {
 		const channel = record.channelId;
 		const sessionID = record.sessionID ?? this.channelSession.get(channel);
 
@@ -656,7 +570,7 @@ export class ServerAgent {
 	/** Compact one conversation's history. */
 	async compact(channel: string): Promise<boolean> {
 		const host = await this.ensureHost();
-		const record = (await this.deps.channels()).find((entry) => entry.channelId === channel);
+		const record = (await this.deps.conversations()).find((entry) => entry.channelId === channel);
 		const sessionID = record?.sessionID ?? this.channelSession.get(channel);
 
 		if (!sessionID) return false;
@@ -668,7 +582,7 @@ export class ServerAgent {
 	/** Run one OpenCode command in a conversation. */
 	async command(channel: string, name: string, text: string): Promise<boolean> {
 		const host = await this.ensureHost();
-		const record = (await this.deps.channels()).find((entry) => entry.channelId === channel);
+		const record = (await this.deps.conversations()).find((entry) => entry.channelId === channel);
 		const sessionID = record?.sessionID ?? this.channelSession.get(channel);
 
 		if (!sessionID) return false;

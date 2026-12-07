@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ApprovalBroker } from "./approvals.ts";
+import type { OutboundMessage } from "./approvals.ts";
 
 function broker() {
-	const sent: Array<{ channel: string; text: string; components?: readonly object[] }> = [];
+	const sent: OutboundMessage[] = [];
 	const replies: Array<{ sessionID: string; requestID: string; decision: string }> = [];
 	const forms: Array<{
 		sessionID: string;
@@ -37,7 +38,6 @@ test("a numbered reply approves a permission once", async () => {
 	const pending = instance.permission({
 		sessionID: "s1",
 		channel: "c1",
-		provider: "imessage",
 		action: "bash",
 		requestID: "r1",
 	});
@@ -47,24 +47,20 @@ test("a numbered reply approves a permission once", async () => {
 	assert.equal(replies.length, 1);
 	assert.equal(replies[0]?.decision, "once");
 	assert.ok(sent[0]?.text.includes("Approval needed"));
-	assert.equal(sent[0]?.components, undefined);
+	assert.ok(sent[0]?.text.includes("1. Allow once"));
 	instance.close();
 });
 
-test("a Discord approval carries buttons and always grants the session", async () => {
+test("an approval carries buttons and always grants the session", async () => {
 	const { instance, sent, grants } = broker();
 	const pending = instance.permission({
 		sessionID: "s1",
 		channel: "c1",
-		provider: "discord",
 		action: "github_create_issue",
 		requestID: "r1",
 	});
 
-	assert.equal(Array.isArray(sent[0]?.components), true);
-	const approvalId = /approval:([a-z0-9_]+):once/.exec(
-		JSON.stringify(sent[0]?.components) ?? "",
-	)?.[1];
+	const approvalId = /^approval:([a-z0-9_]+):once$/.exec(sent[0]?.actions?.[0]?.id ?? "")?.[1];
 
 	assert.ok(approvalId);
 	assert.equal(await instance.reply(approvalId, "always", undefined), true);
@@ -78,7 +74,6 @@ test("a form collects key: value lines and answers when required fields are pres
 	instance.form({
 		sessionID: "s1",
 		channel: "c1",
-		provider: "imessage",
 		formID: "f1",
 		title: "Details",
 		fields: [
@@ -98,7 +93,6 @@ test("the timeout rejects an unanswered permission", async () => {
 	const pending = instance.permission({
 		sessionID: "s1",
 		channel: "c1",
-		provider: "imessage",
 		action: "bash",
 		requestID: "r1",
 	});

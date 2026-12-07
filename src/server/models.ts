@@ -2,18 +2,26 @@
 
 import { Schema } from "effect";
 
-/** One channel project: its OpenCode session and its message subscription. */
-export const ChannelRecordSchema = Schema.Struct({
+import type { ProviderKind } from "../core/schema.ts";
+
+/**
+ * The agent's side of one conversation: its OpenCode session and the message
+ * watch the agent created in it. Everything else about the conversation —
+ * its surface, its name — is Hub's binding, keyed by the same id.
+ */
+export const ProjectSchema = Schema.Struct({
 	channelId: Schema.String,
-	provider: Schema.String,
-	name: Schema.optional(Schema.String),
-	containerId: Schema.optional(Schema.String),
 	sessionID: Schema.optional(Schema.String),
 	automationID: Schema.optional(Schema.String),
-	createdAt: Schema.Finite,
 });
 
-export type ChannelRecord = typeof ChannelRecordSchema.Type;
+export type Project = typeof ProjectSchema.Type;
+
+/** A bound conversation joined with its project, as the agent works with it. */
+export interface Conversation extends Project {
+	readonly provider: ProviderKind;
+	readonly name?: string;
+}
 
 /** A provider OAuth attempt that has started and not finished. */
 export const PendingOAuthSchema = Schema.Struct({

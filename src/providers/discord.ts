@@ -1,12 +1,19 @@
-/** Discord outbound, using the deployment's single bot token. */
+/**
+ * Discord, using the deployment's single bot token.
+ *
+ * A provider is built for one guild: the guild an Eryn server bound. Every
+ * operation and permission check stays inside it, so a channel id from another
+ * guild the bot happens to be in is treated as unknown.
+ */
 
 import { optional } from "../config.ts";
 import { MAX_CONTENT, MAX_FILE_BYTES, MAX_FILES, discordRest } from "../discord/api.ts";
 import type { DiscordUpload } from "../discord/api.ts";
+import { actionButton, buttonRow } from "../discord/components.ts";
 import type { DiscordComponent } from "../discord/components.ts";
 import { externalFetch } from "../http.ts";
-import { toJsonObject, stringField } from "../json.ts";
-import type { MessagingProvider, SendInput, SendResult } from "./types.ts";
+import { fromObject } from "../platform/clients.ts";
+import type { Capability, MessageAction, MessagingProvider, SendInput, SendResult } from "./types.ts";
 
 const fetchExternal = externalFetch(30_000);
 
@@ -103,7 +110,25 @@ function note(count: number, reason: string): string | undefined {
 	return `(${count} file${count === 1 ? "" : "s"} ${reason})`;
 }
 
-export function discordProvider(env: Env): MessagingProvider {
+const STYLES = { primary: 1, secondary: 2, danger: 4 } as const;
+
+/** Neutral message actions as Discord button rows of up to five. */
+function components(actions: readonly MessageAction[] | undefined): DiscordComponent[] | undefined {
+	if (!actions?.length) return undefined;
+	const rows: DiscordComponent[] = [];
+
+	for (let index = 0; index < actions.length; index += 5) {
+		rows.push(
+			buttonRow(
+				actions.slice(index, index + 5).map((action) => actionButton(action.label, action.id, STYLES[action.style ?? "secondary"])),
+			),
+		);
+	}
+
+	return rows;
+}
+
+export function discordProvider(env: Env, guildId: string): MessagingProvider {
 	const token = optional(env, "DISCORD_BOT_TOKEN") ?? "";
 	const rest = discordRest(token);
 
@@ -125,12 +150,12 @@ export function discordProvider(env: Env): MessagingProvider {
 
 			let id: string | undefined;
 
-			// The first chunk carries the reply reference, the components, and the
+			// The first chunk carries the reply reference, the buttons, and the
 			// files; the rest continue the same reply as plain messages.
 			for (const [index, chunk] of chunkText(text).entries()) {
 				const message = await rest.sendMessage(input.channel, chunk, {
 					replyTo: index === 0 ? input.replyTo : undefined,
-					components: index === 0 ? (input.components as readonly DiscordComponent[] | undefined) : undefined,
+					components: index === 0 ? components(input.actions) : undefined,
 					files: index === 0 ? files : undefined,
 				});
 
@@ -139,10 +164,32 @@ export function discordProvider(env: Env): MessagingProvider {
 
 			return id === undefined ? {} : { id };
 		},
-	};
-}
+		// The Gateway holds the per-guild permission cache, so the checks and the
+		// filtered listings are asked of it rather than recomputed per call.
+		async allows(speakerId: string, channel: string, capability: Capability): Promise<boolean> {
+			return (await fromObject(env).gateway().authority(guildId, speakerId, channel))?.[capability] === true;
+		},
+		operations: {
+			react: (channel, messageId, emoji) => rest.addReaction(channel, messageId, emoji),
+			edit: (channel, messageId, text) => rest.editMessage(channel, messageId, text),
+			remove: (channel, messageId) => rest.deleteMessage(channel, messageId),
+			pin: (channel, messageId) => rest.pinMessage(channel, messageId),
+			async startThread(channel, title) {
+				const thread = await rest.startThread(channel, title);
 
-/** The Discord user behind an interaction token, when a route needs it. */
-export function applicationIdOf(payload: unknown): string | undefined {
-	return stringField(toJsonObject(payload as never), "application_id");
+				return { id: thread.id, name: title };
+			},
+			archiveThread: (thread) => rest.setThreadArchived(thread, true),
+			joinThread: (thread) => rest.joinThread(thread),
+			leaveThread: (thread) => rest.leaveThread(thread),
+			list: async (kind, speakerId) => await fromObject(env).gateway().visible(guildId, speakerId, kind),
+			async lookup(channel) {
+				const found = await rest.channel(channel);
+
+				if (found?.guild_id !== guildId) return undefined;
+
+				return found.name ? { id: found.id, name: found.name } : { id: found.id };
+			},
+		},
+	};
 }

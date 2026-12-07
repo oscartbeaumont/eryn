@@ -74,6 +74,8 @@ export default defineConfig({
 			// binds to one guild. Required to run the Discord provider; an
 			// iMessage-only deployment can set a placeholder value.
 			DISCORD_BOT_TOKEN: bindings.secret(),
+			// DISCORD_CLIENT_SECRET is read when set, without a declared binding:
+			// it is only needed to connect a Discord server from the web app.
 
 			// Base64url 32-byte key protecting every stored credential at rest.
 			ENCRYPTION_KEY: bindings.secret(),

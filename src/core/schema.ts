@@ -82,21 +82,19 @@ export const AuthorSchema = Schema.Struct({
 export type Author = typeof AuthorSchema.Type;
 
 /**
- * A conversation with a messaging surface.
+ * A conversation with a messaging surface, as Hub binds it.
  *
- * `externalId` is whatever the provider addresses messages with: a Discord
- * channel or thread id, or an E.164 phone number for iMessage. It is the only
- * provider-specific value the rest of Eryn needs.
+ * This is the one record of a conversation. `externalId` is whatever the
+ * provider addresses messages with: a Discord channel or thread id, or an
+ * E.164 phone number or group id for iMessage. The Server keeps only its
+ * OpenCode session for it, keyed by the same id.
  */
 export const ChannelBindingSchema = Schema.Struct({
-	id: Schema.String,
 	provider: ProviderKindSchema,
 	externalId: Schema.String,
 	name: Schema.optional(Schema.String),
-	/** The Discord guild, or another provider's container id. */
-	containerId: Schema.optional(Schema.String),
-	/** How the binding was made, so the Server can tell a thread to attach. */
-	source: Schema.optional(Schema.Literals(["manual", "thread", "mention"])),
+	/** How the binding was made. */
+	source: Schema.Literals(["manual", "thread", "mention"]),
 	enabled: Schema.Boolean,
 	createdAt: Schema.Finite,
 });
@@ -127,18 +125,6 @@ export const InboundMessageSchema = Schema.Struct({
 
 export type InboundMessage = typeof InboundMessageSchema.Type;
 
-/** An event stored for MCP Events and replayed after a reconnect. */
-export const StoredEventSchema = Schema.Struct({
-	/** Monotonic cursor, opaque to the client. */
-	cursor: Schema.String,
-	eventId: Schema.String,
-	name: Schema.String,
-	timestamp: Schema.String,
-	data: Schema.Unknown,
-});
-
-export type StoredEvent = typeof StoredEventSchema.Type;
-
 // --- Messaging configuration --------------------------------------------------
 
 /** Discord: the guild this Eryn server is bound to. */
@@ -156,8 +142,6 @@ export const SendBlueConfigSchema = Schema.Struct({
 	fromNumber: Schema.String,
 	/** The one number that speaks with the owner's authority. */
 	ownerNumber: Schema.optional(Schema.String),
-	/** Per-server secret in the webhook URL. */
-	webhookSecret: Schema.String,
 });
 
 export const MessagingConfigSchema = Schema.Union([DiscordConfigSchema, SendBlueConfigSchema]);
@@ -246,60 +230,3 @@ export const PublicPluginSchema = Schema.Struct({
 });
 
 export type PublicPlugin = typeof PublicPluginSchema.Type;
-
-// --- Internal route bodies ----------------------------------------------------
-
-export const EmptySchema = Schema.Struct({});
-
-export const IngestRequestSchema = Schema.Struct({
-	message: InboundMessageSchema,
-});
-
-export const BindChannelRequestSchema = Schema.Struct({
-	provider: ProviderKindSchema,
-	externalId: Schema.String,
-	name: Schema.optional(Schema.String),
-	containerId: Schema.optional(Schema.String),
-	source: Schema.optional(Schema.Literals(["manual", "thread", "mention"])),
-});
-
-export const UnbindChannelRequestSchema = Schema.Struct({
-	id: Schema.String,
-});
-
-export const PushMessagingConfigSchema = Schema.Struct({
-	config: MessagingConfigSchema,
-});
-
-export const RememberSessionSchema = Schema.Struct({
-	sessionID: Schema.String,
-	channel: Schema.String,
-});
-
-export const SendMessageRequestSchema = Schema.Struct({
-	channel: Schema.String,
-	text: Schema.String,
-	attachments: Schema.optional(Schema.Array(AttachmentSchema)),
-	replyTo: Schema.optional(Schema.String),
-	/** Discord components, or undefined on a provider that has none. */
-	components: Schema.optional(Schema.Json),
-});
-
-export const SendMessageResponseSchema = Schema.Struct({
-	ok: Schema.Boolean,
-	id: Schema.optional(Schema.String),
-	error: Schema.optional(Schema.String),
-});
-
-export const HistoryRequestSchema = Schema.Struct({
-	channel: Schema.String,
-	limit: Schema.optional(Schema.Finite),
-});
-
-export const HistoryResponseSchema = Schema.Struct({
-	messages: Schema.Array(InboundMessageSchema),
-});
-
-export const ChannelsResponseSchema = Schema.Struct({
-	channels: Schema.Array(ChannelBindingSchema),
-});

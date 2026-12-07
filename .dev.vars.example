@@ -11,6 +11,11 @@ PUBLIC_ORIGIN=http://localhost:5173
 # iMessage still works.
 DISCORD_BOT_TOKEN=
 
+# Optional. The Discord application's OAuth2 client secret, for connecting a
+# Discord server from the web app. Register <origin>/discord/callback as a
+# redirect in the Discord developer portal.
+DISCORD_CLIENT_SECRET=
+
 # Optional. Signs browser sessions. Derived from ENCRYPTION_KEY when unset.
 SESSION_SECRET=
 
