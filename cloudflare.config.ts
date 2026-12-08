@@ -93,6 +93,11 @@ export default defineConfig({
 			Server: exports.durableObject({ storage: "sqlite" }),
 			Hub: exports.durableObject({ storage: "sqlite" }),
 			Gateway: exports.durableObject({ storage: "sqlite" }),
+			// The Discord-only design these replace. The tombstones retire their
+			// provisioned namespaces, which is the one-off storage reset this
+			// upgrade needs. Keep them until every deployment has moved on.
+			BotGateway: exports.durableObject({ state: "deleted" }),
+			BotSession: exports.durableObject({ state: "deleted" }),
 		},
 	},
 });
