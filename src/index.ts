@@ -170,7 +170,7 @@ async function handleMcpStart(request: Request, env: Env, state: string): Promis
 	if (!pointer) {
 		return mcpPage({
 			title: "Sign-in link not valid",
-			message: "This sign-in is no longer available. Start it again from the server settings.",
+			message: "This sign-in is no longer available. Start it again from the server's MCP settings.",
 			status: 400,
 		});
 	}
@@ -183,7 +183,7 @@ async function handleMcpStart(request: Request, env: Env, state: string): Promis
 	if (!target) {
 		return mcpPage({
 			title: "Sign-in link expired",
-			message: "Start the sign-in again from the server settings.",
+			message: "Start the sign-in again from the server's MCP settings.",
 			status: 400,
 		});
 	}
@@ -198,30 +198,37 @@ async function handleMcpCallback(request: Request, env: Env): Promise<Response> 
 	if (!pointer) {
 		return mcpPage({
 			title: "Sign-in link not valid",
-			message: "This sign-in is no longer available. Start it again from the server settings.",
+			message: "This sign-in is no longer available. Start it again from the server's MCP settings.",
 			status: 400,
 		});
 	}
 
-	const failed = await fromWorker(env, url.origin).server(pointer.serverId)
+	const completed = await fromWorker(env, url.origin).server(pointer.serverId)
 		.completeLinkSignIn(pointer.attemptId, url.searchParams.get("code") ?? undefined, url.searchParams.get("error") ?? undefined)
-		.then(() => undefined)
-		.catch((error: unknown) => describeError(error));
+		.then((result) => ({ result }))
+		.catch((error: unknown) => ({ error: describeError(error) }));
 
-	if (failed === undefined) {
+	if ("result" in completed) {
+		const back =
+			url.origin +
+			"/console/servers/" +
+			pointer.serverId +
+			"/mcp" +
+			(completed.result.linkId ? "/" + encodeURIComponent(completed.result.linkId) : "");
+
 		return mcpPage({
 			title: "Connected",
 			message: "The MCP server is connected. You can close this tab and return to the server settings.",
-			link: url.origin + "/console/servers/" + pointer.serverId,
-			linkLabel: "Back to settings",
+			link: back,
+			linkLabel: "Back to the server",
 		});
 	}
 
-	const link = url.origin + "/console/servers/" + pointer.serverId;
+	const link = url.origin + "/console/servers/" + pointer.serverId + "/mcp";
 
 	return mcpPage({
 		title: "Sign-in did not complete",
-		message: failed,
+		message: completed.error,
 		link,
 		linkLabel: "Back to settings",
 		status: 400,

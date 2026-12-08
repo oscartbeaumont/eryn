@@ -232,7 +232,7 @@ From `/console` you can:
   conversation and OpenCode project.
 - Use **Connect with OpenCode Console** to load inference and remote MCP
   servers, or add a provider key and pick a model manually.
-- Add MCP servers.
+- Connect MCP servers from a curated catalogue or add any remote endpoint.
 - Edit the OpenCode JSON config and list plugins under **Configuration**.
 - Reset a server's files.
 
@@ -253,15 +253,22 @@ to the server through the same form; nothing in the agent differs.
 
 ## MCP servers
 
-External tools are ordinary remote MCP servers. Add a name, URL, and optional
-bearer token in the server settings. Eryn probes the server first; a Bearer
-challenge starts OAuth discovery, dynamic client registration, PKCE, a browser
-callback, and token refresh. A linked server can be tested or removed from the
-same page. The agent sees its tools like any other.
+External tools are ordinary remote MCP servers. **Connect** offers a catalogue of
+well-known servers (Linear, Notion, Figma, Sentry, Cloudflare, and others) and a
+custom server form with the same choices OpenCode Console exposes: automatic
+discovery, no auth, an API key in a chosen header, or OAuth sign-in with
+optional scopes. A server can be enabled, disabled, tested, reconnected, or
+deleted, and its detail page shows the tools it last listed.
+
+Eryn probes the server first; a Bearer challenge starts OAuth discovery, dynamic
+client registration, PKCE, a browser callback, and token refresh. The API key
+form supports a custom header name and either a bearer or a raw header value.
 
 Connecting OpenCode Console also loads the remote MCP servers configured there.
-They appear in the same list with their connection status, and the agent's
-permission policy applies to their tools like any other MCP server.
+They appear in the same list labelled **From OpenCode Console**, with their live
+status, and the agent's permission policy applies to their tools like any other
+MCP server. Console changes are picked up on the next **Refresh** or host
+rebuild.
 
 ## Prompt triggers
 

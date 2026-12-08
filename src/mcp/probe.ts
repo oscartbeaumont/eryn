@@ -25,6 +25,8 @@ export interface ProbeOptions {
 	url: string;
 	/** A bearer to present, whether a static token or an OAuth access token. */
 	token?: string;
+	/** Extra headers, for a token that does not travel as a Bearer. */
+	headers?: Readonly<Record<string, string>>;
 	timeoutMs?: number;
 }
 
@@ -75,13 +77,13 @@ export async function probeServer(options: ProbeOptions): Promise<ProbeResult> {
 	const authProvider: AuthProvider = {
 		token: async () => options.token,
 		onUnauthorized: async ({ response }) => {
-			challenge = challengeFailure(response, Boolean(options.token));
+			challenge = challengeFailure(response, Boolean(options.token) || Boolean(options.headers));
 			await response.body?.cancel().catch(() => undefined);
 			throw new ChallengeSeen();
 		},
 	};
 
-	const { client, transport } = probeClient(endpoint, timeoutMs, authProvider);
+	const { client, transport } = probeClient(endpoint, timeoutMs, authProvider, options.headers);
 
 	try {
 		await client.connect(transport);
@@ -112,21 +114,30 @@ export async function probeServer(options: ProbeOptions): Promise<ProbeResult> {
 }
 
 /** A client for one probe, plus the transport that owns its session. */
-function probeClient(endpoint: URL, timeoutMs: number, authProvider: AuthProvider) {
-	const transport = new StreamableHTTPClientTransport(endpoint, {
+function probeClient(
+	endpoint: URL,
+	timeoutMs: number,
+	authProvider: AuthProvider,
+	headers: Readonly<Record<string, string>> | undefined,
+) {
+	const options: NonNullable<ConstructorParameters<typeof StreamableHTTPClientTransport>[1]> = {
 		authProvider,
 		// This module owns redirects, so the transport must not wrap the fetch
 		// with a second, same-origin-only policy.
 		fetch: externalFetch(timeoutMs),
 		redirectPolicy: "follow",
-	});
+	};
+
+	if (headers) options.requestInit = { headers: { ...headers } };
+
+	const transport = new StreamableHTTPClientTransport(endpoint, options);
 
 	const client = new Client({ name: "eryn", version: "1.0.0" }, { listMaxPages: MAX_TOOL_PAGES });
 
 	return { client, transport };
 }
 
-function challengeFailure(response: Response, hasToken: boolean): ProbeFailure {
+function challengeFailure(response: Response, hasCredentials: boolean): ProbeFailure {
 	const header = response.headers.get("www-authenticate");
 	const params = extractWWWAuthenticateParams(response);
 	// A challenge may list several schemes; only Bearer can carry a sign-in or a
@@ -140,7 +151,7 @@ function challengeFailure(response: Response, hasToken: boolean): ProbeFailure {
 		error:
 			params.errorDescription ??
 			params.error ??
-			(hasToken ? "This server rejected the token." : "This server needs authorisation before it will talk."),
+			(hasCredentials ? "This server rejected the token." : "This server needs authorisation before it will talk."),
 	};
 
 	if (bearer) failure.needsAuth = true;
@@ -152,12 +163,20 @@ function challengeFailure(response: Response, hasToken: boolean): ProbeFailure {
 	return failure;
 }
 
-function toolSummary(tool: { name: string; title?: string; description?: string }): McpToolSummary {
+function toolSummary(tool: {
+	name: string;
+	title?: string;
+	description?: string;
+	annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+}): McpToolSummary {
 	const summary: Mutable<McpToolSummary> = { name: tool.name };
 
 	if (tool.title) summary.title = tool.title;
 
 	if (tool.description) summary.description = tool.description;
+
+	if (tool.annotations?.readOnlyHint === true) summary.readOnly = true;
+	if (tool.annotations?.destructiveHint === true) summary.destructive = true;
 
 	return summary;
 }

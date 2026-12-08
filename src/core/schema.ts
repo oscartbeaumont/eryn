@@ -208,11 +208,47 @@ export const ProviderConnectionSchema = Schema.Struct({
 
 export type ProviderConnection = typeof ProviderConnectionSchema.Type;
 
+/** One tool an MCP server offers, as the last probe described it. */
+export const McpToolSchema = Schema.Struct({
+	name: Schema.String,
+	title: Schema.optional(Schema.String),
+	description: Schema.optional(Schema.String),
+	readOnly: Schema.optional(Schema.Boolean),
+	destructive: Schema.optional(Schema.Boolean),
+});
+
+export type McpTool = typeof McpToolSchema.Type;
+
+/** How a link authenticates: automatic discovery, OAuth, a static token, or none. */
+export const McpAuthSchema = Schema.Literals(["automatic", "oauth", "token", "none"]);
+
+export type McpAuth = typeof McpAuthSchema.Type;
+
 /** One MCP server a server has linked. */
 export const McpLinkSchema = Schema.Struct({
 	id: Schema.String,
+	/** The slug the agent prefixes this server's tools with. */
 	name: Schema.String,
+	/** The name people see in the console. */
+	title: Schema.optional(Schema.String),
+	description: Schema.optional(Schema.String),
 	url: Schema.String,
+	/** The scope an OAuth sign-in requested, kept so a reconnect can ask again. */
+	scope: Schema.optional(Schema.String),
+	/** Whether the host should load this server. Defaults to true. */
+	enabled: Schema.optional(Schema.Boolean),
+	/** How the link authenticates, for display and for editing. */
+	auth: Schema.optional(McpAuthSchema),
+	/** The header a static token travels in. Defaults to Authorization. */
+	header: Schema.optional(Schema.String),
+	/** What comes before the token in that header. Defaults to "Bearer ". */
+	prefix: Schema.optional(Schema.String),
+	/** A catalogue entry this link was added from, when it was. */
+	catalogueId: Schema.optional(Schema.String),
+	source: Schema.optional(Schema.Literals(["manual", "catalogue"])),
+	/** The tools the last successful probe listed. */
+	tools: Schema.optional(Schema.Array(McpToolSchema)),
+	checkedAt: Schema.optional(Schema.Finite),
 	elicitation: Schema.optional(Schema.Literals(["off", "chat", "browser", "agent"])),
 	token: Schema.optional(Schema.String),
 	oauth: Schema.optional(
@@ -235,7 +271,21 @@ export type McpLink = typeof McpLinkSchema.Type;
 export const PublicLinkSchema = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
+	title: Schema.optional(Schema.String),
+	description: Schema.optional(Schema.String),
 	url: Schema.String,
+	enabled: Schema.optional(Schema.Boolean),
+	auth: Schema.optional(McpAuthSchema),
+	/** What the link actually holds: an OAuth token, a static token, or nothing. */
+	credential: Schema.optional(Schema.Literals(["oauth", "token", "none"])),
+	header: Schema.optional(Schema.String),
+	prefix: Schema.optional(Schema.String),
+	/** The scope the OAuth sign-in requested or was granted. */
+	scope: Schema.optional(Schema.String),
+	catalogueId: Schema.optional(Schema.String),
+	source: Schema.optional(Schema.Literals(["manual", "catalogue"])),
+	tools: Schema.optional(Schema.Array(McpToolSchema)),
+	checkedAt: Schema.optional(Schema.Finite),
 	elicitation: Schema.optional(Schema.Literals(["off", "chat", "browser", "agent"])),
 	createdAt: Schema.Finite,
 });

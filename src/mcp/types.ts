@@ -1,19 +1,23 @@
 import { Schema } from "effect";
 
+import type { McpToolSchema } from "../core/schema.ts";
+
 /** Shared shapes for talking to an external MCP server. */
 
-export interface McpToolSummary {
-	readonly name: string;
-	readonly title?: string;
-	readonly description?: string;
-}
+export type McpToolSummary = typeof McpToolSchema.Type;
 
-/** The outcome of a probe: what the server offers, or why it refused. */
 /** A sign-in with an external MCP server that has started but not finished. */
 export const PendingMcpAuthSchema = Schema.Struct({
 	attemptId: Schema.String,
 	name: Schema.String,
+	title: Schema.optional(Schema.String),
+	description: Schema.optional(Schema.String),
 	url: Schema.String,
+	enabled: Schema.optional(Schema.Boolean),
+	catalogueId: Schema.optional(Schema.String),
+	source: Schema.optional(Schema.Literals(["manual", "catalogue"])),
+	/** The link this sign-in replaces, so reconnecting keeps its id. */
+	replaces: Schema.optional(Schema.String),
 	elicitation: Schema.optional(Schema.Literals(["off", "chat", "browser", "agent"])),
 	state: Schema.String,
 	authorizationUrl: Schema.optional(Schema.String),

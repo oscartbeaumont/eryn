@@ -24,6 +24,7 @@ import type {
 	refreshTokens as RefreshTokens,
 } from "./oauth.ts";
 import { AUTH_TTL_MS, MCP_CALLBACK_PATH, MCP_START_PATH } from "./paths.ts";
+import { probeCredentials } from "./credentials.ts";
 import type { ProbeOptions, ProbeResult } from "./probe.ts";
 
 /**
@@ -62,6 +63,13 @@ export interface BeginAuthorizationInput {
 	serverId: string;
 	origin: string;
 	name: string;
+	title?: string;
+	description?: string;
+	enabled?: boolean;
+	catalogueId?: string;
+	source?: McpLink["source"];
+	/** An existing link this sign-in replaces, so reconnecting keeps its id. */
+	replaces?: string;
 	url: string;
 	elicitation?: McpLink["elicitation"];
 	resourceMetadataUrl?: string;
@@ -112,6 +120,12 @@ export async function beginAuthorization(
 		createdAt: Date.now(),
 	};
 
+	if (input.title) attempt.title = input.title;
+	if (input.description) attempt.description = input.description;
+	if (input.enabled !== undefined) attempt.enabled = input.enabled;
+	if (input.catalogueId) attempt.catalogueId = input.catalogueId;
+	if (input.source) attempt.source = input.source;
+	if (input.replaces) attempt.replaces = input.replaces;
 	if (input.elicitation) attempt.elicitation = input.elicitation;
 
 	if (started.clientSecret) attempt.clientSecret = started.clientSecret;
@@ -151,7 +165,7 @@ export async function finishAuthorization(
 	}
 
 	if ((pending.status === "pending" || pending.status === "failed") && Date.now() - pending.createdAt > AUTH_TTL_MS) {
-		return await fail(store, pending, "That sign-in expired. Start it again from `/eryn setup` under MCP servers.");
+		return await fail(store, pending, "That sign-in expired. Start it again from the server's MCP settings.");
 	}
 
 	if (input.error) {
@@ -162,10 +176,12 @@ export async function finishAuthorization(
 		return await fail(store, pending, "The sign-in did not return a code.");
 	}
 
-	// The name was free when the sign-in started; it may not be now.
+	// The name was free when the sign-in started; it may not be now. A
+	// reconnect replaces its own link, so its name is not a clash.
 	const existing = await store.links();
+	const replacement = pending.replaces ? existing.find((link) => link.id === pending.replaces) : undefined;
 
-	if (existing.some((link) => link.name === pending.name)) {
+	if (existing.some((link) => link.name === pending.name && link.id !== replacement?.id)) {
 		return await fail(store, pending, `A server named "${pending.name}" is already linked.`);
 	}
 
@@ -175,7 +191,7 @@ export async function finishAuthorization(
 
 	const tokens = exchanged.tokens;
 	const probe = exchanged.probe;
-	const link = await storeLink(store, pending, tokens);
+	const link = await storeLink(store, pending, tokens, probe.tools, replacement);
 	const storedAttempt: Mutable<PendingMcpAuth> = { ...pending, status: "complete", linkId: link.id };
 
 	await store.putAuthAttempt(storedAttempt);
@@ -236,7 +252,13 @@ async function exchangeStoredCode(
  * Build the link from the accepted token and store it, so a failed sign-in
  * never leaves a record the agent would try to use.
  */
-async function storeLink(store: LinkStore, pending: PendingMcpAuth, tokens: McpTokens): Promise<McpLink> {
+async function storeLink(
+	store: LinkStore,
+	pending: PendingMcpAuth,
+	tokens: McpTokens,
+	tools: ProbeResult["tools"],
+	replacement?: McpLink,
+): Promise<McpLink> {
 	const scope = tokens.scope ?? pending.scope;
 
 	const oauth: Mutable<NonNullable<McpLink["oauth"]>> = {
@@ -254,15 +276,30 @@ async function storeLink(store: LinkStore, pending: PendingMcpAuth, tokens: McpT
 	if (pending.resource) oauth.resource = pending.resource;
 
 	const link: Mutable<McpLink> = {
-		id: newId("mcp"),
+		id: replacement?.id ?? newId("mcp"),
 		name: pending.name,
 		url: pending.url,
 		token: tokens.accessToken,
 		oauth,
-		createdAt: Date.now(),
+		auth: "oauth",
+		enabled: pending.enabled ?? replacement?.enabled ?? true,
+		tools: [...tools],
+		createdAt: replacement?.createdAt ?? Date.now(),
+		checkedAt: Date.now(),
 	};
 
-	if (pending.elicitation) link.elicitation = pending.elicitation;
+	if (scope) link.scope = scope;
+	if (pending.title ?? replacement?.title) link.title = pending.title ?? replacement?.title;
+	if (pending.description ?? replacement?.description) {
+		link.description = pending.description ?? replacement?.description;
+	}
+	if (pending.catalogueId ?? replacement?.catalogueId) {
+		link.catalogueId = pending.catalogueId ?? replacement?.catalogueId;
+	}
+	if (pending.source ?? replacement?.source) link.source = pending.source ?? replacement?.source;
+	if (pending.elicitation ?? replacement?.elicitation) {
+		link.elicitation = pending.elicitation ?? replacement?.elicitation;
+	}
 
 	await store.putLink(link);
 
@@ -349,11 +386,11 @@ export async function refreshLinks(store: LinkStore, links: readonly McpLink[]):
 	return await Promise.all(links.map((link) => refreshLink(store, link)));
 }
 
-/** Ask a linked server what it offers, using the bearer the link carries. */
-export async function testLink(link: McpLink): Promise<ProbeResult> {
-	const options: ProbeOptions = { url: link.url };
+/** Ask a linked server what it offers, using the credentials the link carries. */
+export async function testLink(link: McpLink, timeoutMs?: number): Promise<ProbeResult> {
+	const options: ProbeOptions = { url: link.url, ...probeCredentials(link) };
 
-	if (link.token) options.token = link.token;
+	if (timeoutMs !== undefined) options.timeoutMs = timeoutMs;
 
 	const { probeServer } = await import("./probe.ts");
 

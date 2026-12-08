@@ -20,7 +20,9 @@ import {
 	sessionId,
 } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
-import type { LinkInput } from "../server/do.ts";
+import { catalogueEntry } from "../mcp/catalogue.ts";
+import type { Mutable } from "../mutable.ts";
+import type { LinkInput, LinkUpdate } from "../server/do.ts";
 import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
 import { serverPage } from "./server-page.ts";
@@ -37,6 +39,8 @@ interface Done {
 	readonly query?: ServerQuery;
 	/** Leave the settings page, for a sign-in on another site. */
 	readonly external?: string;
+	/** Land somewhere more specific than the section, such as an MCP detail page. */
+	readonly redirect?: string;
 }
 
 interface ActionInput {
@@ -135,6 +139,32 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			}
 
 			return await serverSettings(request, env, id, "connections", { connectionId: sub });
+		}
+
+		if (parts[1] === "mcp" && request.method === "GET") {
+			const sub = parts[2] ? decodeURIComponent(parts[2]) : undefined;
+
+			if (parts.length === 4 && sub === "connect" && parts[3] === "custom") {
+				return await serverSettings(request, env, id, "mcp", {
+					mcpView: "custom",
+					mcpCatalogue: url.searchParams.get("catalogue") ?? undefined,
+				});
+			}
+
+			if (parts.length === 3 && sub === "connect") {
+				return await serverSettings(request, env, id, "mcp", { mcpView: "connect" });
+			}
+
+			if (parts.length === 3 && sub === "new") {
+				return await serverSettings(request, env, id, "mcp", {
+					mcpView: "custom",
+					mcpCatalogue: url.searchParams.get("catalogue") ?? undefined,
+				});
+			}
+
+			if (parts.length === 3 && sub) {
+				return await serverSettings(request, env, id, "mcp", { mcpId: sub });
+			}
 		}
 
 		if (parts.length === 2 && request.method === "GET" && section && isServerSection(section)) {
@@ -263,6 +293,10 @@ interface ServerSectionOptions {
 	readonly connectionId?: string;
 	readonly connectionNew?: boolean;
 	readonly connectionType?: string;
+	/** An MCP link whose detail page is open. */
+	readonly mcpId?: string;
+	readonly mcpView?: "connect" | "custom";
+	readonly mcpCatalogue?: string;
 }
 
 async function serverSettings(
@@ -279,6 +313,11 @@ async function serverSettings(
 	if (!(await ownsServer(env, user.id, id))) return new Response("Not found", { status: 404 });
 	const url = new URL(request.url);
 	const target = fromWorker(env, url.origin).server(id);
+
+	// The MCP list and detail pages are about what the host has loaded. Start it
+	// on purpose so Console's remote servers are visible in a quiet server; the
+	// connect and custom pages do not need the host.
+	if (section === "mcp" && !options.mcpView) await target.wake().catch(() => undefined);
 	const attemptID = url.searchParams.get("oauth");
 	const wantsConversations =
 		section === "overview" ||
@@ -308,6 +347,23 @@ async function serverSettings(
 
 	if (options.connectionId && !connection) return new Response("Not found", { status: 404 });
 
+	let mcpDetail: Awaited<ReturnType<typeof target.linkProbe>> | undefined;
+
+	if (options.mcpId) {
+		const link = links.find((entry) => entry.id === options.mcpId);
+
+		if (!link) return new Response("Not found", { status: 404 });
+
+		// Actions that just probed the server hand their result to this page; a
+		// fresh visit probes once so the tool list reflects the server now.
+		mcpDetail =
+			url.searchParams.get("tested") === "1"
+				? { link, probe: { ok: true, tools: link.tools ?? [] } }
+				: await target.linkProbe(options.mcpId).catch(() => undefined);
+
+		if (!mcpDetail) return new Response("Not found", { status: 404 });
+	}
+
 	return serverPage({
 		email: user.email,
 		id,
@@ -322,6 +378,10 @@ async function serverSettings(
 		providers: status.providers,
 		links,
 		mcp: status.mcp,
+		mcpView: options.mcpId ? "detail" : (options.mcpView ?? "list"),
+		mcpDetail,
+		mcpCatalogue: options.mcpCatalogue,
+		mcpQuery: url.searchParams.get("q") ?? undefined,
 		policy: status.policy,
 		discordDirectories: directories,
 		models,
@@ -412,6 +472,93 @@ function overridesOf(raw: string, label: string): PermissionOverrides | undefine
 	return decoded.value;
 }
 
+function mcpDetailPath(id: string, linkId: string): string {
+	return serverHref(id, "mcp") + "/" + encodeURIComponent(linkId);
+}
+
+function mcpAuthOf(value: string): LinkInput["auth"] {
+	if (value === "none" || value === "oauth") return value;
+	if (value === "api" || value === "token") return "token";
+
+	return "automatic";
+}
+
+function elicitationOf(value: string): LinkInput["elicitation"] {
+	if (value === "off" || value === "chat" || value === "browser" || value === "agent") return value;
+
+	return undefined;
+}
+
+/** A checkbox preceded by a hidden off value; the checked box wins. */
+function checked(fields: Record<string, string>, name: string): boolean {
+	return field(fields, name) === "on" || field(fields, name) === "true";
+}
+
+async function addMcpLink({ env, id, origin, fields }: ActionInput): Promise<Done> {
+	const entry = catalogueEntry(field(fields, "catalogueId") || undefined);
+	const authentication = field(fields, "authentication");
+	const token = field(fields, "token").trim();
+	const sendAs = field(fields, "sendAs");
+	const link: LinkInput = {
+		url: entry?.url ?? field(fields, "url"),
+		token: token || undefined,
+		auth: authentication ? mcpAuthOf(authentication) : entry?.auth,
+		header: field(fields, "header").trim() || undefined,
+		prefix: token ? (sendAs === "raw" ? "" : "Bearer ") : undefined,
+		scope: field(fields, "scope").trim() || entry?.scope,
+		enabled: "enabled" in fields ? checked(fields, "enabled") : true,
+		catalogueId: entry?.id,
+		source: entry ? "catalogue" : "manual",
+		elicitation: elicitationOf(field(fields, "elicitation")),
+	};
+	const slug = field(fields, "slug").trim() || entry?.id || "";
+	const title = field(fields, "name").trim() || entry?.name;
+	const description = field(fields, "description").trim() || entry?.description;
+	const input: Mutable<LinkInput> = { ...link };
+
+	if (slug) input.name = slug;
+	if (title) input.title = title;
+	if (description) input.description = description;
+
+	const { signIn, linkId } = await fromWorker(env, origin).server(id).addLink(input);
+
+	return signIn
+		? { external: signIn }
+		: { ok: "MCP server added.", redirect: linkId ? mcpDetailPath(id, linkId) + "?tested=1" : undefined };
+}
+
+function updateMcpLink({ env, id, origin, fields }: ActionInput): Promise<Done> {
+	const input: Mutable<LinkUpdate> = {
+		title: field(fields, "name"),
+		description: field(fields, "description"),
+		elicitation: elicitationOf(field(fields, "elicitation")),
+	};
+
+	if ("enabled" in fields) input.enabled = checked(fields, "enabled");
+
+	return fromWorker(env, origin)
+		.server(id)
+		.updateLink(field(fields, "id"), input)
+		.then(() => ({ ok: "MCP server saved.", redirect: mcpDetailPath(id, field(fields, "id")) + "?tested=1" }));
+}
+
+function updateMcpToken({ env, id, origin, fields }: ActionInput): Promise<Done> {
+	const token = field(fields, "token").trim();
+
+	if (!token) throw new Error("Enter the API key this server asks for.");
+
+	const input: LinkUpdate = {
+		token,
+		header: field(fields, "header").trim() || undefined,
+		prefix: field(fields, "sendAs") === "raw" ? "" : "Bearer ",
+	};
+
+	return fromWorker(env, origin)
+		.server(id)
+		.updateLink(field(fields, "id"), input)
+		.then(() => ({ ok: "API key updated.", redirect: mcpDetailPath(id, field(fields, "id")) + "?tested=1" }));
+}
+
 /** Every settings form, by its path under `/console/servers/<id>/`. */
 const ACTIONS = {
 	rename: async ({ env, id, origin, fields }) => {
@@ -458,31 +605,53 @@ const ACTIONS = {
 
 		return { ok: "Provider sign-in cancelled." };
 	},
-	"links/add": async ({ env, id, origin, fields }) => {
-		const elicitation = field(fields, "elicitation");
-		const token = field(fields, "token");
-		const link: LinkInput = {
-			name: field(fields, "name"),
-			url: field(fields, "url"),
-			token: token || undefined,
-			elicitation:
-				elicitation === "off" || elicitation === "chat" || elicitation === "browser" || elicitation === "agent"
-					? elicitation
-					: undefined,
-		};
-		const { signIn } = await fromWorker(env, origin).server(id).addLink(link);
+	"mcp/add": addMcpLink,
+	"links/add": addMcpLink,
+	"mcp/update": updateMcpLink,
+	"mcp/token": updateMcpToken,
+	"mcp/toggle": async ({ env, id, origin, fields }) => {
+		const enabled = field(fields, "enabled") === "true";
 
-		return signIn ? { external: signIn } : { ok: "MCP server added." };
+		await fromWorker(env, origin).server(id).setLinkEnabled(field(fields, "id"), enabled);
+
+		return { ok: enabled ? "MCP server enabled." : "MCP server disabled." };
+	},
+	"mcp/test": async ({ env, id, origin, fields }) => {
+		const linkId = field(fields, "id");
+
+		await fromWorker(env, origin).server(id).testLink(linkId);
+
+		return { ok: "The MCP server answered.", redirect: mcpDetailPath(id, linkId) + "?tested=1" };
 	},
 	"links/test": async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).testLink(field(fields, "id"));
 
 		return { ok: "The MCP server answered." };
 	},
+	"mcp/remove": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).removeLink(field(fields, "id"));
+
+		return { ok: "MCP server removed." };
+	},
 	"links/remove": async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).removeLink(field(fields, "id"));
 
 		return { ok: "MCP server removed." };
+	},
+	"mcp/disconnect": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).disconnectLink(field(fields, "id"));
+
+		return { ok: "The server's credentials were removed.", redirect: mcpDetailPath(id, field(fields, "id")) + "?tested=1" };
+	},
+	"mcp/reconnect": async ({ env, id, origin, fields }) => {
+		const { signIn } = await fromWorker(env, origin).server(id).reconnectLink(field(fields, "id"));
+
+		return { external: signIn };
+	},
+	"mcp/refresh": async ({ env, id, origin }) => {
+		await fromWorker(env, origin).server(id).reloadConfiguration();
+
+		return { ok: "MCP servers refreshed. Console additions are picked up after this reload." };
 	},
 	"configuration/save": async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).saveConfiguration(field(fields, "config"));
@@ -623,7 +792,7 @@ function actionFor(name: string): ((input: ActionInput) => Promise<Done>) | unde
 /** The section an action belongs to, so its result lands on the right page. */
 function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("inference/")) return "inference";
-	if (action.startsWith("links/")) return "mcp";
+	if (action.startsWith("links/") || action.startsWith("mcp/")) return "mcp";
 	if (action.startsWith("configuration/")) return "configuration";
 	if (action.startsWith("connections/")) return "connections";
 	if (action.startsWith("access/")) return "access";
@@ -648,13 +817,37 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 
 	if (!run) return new Response("Not found", { status: 404 });
 
+	const fields = await formFields(request);
+
 	try {
-		const done = await run({ env, id, user, origin: new URL(request.url).origin, fields: await formFields(request) });
+		const done = await run({ env, id, user, origin: new URL(request.url).origin, fields });
 
 		if (done.external) return redirect(done.external);
 
+		if (done.redirect) {
+			const separator = done.redirect.includes("?") ? "&" : "?";
+			const query = done.ok ? separator + "ok=" + encodeURIComponent(done.ok) : "";
+
+			return redirect(done.redirect + query);
+		}
+
 		return redirect(serverUrl(id, section, { ...done.query, ok: done.ok ?? "Saved." }));
 	} catch (error) {
-		return redirect(serverUrl(id, section, { error: describeError(error) }));
+		const message = describeError(error);
+
+		if (action === "mcp/add") {
+			const catalogue = field(fields, "catalogueId");
+			const separator = catalogue ? "?catalogue=" + encodeURIComponent(catalogue) + "&" : "?";
+
+			return redirect(serverHref(id, "mcp") + "/connect/custom" + separator + "error=" + encodeURIComponent(message));
+		}
+
+		const linkId = field(fields, "id");
+
+		if (linkId && action.startsWith("mcp/")) {
+			return redirect(mcpDetailPath(id, linkId) + "?error=" + encodeURIComponent(message));
+		}
+
+		return redirect(serverUrl(id, section, { error: message }));
 	}
 }

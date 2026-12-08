@@ -12,6 +12,7 @@ import { configuredOrigin, log } from "../config.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
 import type { McpLink, ProviderConnection } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
+import { linkHeaders } from "../mcp/credentials.ts";
 import { applyElicitation } from "../mcp/elicitation.ts";
 import { mintMcpToken } from "../mcp/token.ts";
 import { commandShellPlugin } from "../plugins/commands/index.ts";
@@ -55,7 +56,7 @@ interface McpConfigEntry {
 	url: string;
 	oauth: false;
 	codemode?: boolean;
-	headers?: { Authorization: string };
+	headers?: Record<string, string>;
 }
 
 interface McpCache {
@@ -189,14 +190,17 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 	};
 	const mcp = new Map<string, McpConfigEntry>();
 
-	for (const link of [...config.links, internal]) {
+	// A disabled link stays stored, but the agent does not get its tools.
+	for (const link of [...config.links.filter((entry) => entry.enabled !== false), internal]) {
 		const entry: McpConfigEntry = {
 			type: "remote",
 			url: link.name === "eryn" ? link.url : applyElicitation(link.url, link.elicitation),
 			oauth: false,
 		};
 
-		if (link.token) entry.headers = { Authorization: "Bearer " + link.token };
+		const headers = linkHeaders(link);
+
+		if (headers) entry.headers = headers;
 		if (link.name === "eryn") entry.codemode = false;
 		mcp.set(link.name, entry);
 	}

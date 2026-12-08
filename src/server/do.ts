@@ -24,8 +24,11 @@ import { recordStore } from "../core/store.ts";
 import type { RecordStore } from "../core/store.ts";
 import { discordRest } from "../discord/api.ts";
 import { botError, describeError } from "../errors.ts";
+import { isHeaderName } from "../mcp/credentials.ts";
 import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, testLink } from "../mcp/links.ts";
 import type { LinkStore } from "../mcp/links.ts";
+import type { ProbeOptions, ProbeResult } from "../mcp/probe.ts";
+import type { Mutable } from "../mutable.ts";
 import { MCP_TRIGGER_PATH } from "../mcp/paths.ts";
 import { mintTriggerToken } from "../mcp/token.ts";
 import { PendingMcpAuthSchema } from "../mcp/types.ts";
@@ -88,12 +91,30 @@ export interface ServerBrief {
 	readonly mcp: number;
 }
 
+/** One server the embedded host reports. */
+export interface McpStatusEntry {
+	readonly name: string;
+	readonly title?: string;
+	readonly status: string;
+	readonly error?: string;
+	/** The integration that supplied this server, when not a link. */
+	readonly integrationID?: string;
+}
+
+interface MutableMcpStatusEntry {
+	name: string;
+	title?: string;
+	status: string;
+	error?: string;
+	integrationID?: string;
+}
+
 export interface ServerStatus {
 	readonly server: ServerSettings;
 	readonly ready: boolean;
 	readonly providers: ReadonlyArray<{ readonly integrationID: string; readonly method: string }>;
 	readonly connections: readonly ConnectionView[];
-	readonly mcp: ReadonlyArray<{ readonly name: string; readonly status: string; readonly error?: string }>;
+	readonly mcp: ReadonlyArray<McpStatusEntry>;
 	readonly policy: ServerPolicy;
 }
 
@@ -107,10 +128,33 @@ export interface Automation {
 }
 
 export interface LinkInput {
-	readonly name: string;
+	/** The slug the agent prefixes this server's tools with. */
+	readonly name?: string;
+	/** The name people see. */
+	readonly title?: string;
+	readonly description?: string;
 	readonly url: string;
 	readonly token?: string;
+	readonly auth?: McpLink["auth"];
+	readonly header?: string;
+	readonly prefix?: string;
+	readonly scope?: string;
+	readonly enabled?: boolean;
+	readonly catalogueId?: string;
+	readonly source?: McpLink["source"];
 	readonly elicitation?: McpLink["elicitation"];
+}
+
+/** The fields a linked server may change without a new sign-in. */
+export interface LinkUpdate {
+	readonly title?: string;
+	readonly description?: string;
+	readonly elicitation?: McpLink["elicitation"];
+	readonly enabled?: boolean;
+	/** A replacement static token. */
+	readonly token?: string;
+	readonly header?: string;
+	readonly prefix?: string;
 }
 
 export interface PolicyInput {
@@ -147,10 +191,63 @@ function serverName(value: string): string {
 	return value.trim().toLowerCase().replaceAll(/[^a-z0-9._-]+/g, "-").replaceAll(/^-+|-+$/g, "").slice(0, 48);
 }
 
-function publicLink(link: McpLink): PublicLink {
-	const { token: _token, oauth: _oauth, ...rest } = link;
+/** A slug as a person-facing name, for a link that did not set one. */
+function displayName(slug: string): string {
+	const words = slug.split(/[-_.]+/).filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1));
 
-	return rest;
+	return words.join(" ") || slug;
+}
+
+function hostname(url: string): string {
+	try {
+		return new URL(url).hostname.replace(/^www\./, "").replace(/^(mcp|api)\./, "");
+	} catch {
+		return "";
+	}
+}
+
+/** The header shape a static token uses. */
+function tokenShape(header: string | undefined, prefix: string | undefined) {
+	const candidate = header?.trim();
+	const name = candidate && isHeaderName(candidate) ? candidate : "Authorization";
+	const send = prefix !== undefined ? prefix : name.toLowerCase() === "authorization" ? "Bearer " : "";
+
+	return { header: name, prefix: send };
+}
+
+function applyTokenShape(link: Mutable<McpLink>, token: string, header: string | undefined, prefix: string | undefined): void {
+	const shape = tokenShape(header, prefix);
+
+	link.token = token;
+	link.header = shape.header;
+	link.prefix = shape.prefix;
+}
+
+/** How a probe presents a static token: a bearer through the auth provider, or a header. */
+function tokenCredentials(
+	token: string,
+	header: string | undefined,
+	prefix: string | undefined,
+): Pick<ProbeOptions, "token" | "headers"> {
+	const shape = tokenShape(header, prefix);
+
+	if (shape.header.toLowerCase() === "authorization" && shape.prefix.toLowerCase() === "bearer ") {
+		return { token };
+	}
+
+	return { headers: { [shape.header]: shape.prefix + token } };
+}
+
+function publicLink(link: McpLink): PublicLink {
+	const { token, oauth, ...rest } = link;
+	const result: Mutable<PublicLink> = {
+		...rest,
+		credential: oauth ? "oauth" : token ? "token" : "none",
+	};
+
+	if (!result.scope && oauth?.scope) result.scope = oauth.scope;
+
+	return result;
 }
 
 export class Server extends RpcObject {
@@ -310,7 +407,7 @@ export class Server extends RpcObject {
 			await this.agent.wake().catch((error: unknown) => log("server", "could not start the host: " + describeError(error)));
 		}
 
-		const mcp: Array<ServerStatus["mcp"][number]> = [];
+		const mcp: McpStatusEntry[] = [];
 
 		if (this.agent.hasHost()) {
 			try {
@@ -318,8 +415,15 @@ export class Server extends RpcObject {
 
 				for (const entry of (await host.mcp.list()).data) {
 					const failure = "error" in entry.status && typeof entry.status.error === "string" ? entry.status.error : undefined;
+					const item: MutableMcpStatusEntry = {
+						name: entry.name,
+						status: entry.status.status,
+					};
 
-					mcp.push({ name: entry.name, status: entry.status.status, error: failure });
+					if (entry.title) item.title = entry.title;
+					if (failure) item.error = failure;
+					if (entry.integrationID) item.integrationID = String(entry.integrationID);
+					mcp.push(item);
 				}
 			} catch (error) {
 				log("server", "could not list MCP servers: " + describeError(error));
@@ -408,6 +512,9 @@ export class Server extends RpcObject {
 		}
 
 		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { integrationID, method: "key", key });
+		// Console brings its remote MCP servers with the credential. Rebuild so
+		// they appear now, not on the next unrelated reload.
+		if (integrationID === "opencode") await this.reloadHost("Console connected");
 		this.track("inference_connected", { provider: integrationID });
 	}
 
@@ -418,6 +525,7 @@ export class Server extends RpcObject {
 		await this.agent.forgetCredential(integrationID).catch((error: unknown) => {
 			log("server", "could not forget the credential: " + describeError(error));
 		});
+		if (integrationID === "opencode") await this.reloadHost("Console disconnected");
 		this.track("inference_disconnected", { provider: integrationID });
 	}
 
@@ -489,7 +597,16 @@ export class Server extends RpcObject {
 	private async finishOAuth(integrationID: string): Promise<void> {
 		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { integrationID, method: "oauth", key: "" });
 		await this.store.remove(KEYS.pendingOAuth);
+		if (integrationID === "opencode") await this.reloadHost("Console sign-in finished");
 		this.track("inference_connected", { provider: integrationID, method: "oauth" });
+	}
+
+	private async reloadHost(reason: string): Promise<void> {
+		if (!this.agent.hasHost()) return;
+
+		await this.agent.reload().catch((error: unknown) => {
+			log("server", "could not reload after " + reason + ": " + describeError(error));
+		});
 	}
 
 	// --- MCP links -----------------------------------------------------------
@@ -501,69 +618,308 @@ export class Server extends RpcObject {
 	/**
 	 * Link an MCP server. One that answers with a Bearer challenge starts an
 	 * OAuth sign-in instead, and the returned URL is where the browser goes.
+	 *
+	 * Automatic is the default: probe first, and only fall into the OAuth flow
+	 * when the server itself asks for it. A chosen OAuth or API key skips that
+	 * guesswork, which is what the console's authentication picker offers.
 	 */
-	async addLink(input: LinkInput): Promise<{ signIn?: string }> {
-		const name = serverName(input.name);
-
-		if (!name || name === "eryn") throw botError('Choose a name other than "eryn".');
-
+	async addLink(input: LinkInput): Promise<{ signIn?: string; linkId?: string }> {
 		if (!URL.canParse(input.url)) throw botError("That URL is not valid.");
 		if (new URL(input.url).protocol !== "https:") throw botError("An MCP server must use HTTPS.");
+		if (input.header && !isHeaderName(input.header)) throw botError("That header name is not valid.");
 
-		const { probeServer } = await import("../mcp/probe.ts");
-		const probe = await probeServer({ url: input.url, token: input.token });
+		const url = new URL(input.url).toString();
+		const auth = input.auth ?? "automatic";
+		const token = auth === "none" ? undefined : input.token?.trim() || undefined;
 
-		if (!probe.ok && probe.needsAuth && !input.token) {
-			try {
-				const started = await beginAuthorization({
-					store: this.linkStore(),
-					env: this.env,
-					serverId: this.serverId,
-					origin: this.publicOrigin(),
-					name,
-					url: input.url,
-					elicitation: input.elicitation,
-					resourceMetadataUrl: probe.resourceMetadataUrl,
-					scope: probe.scope,
-				});
+		if (auth === "token" && !token) throw botError("Add the API key this server asks for.");
 
-				this.track("mcp_oauth_started");
+		const name = await this.linkName(input, url);
+		const title = input.title?.trim() || displayName(name);
+		const enabled = input.enabled ?? true;
 
-				return { signIn: started.startUrl };
-			} catch (error) {
-				throw botError(describeError(error));
-			}
+		if (auth === "oauth") {
+			return await this.startLinkSignIn({
+				id: name,
+				title,
+				description: input.description,
+				url,
+				enabled,
+				catalogueId: input.catalogueId,
+				source: input.source ?? "manual",
+				scope: input.scope,
+				elicitation: input.elicitation,
+			});
 		}
 
-		if (!probe.ok) throw botError(probe.error ?? "The MCP server did not answer.");
+		const { probeServer } = await import("../mcp/probe.ts");
+		const credentials = token ? tokenCredentials(token, input.header, input.prefix) : {};
+		const probe = await probeServer({ url, ...credentials });
 
-		const link: McpLink = {
+		if (auth === "automatic" && !token && !probe.ok && probe.needsAuth) {
+			return await this.startLinkSignIn({
+				id: name,
+				title,
+				description: input.description,
+				url,
+				enabled,
+				catalogueId: input.catalogueId,
+				source: input.source ?? "manual",
+				resourceMetadataUrl: probe.resourceMetadataUrl,
+				scope: input.scope ?? probe.scope,
+				elicitation: input.elicitation,
+			});
+		}
+
+		if (!probe.ok) {
+			const reason =
+				auth === "none" && probe.needsAuth
+					? "This server asks for a sign in. Connect it with OAuth or an API key."
+					: (probe.error ?? "The MCP server did not answer.");
+
+			throw botError(reason);
+		}
+
+		const link: Mutable<McpLink> = {
 			id: newId("mcp"),
 			name,
-			url: input.url,
-			token: input.token,
-			elicitation: input.elicitation,
+			title,
+			url,
+			enabled,
+			auth: token ? "token" : "none",
+			tools: [...probe.tools],
+			checkedAt: Date.now(),
 			createdAt: Date.now(),
 		};
 
+		if (token) applyTokenShape(link, token, input.header, input.prefix);
+		if (input.description) link.description = input.description;
+		if (input.catalogueId) link.catalogueId = input.catalogueId;
+		if (input.source) link.source = input.source;
+		if (input.elicitation) link.elicitation = input.elicitation;
+
 		await this.store.putSealed(KEYS.link + link.id, McpLinkSchema, link);
+		await this.reloadLinks();
 		this.track("mcp_link_added");
 
-		return {};
+		return { linkId: link.id };
 	}
 
-	async testLink(id: string): Promise<void> {
+	/** Start the browser half of an OAuth sign-in for a new or reconnected link. */
+	private async startLinkSignIn(input: {
+		id: string;
+		title: string;
+		description?: string;
+		url: string;
+		enabled: boolean;
+		catalogueId?: string;
+		source: McpLink["source"];
+		replaces?: string;
+		resourceMetadataUrl?: string;
+		scope?: string;
+		elicitation?: McpLink["elicitation"];
+	}): Promise<{ signIn: string }> {
+		try {
+			const started = await beginAuthorization({
+				store: this.linkStore(),
+				env: this.env,
+				serverId: this.serverId,
+				origin: this.publicOrigin(),
+				name: input.id,
+				title: input.title,
+				url: input.url,
+				enabled: input.enabled,
+				catalogueId: input.catalogueId,
+				source: input.source,
+				replaces: input.replaces,
+				resourceMetadataUrl: input.resourceMetadataUrl,
+				scope: input.scope,
+				elicitation: input.elicitation,
+			});
+
+			this.track("mcp_oauth_started");
+
+			return { signIn: started.startUrl };
+		} catch (error) {
+			throw botError(describeError(error));
+		}
+	}
+
+	/** Refresh the token and describe what a linked server offers right now. */
+	async linkProbe(id: string): Promise<{ link: PublicLink; probe: ProbeResult }> {
 		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
 
 		if (!link) throw botError("That link does not exist.");
-		const result = await testLink(await refreshLink(this.linkStore(), link));
 
-		if (!result.ok) throw botError(result.error ?? "The MCP server did not answer.");
+		const refreshed = await refreshLink(this.linkStore(), link);
+		const probe = await testLink(refreshed, 5_000);
+		let current = refreshed;
+
+		if (probe.ok) {
+			current = { ...refreshed, tools: [...probe.tools], checkedAt: Date.now() };
+			await this.store.putSealed(KEYS.link + current.id, McpLinkSchema, current);
+		}
+
+		return { link: publicLink(current), probe };
+	}
+
+	async testLink(id: string): Promise<void> {
+		const { probe } = await this.linkProbe(id);
+
+		if (!probe.ok) throw botError(probe.error ?? "The MCP server did not answer.");
+	}
+
+	/** Change the parts of a link that do not need a new sign-in. */
+	async updateLink(id: string, input: LinkUpdate): Promise<void> {
+		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
+
+		if (!link) throw botError("That link does not exist.");
+		if (input.header && !isHeaderName(input.header)) throw botError("That header name is not valid.");
+
+		const next: Mutable<McpLink> = { ...link };
+		let credentialsChanged = false;
+
+		if (input.title !== undefined) next.title = input.title.trim() || undefined;
+		if (input.description !== undefined) next.description = input.description.trim() || undefined;
+		if (input.elicitation !== undefined) next.elicitation = input.elicitation;
+		if (input.enabled !== undefined) next.enabled = input.enabled;
+
+		if (input.token !== undefined) {
+			const token = input.token.trim();
+
+			credentialsChanged = true;
+
+			if (token) {
+				next.token = token;
+				next.auth = "token";
+				delete next.oauth;
+				applyTokenShape(next, token, input.header, input.prefix);
+			} else {
+				delete next.token;
+				delete next.oauth;
+				delete next.header;
+				delete next.prefix;
+				next.auth = "none";
+			}
+
+			if (token) {
+				const probe = await testLink(next);
+
+				if (!probe.ok) throw botError(probe.error ?? "The MCP server did not answer.");
+				next.tools = [...probe.tools];
+				next.checkedAt = Date.now();
+			} else {
+				delete next.tools;
+				delete next.checkedAt;
+			}
+		}
+
+		await this.store.putSealed(KEYS.link + id, McpLinkSchema, next);
+		if (credentialsChanged || input.enabled !== undefined || input.elicitation !== undefined) {
+			await this.reloadLinks();
+		}
+		this.track("mcp_link_updated");
+	}
+
+	/** Turn a server on or off without removing its credentials. */
+	async setLinkEnabled(id: string, enabled: boolean): Promise<void> {
+		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
+
+		if (!link) throw botError("That link does not exist.");
+
+		await this.store.putSealed(KEYS.link + id, McpLinkSchema, { ...link, enabled });
+		await this.reloadLinks();
+		this.track("mcp_link_toggled", { enabled });
+	}
+
+	/** Forget a server's credentials but keep the row and its URL. */
+	async disconnectLink(id: string): Promise<void> {
+		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
+
+		if (!link) throw botError("That link does not exist.");
+
+		const next: Mutable<McpLink> = { ...link };
+
+		// Remember how the link signed in, so the console can offer the same
+		// route again after the credentials are gone.
+		if (!next.auth) next.auth = next.oauth ? "oauth" : next.token ? "token" : "none";
+
+		delete next.token;
+		delete next.oauth;
+		delete next.header;
+		delete next.prefix;
+		delete next.tools;
+		delete next.checkedAt;
+
+		await this.store.putSealed(KEYS.link + id, McpLinkSchema, next);
+		await this.reloadLinks();
+		this.track("mcp_link_disconnected");
+	}
+
+	/** Start a fresh OAuth sign-in for an existing OAuth link. */
+	async reconnectLink(id: string): Promise<{ signIn: string }> {
+		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
+
+		if (!link) throw botError("That link does not exist.");
+
+		return await this.startLinkSignIn({
+			id: link.name,
+			title: link.title ?? displayName(link.name),
+			description: link.description,
+			url: link.url,
+			enabled: link.enabled !== false,
+			catalogueId: link.catalogueId,
+			source: link.source,
+			replaces: link.id,
+			scope: link.scope ?? link.oauth?.scope,
+			elicitation: link.elicitation,
+		});
 	}
 
 	async removeLink(id: string): Promise<void> {
 		await this.store.remove(KEYS.link + id);
+		await this.reloadLinks();
 		this.track("mcp_link_removed");
+	}
+
+	/** Restart a live host so it picks up a changed link list. */
+	private async reloadLinks(): Promise<void> {
+		if (!this.agent.hasHost()) return;
+
+		await this.agent.reload().catch((error: unknown) => {
+			log("server", "could not reload the host after an MCP change: " + describeError(error));
+		});
+	}
+
+	/** A slug nobody else in the agent owns. An explicit slug must be free. */
+	private async linkName(input: LinkInput, url: string): Promise<string> {
+		const desired = serverName(input.name ?? "") || serverName(input.title ?? "") || serverName(hostname(url)) || "mcp";
+
+		if (!desired || desired === "eryn") throw botError('Choose a name other than "eryn".');
+
+		const taken = new Set((await this.store.listSealed(KEYS.link, McpLinkSchema)).map((link) => link.name));
+
+		if (this.agent.hasHost()) {
+			try {
+				for (const entry of (await (await this.agent.ensureHost()).mcp.list()).data) taken.add(entry.name);
+			} catch {
+				// A host that cannot list its servers should not block an add.
+			}
+		}
+
+		if (input.name && taken.has(desired)) {
+			throw botError(`A server named "${desired}" is already available. Choose another slug.`);
+		}
+
+		let candidate = desired;
+		let suffix = 2;
+
+		while (taken.has(candidate) || candidate === "eryn") {
+			candidate = serverName(desired + "-" + suffix);
+			suffix += 1;
+		}
+
+		return candidate;
 	}
 
 	/** Where the browser goes to sign in to an MCP server. */
@@ -576,15 +932,18 @@ export class Server extends RpcObject {
 	}
 
 	/** Finish an MCP sign-in with what the authorization server sent back. */
-	async completeLinkSignIn(attemptId: string, code?: string, error?: string): Promise<void> {
+	async completeLinkSignIn(attemptId: string, code?: string, error?: string): Promise<{ linkId?: string }> {
 		const attempt = await this.store.sealed(KEYS.mcpAuth + attemptId, PendingMcpAuthSchema);
 
 		if (!attempt) throw botError("That sign-in is no longer available.");
 		const result = await finishAuthorization(this.linkStore(), attempt, { code, error });
 
 		if (result.status !== "complete") throw botError(result.message ?? "The sign-in did not complete.");
+		await this.reloadLinks();
 		this.track("mcp_link_added");
 		this.track("mcp_oauth_completed");
+
+		return result.link ? { linkId: result.link.id } : {};
 	}
 
 	// --- Configuration -------------------------------------------------------

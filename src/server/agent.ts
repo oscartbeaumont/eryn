@@ -190,7 +190,9 @@ export class ServerAgent {
 			host: HOST_VERSION,
 			deploy: this.deps.env.CF_VERSION?.id ?? "",
 			connections: connections.map((entry) => entry.integrationID + ":" + entry.method + ":" + entry.key),
-			links: links.map((entry) => entry.id + ":" + entry.url + ":" + (entry.token ?? "")),
+			links: links.map((entry) =>
+				[entry.id, entry.url, entry.token ?? "", entry.enabled === false ? "off" : "on", entry.header ?? "", entry.prefix ?? ""].join(":"),
+			),
 			workspace: signature,
 		});
 
