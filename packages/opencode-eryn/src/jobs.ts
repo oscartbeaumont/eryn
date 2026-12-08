@@ -1,8 +1,10 @@
 import { readJsonFile, writeJsonFile } from "./json-file.ts";
-import { errorMessage, type Logger } from "./log.ts";
+import { errorMessage } from "./log.ts";
+import type { Logger } from "./log.ts";
 import { jsonSafe, truncateText } from "./methods.ts";
 import { isRecord } from "./object.ts";
-import { MAX_RESULT_BYTES, type ClientFrame } from "./protocol.ts";
+import { MAX_RESULT_BYTES } from "./protocol.ts";
+import type { ClientFrame } from "./protocol.ts";
 
 /** What a job produced, kept so a redelivered job never runs twice. */
 export interface JobOutcome {
@@ -95,10 +97,18 @@ export class ResultCache {
 	}
 }
 
+/** The writable fields of a stored outcome, assembled before it is frozen as a JobOutcome. */
+interface StoredOutcome {
+	ok: boolean;
+	at: number;
+	value?: unknown;
+	error?: string;
+}
+
 function parseOutcome(value: unknown): JobOutcome | undefined {
 	if (!isRecord(value)) return undefined;
 	if (typeof value.ok !== "boolean" || typeof value.at !== "number") return undefined;
-	const outcome: { ok: boolean; at: number; value?: unknown; error?: string } = { ok: value.ok, at: value.at };
+	const outcome: StoredOutcome = { ok: value.ok, at: value.at };
 	if ("value" in value) outcome.value = value.value;
 	if (typeof value.error === "string") outcome.error = value.error;
 	return outcome;

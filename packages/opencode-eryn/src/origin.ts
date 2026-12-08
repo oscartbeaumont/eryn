@@ -5,9 +5,9 @@
  * serves from (see src/machines/routes.ts), so it must stay unquoted here. The
  * typeof guard keeps a locally run bundle working when nothing replaces it.
  */
-declare const __ERYN_ORIGIN__: string;
+declare const __ERYN_ORIGIN__: string | undefined;
 
-export const BUILD_ORIGIN: string = typeof __ERYN_ORIGIN__ === "undefined" ? "" : __ERYN_ORIGIN__;
+export const BUILD_ORIGIN: string = typeof __ERYN_ORIGIN__ === "string" ? __ERYN_ORIGIN__ : "";
 
 /**
  * Reduces a configured or baked-in value to the one origin the credential file

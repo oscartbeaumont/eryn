@@ -2,11 +2,14 @@ import { Backoff } from "./backoff.ts";
 import { HeartbeatMonitor } from "./heartbeat.ts";
 import type { JobExecutor, JobFrame } from "./execute.ts";
 import type { JobOutcomeInput } from "./jobs.ts";
-import { limitOutcome, resultFrame, type ResultCache } from "./jobs.ts";
-import { errorMessage, type Logger } from "./log.ts";
+import { limitOutcome, resultFrame } from "./jobs.ts";
+import type { ResultCache } from "./jobs.ts";
+import { errorMessage } from "./log.ts";
+import type { Logger } from "./log.ts";
 import { truncateText } from "./methods.ts";
 import { connectUrl } from "./origin.ts";
-import { CLOSE, HEARTBEAT_MS, MAX_RESULT_BYTES, PROTOCOL_VERSION, type ClientFrame, type Credential, type MachineInfo, type ServerFrame } from "./protocol.ts";
+import { CLOSE, HEARTBEAT_MS, MAX_RESULT_BYTES, PROTOCOL_VERSION } from "./protocol.ts";
+import type { ClientFrame, Credential, MachineInfo, ServerFrame } from "./protocol.ts";
 
 /**
  * The exact ping text. The Machines object answers it with a hibernation
@@ -32,22 +35,55 @@ export interface SocketLike {
 
 export type SocketFactory = (url: string) => SocketLike;
 
-/** Opens a real WebSocket, typed down to what the plugin needs. */
-export const defaultSocketFactory: SocketFactory = (url) => new WebSocket(url) as unknown as SocketLike;
+/** Opens a real WebSocket, translated to the narrow shape the plugin uses. */
+export const defaultSocketFactory: SocketFactory = (url) => new BrowserSocket(url);
+
+/** A real WebSocket behind the plugin's narrow socket contract. */
+class BrowserSocket implements SocketLike {
+	onopen: ((event: unknown) => void) | null = null;
+	onmessage: ((event: { readonly data: unknown }) => void) | null = null;
+	onclose: ((event: { readonly code: number; readonly reason: string }) => void) | null = null;
+	onerror: ((event: unknown) => void) | null = null;
+
+	private readonly socket: WebSocket;
+
+	constructor(url: string) {
+		this.socket = new WebSocket(url);
+		this.socket.onopen = (event) => this.onopen?.(event);
+		this.socket.onmessage = (event) => this.onmessage?.({ data: event.data });
+		this.socket.onclose = (event) => this.onclose?.({ code: event.code, reason: event.reason });
+		this.socket.onerror = (event) => this.onerror?.(event);
+	}
+
+	get readyState(): number {
+		return this.socket.readyState;
+	}
+
+	send(data: string): void {
+		this.socket.send(data);
+	}
+
+	close(code?: number, reason?: string): void {
+		this.socket.close(code, reason);
+	}
+}
+
+/** An opaque timer handle, handed back to the matching clear call. */
+export type TimerHandle = ReturnType<typeof setTimeout>;
 
 /** Timers are injected so the connection can be driven by a fake clock in tests. */
 export interface Timers {
-	setTimeout(callback: () => void, delayMs: number): unknown;
-	clearTimeout(handle: unknown): void;
-	setInterval(callback: () => void, delayMs: number): unknown;
-	clearInterval(handle: unknown): void;
+	setTimeout(callback: () => void, delayMs: number): TimerHandle;
+	clearTimeout(handle: TimerHandle): void;
+	setInterval(callback: () => void, delayMs: number): TimerHandle;
+	clearInterval(handle: TimerHandle): void;
 }
 
 export const systemTimers: Timers = {
 	setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-	clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+	clearTimeout: (handle) => clearTimeout(handle),
 	setInterval: (callback, delayMs) => setInterval(callback, delayMs),
-	clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+	clearInterval: (handle) => clearInterval(handle),
 };
 
 /** Everything the connection needs, with the outside world injected. */
@@ -96,10 +132,10 @@ export class MachineClient {
 
 	private socket: SocketLike | undefined;
 	private heartbeat: HeartbeatMonitor | undefined;
-	private heartbeatTimer: unknown;
-	private connectTimer: unknown;
-	private reconnectTimer: unknown;
-	private resetTimer: unknown;
+	private heartbeatTimer: TimerHandle | undefined;
+	private connectTimer: TimerHandle | undefined;
+	private reconnectTimer: TimerHandle | undefined;
+	private resetTimer: TimerHandle | undefined;
 	private stopped = false;
 	private welcomeResolve: (() => void) | undefined = undefined;
 

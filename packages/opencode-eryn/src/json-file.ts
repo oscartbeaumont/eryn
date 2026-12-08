@@ -1,11 +1,12 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { JsonValue } from "./object.ts";
 
 /**
  * Reads a JSON file, treating a missing or corrupt file as empty state: a
  * damaged cache or credential file must never stop OpenCode from starting.
  */
-export async function readJsonFile(path: string): Promise<unknown | undefined> {
+export async function readJsonFile(path: string): Promise<JsonValue | undefined> {
 	let text: string;
 	try {
 		text = await readFile(path, "utf8");
@@ -13,7 +14,7 @@ export async function readJsonFile(path: string): Promise<unknown | undefined> {
 		return undefined;
 	}
 	try {
-		return JSON.parse(text) as unknown;
+		return JSON.parse(text) as JsonValue;
 	} catch {
 		return undefined;
 	}

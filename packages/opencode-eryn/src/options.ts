@@ -1,3 +1,5 @@
+import type { JsonObject } from "./object.ts";
+
 /** The options OpenCode passes through from the plugin's config entry. */
 export interface PluginConfig {
 	/** Eryn origin, when the bundle was not served by Eryn itself. */
@@ -9,7 +11,7 @@ export interface PluginConfig {
 }
 
 /** Reads the config entry defensively: a typo in one option must not break startup. */
-export function readPluginConfig(options: Readonly<Record<string, unknown>>): PluginConfig {
+export function readPluginConfig(options: JsonObject): PluginConfig {
 	return {
 		url: readString(options, "url"),
 		pair: readString(options, "pair"),
@@ -17,7 +19,7 @@ export function readPluginConfig(options: Readonly<Record<string, unknown>>): Pl
 	};
 }
 
-function readString(options: Readonly<Record<string, unknown>>, key: string): string | undefined {
+function readString(options: JsonObject, key: string): string | undefined {
 	const value = options[key];
 	if (typeof value !== "string") return undefined;
 	const trimmed = value.trim();

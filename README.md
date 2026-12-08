@@ -2,11 +2,13 @@
 
 Eryn is a personal agent you can reach from a messaging surface. It runs a
 hosted [OpenCode](https://opencode.ai) agent in a Cloudflare Durable Object and
-connects it to Discord or iMessage through a small provider layer.
+connects it to Discord or iMessage through a small provider layer. It can also
+hand work to OpenCode running on your own computers, as an opt-in feature.
 
-The redesign in this branch removes Discord from the core. Discord and iMessage
-are providers; the agent, its workspace, its inference, and its tools no longer
-know which one a message came from.
+The agent, its workspace, its inference, and its tools do not know which surface
+a message came from. Discord and iMessage are providers. Machines are another
+place a turn can run, reached through tools rather than through the message
+path.
 
 ## Architecture
 
@@ -15,6 +17,7 @@ flowchart LR
     discord[Discord]
     imessage[SendBlue]
     browser[Browser]
+    computers[Your computers<br/>OpenCode + machine plugin]
 
     subgraph worker[Cloudflare Worker]
         http[HTTP routes]
@@ -23,45 +26,54 @@ flowchart LR
 
     control[Control<br/>users, logins, servers]
     server["Server<br/>OpenCode, files, models"]
-    hub["Hub<br/>channels, events, sends"]
+    hub["Hub<br/>channels, policy, events"]
     gateway[Gateway<br/>Discord socket]
+    machines["Machines<br/>paired computers, jobs"]
 
     discord --> gateway -->|inbound| server
     imessage --> http -->|inbound| server
     browser --> http --> control
     browser --> http --> server
-    server -->|ingest, approvals| hub
+    browser --> http --> machines
+    computers -->|WebSocket| machines
+    server -->|ingest, policy, approvals| hub
     server -->|MCP events and tools| mcp --> hub
+    server -->|jobs through the agent tools| machines
+    machines -->|job finished| server
     hub -->|MessagingProvider| discord
     hub -->|MessagingProvider| imessage
 ```
 
-Four Durable Objects, each with one job:
+Five Durable Objects, each with one job:
 
-| Object    | Owns                                                                   |
-| --------- | ---------------------------------------------------------------------- |
-| `Control` | Users, email login codes, browser sessions, the server registry        |
-| `Server`  | One Eryn server: settings, inference, MCP links, config, files, OpenCode |
-| `Hub`     | Messaging connections, the access policy, channel bindings, the event log, every surface action |
-| `Gateway` | The singleton Discord gateway socket, routed by guild, and the Discord permission cache |
+| Object     | Owns                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `Control`  | Users, email login codes, browser sessions, linked identities, the server registry       |
+| `Server`   | One Eryn server: settings, inference, MCP links, config, files, the embedded OpenCode host |
+| `Hub`      | Messaging connections, the access policy, conversation bindings, the event log, every surface action |
+| `Gateway`  | The singleton Discord gateway socket, routed by guild                                    |
+| `Machines` | One console user's paired computers, their tokens, and the job queue                     |
 
 The split is deliberate. `Server` never calls back into itself through the
 Worker, so the MCP endpoint can be a plain HTTP server. `Hub` never builds an
-agent, so a tool call cannot re-enter the object waiting on it.
+agent, so a tool call cannot re-enter the object waiting on it. `Machines`
+never talks to a surface: it accepts work from a server and moves it to a
+computer. `Control` knows nothing about agents or files, so a login does not
+wake a host.
 
 Every inbound message, whatever its surface, takes one path: the surface
-normalises it and calls the Server's `inbound` method. The Server
-consumes approval answers, asks Hub to check access and record the message
-(which publishes the MCP event), and prompts the conversation directly only
-while it has no watch yet. A conversation Hub opens — a mention, a new iMessage
-sender, a thread — gets its own project on that first message.
+normalises it and calls the Server's `inbound` method. The Server checks for an
+identity-link text, consumes approval answers, asks Hub to check access and
+record the message (which publishes the MCP event), and prompts the conversation
+directly only while it has no watch yet. A conversation Hub opens — a mention, a
+new iMessage sender, a thread — gets its own project on that first message.
 
 ### Calls between objects
 
 The objects talk over Workers RPC. Each one extends `RpcObject`
 (`src/platform/object.ts`) and exposes plain async methods, and a caller gets
-a typed client from `src/platform/clients.ts`: `fromWorker(env).server(id)`
-in the Worker, `fromObject(env).hub(id)` inside an object. There are no route
+a typed client from `src/platform/clients.ts`: `fromWorker(env).server(id)` in
+the Worker, `fromObject(env).hub(id)` inside an object. There are no route
 tables or request schemas between them; input from outside is decoded at the
 edge.
 
@@ -70,9 +82,9 @@ along. The Worker reports the current deploy, and an object that has fallen
 behind restarts into the new code once it is idle. An object calling another
 never reports one, because it may itself be stale. The Worker also reports the
 origin it serves, so an object can build links. A refusal (`BotError`) is
-marked on its way across, so the message reaches the person over any number
-of hops; any other failure is logged where it happened and reaches the caller
-as a generic error.
+marked on its way across, so the message reaches the person over any number of
+hops; any other failure is logged where it happened and reaches the caller as a
+generic error.
 
 ### Conversations
 
@@ -83,28 +95,32 @@ message watch, under the same id, and joins the two when it needs both.
 ## Messaging providers
 
 A surface implements `MessagingProvider` (`src/providers/types.ts`): `send`,
-an optional `allows` for surfaces with their own permission model, and
-optional operations such as `react`, `startThread`, or `list`. Hub serves
-every agent action through one `/act` route that resolves the conversation,
-asks the provider, and reports an operation the surface lacks as unavailable.
-Nothing above the provider checks which surface a conversation is on. Buttons
-are neutral `actions` on a message; Discord renders them, and iMessage relies
-on the numbered text every approval carries anyway.
+an optional `allows` for surfaces with their own permission model, and optional
+operations such as `react`, `startThread`, or `list`. Hub serves every agent
+action through one `/act` route that resolves the conversation, asks the
+provider, and reports an operation the surface lacks as unavailable. Nothing
+above the provider checks which surface a conversation is on. Buttons are
+neutral `actions` on a message; Discord renders them, and iMessage relies on the
+numbered text every approval carries anyway.
 
 ### Discord
 
 One bot application serves the whole deployment. Each Eryn server binds to one
 guild. The `Gateway` object holds the sharded socket, maps a guild to its Eryn
-server, and forwards normalised messages to that server's `inbound` method.
-The Discord provider is built for the bound guild, so a channel id from any
-other guild the bot is in is refused.
+server, and forwards normalised messages to that server's `inbound` method. The
+Discord provider is built for the bound guild, so a channel id from any other
+guild the bot is in is refused.
 
 A server binds a guild through Discord's own OAuth flow. **Connect Discord**
 opens Discord's "add bot" screen, which lists only the servers you can manage.
 Discord adds the bot and sends you back, and Eryn exchanges the code for the
-guild Discord authorized and the Discord user who authorized it. That user
-becomes the owner. The settings page never lists the guilds the shared bot is
-in, and only ever shows channels and roles for the bound guild.
+guild Discord authorized and the Discord user who authorized it. That Discord
+identity is linked to your account when nobody has claimed it yet, so your
+messages resolve to you. The settings page never lists the guilds the shared bot
+is in, and only ever shows channels and roles for the bound guild.
+
+A Discord guild connection is shared: the server's Access policy decides who may
+talk to it.
 
 `/eryn setup` answers with a link to the web app. Everything else is configured
 there.
@@ -118,13 +134,16 @@ the token and the provider normalises the payload. Eryn sends through SendBlue's
 REST API with that connection's keys. A server can have many SendBlue accounts
 and numbers, and can be iMessage-only; no Discord token is required.
 
+An iMessage connection can be shared or personal. A personal number only answers
+the owner's linked identities; a shared one is governed by the Access policy.
+
 ## MCP events, not a custom subscription system
 
 The embedded OpenCode agent talks to messaging through Eryn's own MCP server at
 `/mcp/<serverId>`. It exposes:
 
 - **Tools** — `send_message`, `read_history`, `list_channels`,
-  `current_channel`.
+  `current_channel`, `read_attachment`, `start_thread`, and `ask_user`.
 - **Events** — a `message` event type, filtered by `{ "channel": "..." }`,
   delivered with the MCP Events draft extension
   (`io.modelcontextprotocol/events`).
@@ -138,34 +157,278 @@ While a conversation has no watch yet (for example before inference is
 configured), the Server prompts the session directly and tells the agent to
 create the watch. That is the bootstrap path, not the steady state.
 
-## Access and approvals
+## Access
 
-The Discord user who connected the guild, and the iMessage owner number, have
-every permission. Everyone else starts blocked —
-not even `invoke`. The web app's **Access** section maps Discord roles to
-profiles (`Owner`, `Member`, `Guest`, `Blocked`) and lets a role override
-individual permissions. A member's roles are combined, and a block wins. A conversation can also carry
-a sparse JSON override, applied after the role merge. Discord cross-channel
-actions are checked against the speaker's own Discord permissions as well.
+Access is expressed entirely in OpenCode permission rules. A role is a list of
+`{ action, resource, effect }` entries, the same shape as the `permissions`
+array in `opencode.jsonc`, and Eryn evaluates them with OpenCode's own
+`PermissionPolicy`: the last matching rule wins, wildcards behave as OpenCode
+documents them, and no match means deny.
 
-The permission groups are:
+Eryn adds three actions to that vocabulary:
 
-- `invoke` — may start an agent turn
-- `channels` — which conversations they may invoke in
-- `tools` — built-in tools such as `read`, `write`, `bash`, and `send_message`
-- `mcp` — external MCP servers, or individual server tools
-- `crossChannel` — may read or send outside the current conversation
-- `admin` — may configure the server
+- `eryn.invoke` — may start a turn. The resource is the conversation id.
+- `eryn.cross_channel` — may act outside the current conversation. The resource
+  is the target conversation.
+- `eryn.admin` — may configure the server in the console. The resource is
+  `*`.
 
-On iMessage, the owner number set in the settings has owner permissions;
-every other sender is resolved through the default profile like any member.
+Four roles are built in: **Owner** (everything), **Member** (conversation and
+workspace work; the shell and cross-channel actions ask first; admin is denied),
+**Guest** (may talk to the agent and read the conversation, nothing else), and
+**Blocked** (ignored). You can add roles of your own, each starting with
+whatever rules you give it.
 
-When a tool needs approval, the question goes to the conversation as numbered
-options with once/always/block buttons; Discord shows the buttons, and a
-numbered reply works everywhere. `always` applies
-only to the current session. Forms from MCP servers use the same chat surface. Every form accepts one
-`key: value` line per field; on Discord a form with up to five text, number, or
-boolean fields also opens a modal behind a **Fill form** button.
+A server has members: console users with one role each. Everyone else follows the
+Discord role assignments, then the default role. Assignments map a
+`discord-role:<guildId>:<roleId>` subject to a role, and the roles list is
+ordered, highest priority first, so the first matching role wins. The default
+starts as Blocked, so only members and people a role assignment covers can
+speak.
+
+A conversation can carry extra rules of its own. They are layered after the
+speaker's role, so they can tighten or loosen that role in one place.
+
+The layers, last winning, are:
+
+```
+server config permissions → the speaker's role → the conversation's rules → session grants
+```
+
+Resolving a speaker happens in Hub when a message arrives. The sender's surface
+identity is looked up against linked console users. A personal connection only
+hears its owner. A member speaks with their membership role, everyone else with
+the first matching assignment or the default, and the server owner's linked
+identities always get the Owner role. The resulting rules are frozen with the
+turn, so a later message in the channel cannot change the permissions of a turn
+already running.
+
+When OpenCode asks for a tool, the rules are evaluated for that tool's action.
+If the tool input names a different `channel`, `eryn.cross_channel` is
+evaluated for that target as well and the stricter of the two wins. MCP tools are
+named `<server>_<tool>`, so a rule such as `linear_*` covers one server.
+
+An `ask` becomes a question in the conversation, with once/always/block
+options. `always` adds an allow rule for that action to the session's grants,
+which last until the session ends. The question and its answer go through the
+same chat surface on every provider.
+
+Console authorization is separate from message access: a member may open a
+server, and a user whose role passes `eryn.admin` may change its settings. The
+server owner is always an admin.
+
+## Identity and membership
+
+Console users sign in by email. A six-digit code is sent, with no password. A
+first login creates the account.
+
+An account can link messaging identities:
+
+- **Discord**: **Connect Discord** on the account page runs Discord OAuth with
+  the `identify` scope only, so Eryn learns which Discord user you are without
+  asking for any bot permissions. Connecting a guild through the bot flow also
+  proves the installer's Discord identity, and Eryn links it if it is unclaimed.
+- **iMessage**: enter the number on the account page and Eryn shows a short code.
+  Text `link <code>` to any Eryn iMessage number from that phone. The Server
+  consumes the message, links the number, and replies. The code is hashed,
+  expires in fifteen minutes, and allows five attempts.
+
+An identity belongs to one account. Linking one that is already someone else's
+is refused, so two people cannot speak as each other.
+
+A server has an owner and members. Creating a server adds you as a member with
+the Owner role. Inviting someone by email creates their account if they do not
+have one, and adds them to the server with the role you pick. `Control` keeps an
+index of memberships, so the console lists every server a person owns or belongs
+to.
+
+Members who are not admins get a reduced console: an overview with their role
+and their own personal connections, the ability to add and manage their own
+connections, their own accounts for personal MCP servers, and the account pages.
+Server settings, roles, plugins, config, and the shared connections need an
+admin.
+
+## Shared and personal connections
+
+Messaging connections and MCP servers each have a scope.
+
+**Shared** connections belong to the server. An admin adds them, and the Access
+policy decides who may use them. A shared MCP server has one sign-in used for
+everyone.
+
+**Personal** connections belong to the person who added them. A member can add a
+personal iMessage number; only that person's linked identities are heard on it,
+and its conversations run with their role. An admin can add a personal MCP
+server, which each member then connects their own account to.
+
+A personal MCP server is different from a shared one: the link stores the server
+address, auth method, header or prefix, and OAuth client registration, but no
+secret. Each member connects their own account from the server's MCP page, and
+Eryn seals that credential under the member's user id. The agent uses the
+credential of the person whose turn is running.
+
+That works because MCP traffic goes through an in-process fetch
+(`src/mcp/host-fetch.ts`) rather than straight from the host. A shared link
+appears in the OpenCode config with its real URL and no headers; the fetch
+recognises the URL, refreshes the token if needed, and adds the credential on the
+way out. A personal link appears with the URL
+`https://personal.mcp.eryn.internal/<linkId>`, which this process answers
+itself: it replies to `initialize`, `ping`, and `tools/list` from the link's
+cached tools, and for `tools/call` it reads the OpenCode session id the host
+sends in the call's `_meta`, resolves the session's principal, loads that
+console user's credential, and forwards the call upstream. If there is no linked
+user or no credential, the tool result explains where to fix it. No secret ever
+enters a config document.
+
+## Plugins
+
+Plugins come from the OpenCode config's `plugins` array, in OpenCode's own
+format: a package name (optionally with a range), an `https://` URL, or an
+object entry `{ "package": ..., "options": { ... } }`.
+
+The embedded host cannot run a package manager, so Eryn installs plugins itself:
+
+- An npm entry is fetched from esm.sh as a bundled ES2022 module with
+  `@opencode/plugin` left external. An `https://` entry is fetched directly.
+- The installer walks every static and dynamic import, flattens the module graph
+  into `m/<hash>.js` files, rewrites each import to its flat sibling, and
+  stores the bundle in R2. Imports must be HTTPS (or `node:` built-ins) and
+  `@opencode/plugin` is replaced by a small shim. The whole graph is capped at
+  300 modules and 15 MB.
+- A lock records the version the entry resolved to, the bundle hash, and any
+  install error. Saving the config or adding a plugin installs any entry that has
+  no lock yet, a host build does the same, and **Update plugins** re-resolves every
+  entry. The console lists each entry's resolved version and whether it loaded.
+
+Each installed bundle runs in its own isolate through the Worker Loader binding
+(`LOADER`). It has no access to Eryn or the host except a bridge, which allows
+the plugin-context domains (session, event, tool, permission, mcp, model,
+command, agent, skill, storage, generate, experimental, integration, provider,
+plugin), copies arguments and results as JSON, and refuses anything else.
+
+The bridge covers what a plugin actually needs: hooks, where the event is copied
+into the isolate and the returned event's changes are merged back, and
+`tool.transform`, which runs once against a snapshot of the tool list and then
+replays the additions, updates, and removals against the host's real editor.
+That means a transform does not see tools another plugin adds later.
+
+Two limits are worth knowing. Only the root `@opencode/plugin` import is
+shimmed, so imports from its subpaths are not supported. And the sandbox runs
+the promise plugin API, not the Effect-based one, so a plugin written against
+the Effect API does not load.
+
+A broken plugin never stops a host from building. Its failure is a status in the
+console and a log line, and the rest of the server carries on.
+
+## Machines
+
+Machines let the agent use your own computers. It is opt-in and off by default:
+you pair a computer, and even then only the servers you tick may send it work.
+
+A machine is a laptop or workstation running OpenCode with the Eryn machine
+plugin. The plugin keeps one WebSocket open to your account and accepts work
+over it. Nothing runs while OpenCode is closed, and the plugin does not add tools
+to your own agent or change your sessions.
+
+Setup follows the **Account → Machines** page:
+
+1. **Allow servers.** Tick which of your servers may send work to these
+   machines. With none ticked, no server can use them.
+2. **Add a machine.** Eryn shows a one-time pairing code and the exact config
+   entry. Add it to the global OpenCode config on that computer:
+   `~/.config/opencode/opencode.jsonc` on macOS and Linux, or
+   `%APPDATA%\opencode\opencode.jsonc` on Windows. The page also offers the
+   same instruction as a prompt you can paste into OpenCode.
+
+   ```json
+   {
+     "plugins": [
+       {
+         "package": "https://<your eryn origin>/machines/plugin.js",
+         "options": { "pair": "WDJB-MJHT" }
+       }
+     ]
+   }
+   ```
+
+   `name` is optional and defaults to the hostname.
+3. Restart OpenCode there. The code is exchanged once for a credential stored on
+   the machine, and the machine appears in the console, online, with the
+   directories its OpenCode instances are running in.
+
+If there is no pairing code, or a code has already been used, the plugin uses a
+device flow instead: it prints a banner with a verification URL and a short
+code, tries to open the browser, and waits for you to approve it on the
+Machines page. The device code expires after ten minutes.
+
+When a machine is offline, work is queued and delivered when it reconnects. A
+finished job is reported back to the conversation that started it, so the agent
+can tell the people there.
+
+The plugin's credential lives in `~/.config/eryn/machine.json` (respecting
+`XDG_CONFIG_HOME`, or `%APPDATA%\eryn` on Windows), alongside a stable machine
+id and a small job-result cache so a redelivered job is not run twice. The file
+is written owner-only. **Revoke access** closes the machine's sockets, cancels
+its queued work, and refuses its next connection; the plugin then deletes its
+local credential.
+
+The agent gets five tools:
+
+- `machine_list` — your machines, whether each is online, their directories, and
+  any queued jobs.
+- `machine_run` — run a prompt on a machine, optionally with a session,
+  directory, agent, model, or files, and wait for the reply by default. Files can
+  be a workspace path or an HTTPS URL, such as a chat attachment; they are sent
+  as data URIs.
+- `machine_describe` — ask a machine which OpenCode plugin methods it offers,
+  its directory, and its recent sessions.
+- `machine_api` — call any method on the machine's OpenCode plugin context,
+  the escape hatch beyond prompts. Registration hooks, transforms, and the
+  credential API are never exposed.
+- `machine_job` — check a job's status or result, or cancel it.
+
+All of them require the speaker to be linked to a console account, and that
+account to have allowed the server on the Machines page. Otherwise the tool
+result says where to link or allow it.
+
+## Prompt triggers
+
+A prompt trigger is an MCP server URL managed by one Eryn server. Another agent,
+a script on your laptop, or a friend can connect to it and prompt a chosen
+conversation.
+
+Open **Channels**, name the URL, pick an attached conversation, and create it.
+The URL is a bearer secret: anyone who has it can prompt that conversation.
+Deleting the trigger revokes the URL.
+
+The endpoint exposes two Effect AI-defined tools:
+
+- `prompt` sends text into the conversation. By default it waits briefly for
+  the turn and returns the agent's final text when it finishes. If the turn is
+  still running, it returns `running`; call `read_reply` to fetch the answer.
+  Pass `wait: false` to return immediately.
+- `read_reply` returns the latest assistant reply for the trigger's
+  conversation.
+
+A trigger turn speaks as the console user who created the URL. Messaging tools
+such as `send_message` are denied for that turn, so the reply comes back through
+the MCP tool result rather than being posted into Discord or iMessage. The
+trigger can still use the workspace and the server's other tools.
+
+The endpoint is a Streamable HTTP MCP server at `/mcp/trigger/<token>`. Views
+in the console never show the URL to anyone but its creator and an admin.
+
+## Files and threads
+
+`share_file` copies a workspace file to R2 and returns a signed, expiring link.
+The agent passes that link to `send_message`. `save_attachment` pulls an
+incoming chat attachment into the workspace, and `read_attachment` returns an
+image or file to the model without storing it. Configure an R2 lifecycle rule on
+the `eryn-artifacts` bucket so shared files expire.
+
+On Discord, the agent can call `start_thread` to move a long request into a
+thread. The thread is bound as another conversation, and its first message
+starts its own session. iMessage reports threads as unsupported.
 
 ## Discord tools
 
@@ -175,26 +438,6 @@ attachments, and ask a question. Cross-channel reads, sends, joins, reactions,
 edits, deletes, pins, and thread creation are checked against the speaker's own
 Discord permissions as well as the server policy.
 
-## Automations
-
-The server settings page lists every OpenCode automation in the server, grouped
-by conversation, with pause, resume, and delete. Creation stays with the agent:
-ask it to do something later or on a recurring basis. A conversation's
-automation runs as that conversation's latest principal, so the permission
-policy still applies.
-
-## Files and threads
-
-`share_file` copies a workspace file to R2 and returns a signed, expiring
-link. The agent passes that link to `send_message`. `save_attachment` pulls an
-incoming chat attachment into the workspace, and `read_attachment` returns an
-image or file to the model without storing it. Configure an R2 lifecycle rule
-on the `eryn-artifacts` bucket so shared files expire.
-
-On Discord, the agent can call `start_thread` to move a long request into a
-thread. The thread is bound as another conversation, and its first message
-starts its own session. iMessage reports threads as unsupported.
-
 ## Workspaces
 
 Each server has one virtual filesystem:
@@ -203,38 +446,58 @@ Each server has one virtual filesystem:
 /workspace                         server files, shared by every conversation
 /workspace/.eryn/opencode.jsonc    server OpenCode config
 /workspace/.opencode/skills/       shared skills
+/workspace/.opencode/commands/     shared commands
+/workspace/.opencode/agents/       shared agents
 /workspace/channels/<channel>/     one OpenCode project per conversation
 /workspace/channels/<channel>/AGENTS.md
 /workspace/channels/<channel>/.opencode/
 ```
 
 A channel session starts in its own project directory, so OpenCode groups the
-session list by conversation. Server-wide files are readable from every
-channel; the `bash` tool is sandboxed to the channel project so one channel
-cannot read another's shell.
+session list by conversation. Server-wide files are readable from every channel;
+the `bash` tool is sandboxed to the channel project so one channel cannot read
+another's shell.
 
 `read`, `write`, `edit`, `list`, and `bash` act on this store. Files survive
 restarts, deploys, and eviction.
 
-## The web app
+## The console
 
 Sign in with an email code; no password. A login creates a browser session in
 `Control`, signed by `SESSION_SECRET` (or a key derived from
 `ENCRYPTION_KEY`). Login codes are sent through Cloudflare Email Service by
 default, with Resend as a fallback.
 
-From `/console` you can:
+`/console` lists every server you own or belong to, with **New server** to
+create another. Opening one shows these sections:
 
-- Create servers from **New server** and open their settings.
-- Add many **Connections**: Discord guilds, SendBlue accounts and numbers, and
-  MCP prompt URLs. Each connection has its own configuration page.
-- Attach Discord channels to a guild connection; each channel becomes its own
-  conversation and OpenCode project.
-- Use **Connect with OpenCode Console** to load inference and remote MCP
-  servers, or add a provider key and pick a model manually.
-- Connect MCP servers from a curated catalogue or add any remote endpoint.
-- Edit the OpenCode JSON config and list plugins under **Configuration**.
-- Reset a server's files.
+- **Overview** — the state of the server, a setup checklist, and for a member,
+  their own role and connections.
+- **Channels** — Discord guilds, iMessage numbers, and MCP prompt URLs, each
+  marked Shared or Personal, with the conversations attached to them. Attaching a
+  Discord channel creates a conversation and an OpenCode project.
+- **Access** — members and their roles, roles as editable rule tables, Discord
+  role assignments, the default role, and per-conversation rules.
+- **Models** — inference providers and the model that answers.
+- **MCP servers** — shared and personal remote MCP servers. A personal row shows
+  whether your own account is connected.
+- **Plugins** — the config's plugins with their resolved version and status,
+  plus add, remove, and update.
+- **Config** — the raw JSONC document and a reload button.
+- **Automations** — every automation in the server, grouped by conversation,
+  with pause, resume, and delete.
+- **Settings** — the server name, its identifiers and agent status, and a
+  workspace file reset.
+
+`/console/account` holds the things that belong to you rather than a server:
+your email, linked Discord and iMessage identities, and machines.
+`/console/account/machines` is where you allow servers, pair computers, rename
+or revoke them, and see recent jobs.
+
+A non-admin member sees a reduced version of all this. The overview shows their
+role and their own personal connections, and they may add and manage their own
+connections and personal MCP accounts. Changing access, server settings, plugins,
+or config is an admin action, and the forms refuse it.
 
 ## Inference
 
@@ -242,27 +505,32 @@ Inference is configured per server, from the browser. The server stores the
 credential sealed with `ENCRYPTION_KEY` and replays it into the embedded
 OpenCode host.
 
-**Connect with OpenCode Console** runs Console's device flow, then lets the
-host load the providers, models, and remote MCP servers attached to that Console
+**Connect with OpenCode Console** runs Console's device flow, then lets the host
+load the providers, models, and remote MCP servers attached to that Console
 account. Connecting another provider by key is still available under
 **Connect another provider**. The model field is populated from the host's
 catalogue once a provider is connected.
 
-BYOK is the default. A deployment that wants to provide a free key can add one
-to the server through the same form; nothing in the agent differs.
+BYOK is the default. A deployment that wants to provide a free key can add one to
+the server through the same form; nothing in the agent differs.
 
 ## MCP servers
 
 External tools are ordinary remote MCP servers. **Connect** offers a catalogue of
 well-known servers (Linear, Notion, Figma, Sentry, Cloudflare, and others) and a
 custom server form with the same choices OpenCode Console exposes: automatic
-discovery, no auth, an API key in a chosen header, or OAuth sign-in with
-optional scopes. A server can be enabled, disabled, tested, reconnected, or
-deleted, and its detail page shows the tools it last listed.
+discovery, no auth, an API key in a chosen header, or OAuth sign-in with optional
+scopes. A server can be enabled, disabled, tested, reconnected, or deleted, and
+its detail page shows the tools it last listed.
 
 Eryn probes the server first; a Bearer challenge starts OAuth discovery, dynamic
 client registration, PKCE, a browser callback, and token refresh. The API key
 form supports a custom header name and either a bearer or a raw header value.
+
+Choose **Shared** or **Personal** when adding one. A shared server is signed in
+once by an admin and used for everyone. A personal server has no shared secret:
+each member opens it and chooses **Connect my account**, and their own
+credential is used whenever they are the speaker.
 
 Connecting OpenCode Console also loads the remote MCP servers configured there.
 They appear in the same list labelled **From OpenCode Console**, with their live
@@ -270,57 +538,26 @@ status, and the agent's permission policy applies to their tools like any other
 MCP server. Console changes are picked up on the next **Refresh** or host
 rebuild.
 
-## Prompt triggers
+## OpenCode config
 
-A prompt trigger is an MCP server URL managed by one Eryn server. Another
-agent, a script on your laptop, or a friend can connect to it and prompt a
-chosen conversation.
+**Config** edits the server OpenCode config directly. The document is JSONC,
+checked against OpenCode's schema with Effect Schema on save, and then written to
+`/workspace/.eryn/opencode.jsonc`. A successful save rebuilds the embedded host,
+so the next turn sees the new settings; a turn already running is interrupted.
+**Reload agent** does the same rebuild without changing the file.
 
-Open **Connections**, name the URL, pick an attached conversation, and create
-it. The URL is a bearer secret: anyone who has it can prompt that conversation.
-Deleting the trigger revokes the URL.
-
-The endpoint exposes two Effect AI-defined tools:
-
-- `prompt` sends text into the conversation. By default it waits briefly for
-  the turn and returns the agent's final text when it finishes. If the turn is
-  still running, it returns `running`; call `read_reply` to fetch the answer.
-  Pass `wait: false` to return immediately.
-- `read_reply` returns the latest assistant reply for the trigger's conversation.
-
-A trigger turn speaks as the owner who created the URL. Messaging tools such as
-`send_message` are denied for that turn, so the reply comes back through the
-MCP tool result rather than being posted into Discord or iMessage. The trigger
-can still use the workspace and the server's other tools.
-
-The endpoint is a Streamable HTTP MCP server at
-`/mcp/trigger/<token>`. Views in the console never show the URL to anyone but
-the signed-in owner.
-
-## Configuration and plugins
-
-**Configuration** edits the server OpenCode config directly. The document is
-JSONC, checked against OpenCode's schema with Effect Schema on save, and then
-written to `/workspace/.eryn/opencode.jsonc`. A successful save rebuilds the
-embedded host, so the next turn sees the new settings; a turn already running
-is interrupted. **Reload agent** does the same rebuild without changing the
-file.
-
-Plugins live in the config's `plugins` array, matching OpenCode's own format.
-Each entry is an npm package name (optionally with `@version` or an options
-object) or an HTTPS URL. The console lists them with add and remove controls,
-but the array remains editable in the JSON document.
-
-Fields Eryn owns — inference credentials, MCP links, permissions, and the
+Fields Eryn owns — inference credentials, MCP links, access rules, and the
 workspace files — stay in their own sections and are not read from this
-document.
+document. The `permissions` array here is the server-wide baseline every
+speaker is layered on top of, and the `plugins` array is what the Plugins section
+installs.
 
 ## Self-hosting
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/oscartbeaumont/eryn)
 
-The deploy button forks the repository, creates the Worker and four Durable
-Objects, and publishes the result.
+The deploy button forks the repository, creates the Worker, its five Durable
+Objects, the artifact bucket, and the Worker Loader, and publishes the result.
 
 These secrets are enough to start:
 
@@ -328,7 +565,7 @@ These secrets are enough to start:
 | ---------------- | ------------------------------------------------------- |
 | `ENCRYPTION_KEY` | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='` |
 | `DISCORD_BOT_TOKEN` | The bot token from the Discord portal. Set a placeholder for iMessage-only. |
-| `DISCORD_CLIENT_SECRET` | The OAuth2 client secret from the Discord portal, for **Connect Discord**. |
+| `DISCORD_CLIENT_SECRET` | The OAuth2 client secret from the Discord portal, for **Connect Discord** and account linking. |
 
 For login emails, onboard the `EMAIL_FROM` domain under **Compute & AI** >
 **Email Service** > **Email Sending** and add its DNS records. The Worker uses
@@ -340,15 +577,22 @@ the `EMAIL` binding, so no API key is needed. A fork can instead set
 Create an application in the [Discord developer portal](https://discord.com/developers/applications),
 copy its bot token and OAuth2 client secret, and enable **Message Content
 Intent**. Under OAuth2, add `https://<your domain>/discord/callback` as a
-redirect. Then open a server's **Connections** page and use **Add connection**
-> **Discord**. Connect as many guilds as you need.
+redirect. Then open a server's **Channels** page and use **Add connection** >
+**Discord**. Connect as many guilds as you need.
 
 ### iMessage
 
 Create a SendBlue account, copy the API key id and secret, then add it as an
-iMessage connection under **Connections**. Open the new connection and copy its
+iMessage connection under **Channels**. Open the new connection and copy its
 webhook URL into SendBlue's `receive` webhook. Each connection has its own URL
 and secret.
+
+### Machines
+
+No extra configuration. The machine plugin is served from the deployment at
+`/machines/plugin.js` with its origin filled in, and the `MACHINES` object is
+part of the same Worker. The plugin bundle is built from
+`packages/opencode-eryn` before the Worker, so a deploy includes it.
 
 ### Without the button
 
@@ -361,18 +605,21 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
 
 ## Configuration
 
-| Variable             | Type   | Purpose                                                        |
-| -------------------- | ------ | -------------------------------------------------------------- |
-| `ENCRYPTION_KEY`     | secret | Required. Seals stored inference keys and MCP tokens |
-| `DISCORD_BOT_TOKEN`  | secret | Required for Discord. An iMessage-only deployment can set a placeholder. |
-| `DISCORD_CLIENT_SECRET` | secret | Required to connect a Discord server from the web app |
-| `SESSION_SECRET`     | secret | Optional. Signs browser sessions and MCP bearers; derived from `ENCRYPTION_KEY` |
+| Variable             | Type    | Purpose                                                        |
+| -------------------- | ------- | -------------------------------------------------------------- |
+| `ENCRYPTION_KEY`     | secret  | Required. Seals stored inference keys, messaging and MCP credentials, and personal credentials |
+| `DISCORD_BOT_TOKEN`  | secret  | Required for Discord. An iMessage-only deployment can set a placeholder. |
+| `DISCORD_CLIENT_SECRET` | secret | Required to connect a Discord server and to link a Discord account |
+| `SESSION_SECRET`     | secret  | Optional. Signs browser sessions and MCP bearers; derived from `ENCRYPTION_KEY` |
 | `EMAIL`              | binding | Sends login codes through Cloudflare Email Service           |
-| `RESEND_API_KEY`     | secret | Optional. Resend fallback when the `EMAIL` binding is absent  |
-| `EMAIL_FROM`         | var    | From address for login emails; must be on an onboarded sending domain |
-| `POSTHOG_KEY`        | secret | Optional. Coarse product analytics; unset disables them        |
-| `PUBLIC_ORIGIN`      | var    | Origin for links and the MCP endpoint; learned from requests when unset |
-| `ERYN_DOMAIN`        | build  | Custom domain attached by `cf deploy`                           |
+| `RESEND_API_KEY`     | secret  | Optional. Resend fallback when the `EMAIL` binding is absent  |
+| `EMAIL_FROM`         | var     | From address for login emails; must be on an onboarded sending domain |
+| `POSTHOG_KEY`        | secret  | Optional. Coarse product analytics; unset disables them        |
+| `PUBLIC_ORIGIN`      | var     | Origin for links and the MCP endpoint; learned from requests when unset |
+| `ERYN_DOMAIN`        | build   | Custom domain attached by `cf deploy`                           |
+| `CONTROL`/`SERVER`/`HUB`/`GATEWAY`/`MACHINES` | binding | The five Durable Object namespaces |
+| `ARTIFACTS`          | binding | The R2 bucket for shared files and installed plugin bundles    |
+| `LOADER`             | binding | The Worker Loader that runs each plugin in its own isolate     |
 
 ## Development
 
@@ -383,20 +630,12 @@ pnpm dev
 pnpm run check
 ```
 
-`pnpm run check` runs lint, typecheck, and the build.
+`pnpm dev` builds the machine plugin in `packages/opencode-eryn` first, then
+runs the Worker with `cf dev`. `pnpm build` does the same before `cf build`,
+and `pnpm deploy` before `cf deploy`, so the served `/machines/plugin.js` is
+never stale.
 
-## Upgrading from the Discord-only design
-
-This branch replaces `BotGateway` and `BotSession` with `Gateway`, `Hub`,
-`Server`, and `Control`. Existing Discord messages and files are not migrated:
-the new `Server` object starts with a fresh workspace. The old objects can be
-deleted after the new deployment is verified. Storage shapes on this branch
-are not migrated between its own revisions either: reset the new objects when
-rolling out a revision that changes them.
-
-What is intentionally not carried over yet:
-
-- The old per-channel policy patches are replaced by Discord roles mapped to
-  profiles. Approvals are chat-native.
-- The old Discord command UI. `/eryn setup` links to the web app; conversation
-  happens in the channel or thread that was attached.
+`pnpm run check` runs lint, typecheck, and the build. `pnpm typecheck` also
+regenerates the Worker's binding types, which is what makes the `LOADER` and
+`MACHINES` bindings available to TypeScript. `pnpm test` runs the Node test
+suites, including the machine plugin's own tests.

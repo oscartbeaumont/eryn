@@ -3,11 +3,11 @@ import { test } from "node:test";
 
 import { HeartbeatMonitor } from "./heartbeat.ts";
 
-function fakeClock(): { readonly now: () => number; readonly advance: (ms: number) => void } {
+function fakeClock() {
 	let current = 0;
 	return {
 		now: () => current,
-		advance: (ms) => {
+		advance: (ms: number) => {
 			current += ms;
 		},
 	};

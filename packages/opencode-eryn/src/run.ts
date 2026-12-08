@@ -3,7 +3,8 @@ import { describeError } from "./log.ts";
 import { isRecord } from "./object.ts";
 import { truncateText } from "./methods.ts";
 import { progressReporter } from "./progress.ts";
-import { MAX_RESULT_BYTES, type RunInput, type RunResult } from "./protocol.ts";
+import { MAX_RESULT_BYTES } from "./protocol.ts";
+import type { RunInput, RunResult } from "./protocol.ts";
 import { sleep as defaultSleep } from "./sleep.ts";
 
 type Context = Plugin.Context;

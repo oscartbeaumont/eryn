@@ -13,7 +13,10 @@ export interface Logger {
 const PREFIX = "[eryn]";
 
 /** Builds a logger around any line sink so tests can capture output. */
-export function createLogger(write: (line: string) => void = (line) => console.error(line)): Logger {
+export function createLogger(
+	// oxlint-disable-next-line eslint/no-console -- The console is the plugin's only sink.
+	write: (line: string) => void = (line) => console.error(line),
+): Logger {
 	const emit = (message: string) => write(PREFIX + " " + message);
 	return {
 		debug: emit,

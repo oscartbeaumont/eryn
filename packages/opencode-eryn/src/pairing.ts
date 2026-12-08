@@ -1,6 +1,8 @@
 import { parseCredential } from "./credentials.ts";
-import { errorMessage, type Logger } from "./log.ts";
+import { errorMessage } from "./log.ts";
+import type { Logger } from "./log.ts";
 import { isRecord } from "./object.ts";
+import type { JsonValue } from "./object.ts";
 import type { Credential, DeviceStart, DeviceTokenResponse, MachineInfo } from "./protocol.ts";
 import { sleep } from "./sleep.ts";
 
@@ -94,7 +96,7 @@ export async function deviceFlow(origin: string, machine: MachineRequest, deps: 
 	}
 }
 
-async function postJson(url: string, body: unknown, deps: PairingDeps): Promise<unknown> {
+async function postJson(url: string, body: unknown, deps: PairingDeps): Promise<JsonValue | undefined> {
 	const fetchFn = deps.fetch ?? fetch;
 	let response: Response;
 	try {
@@ -105,12 +107,12 @@ async function postJson(url: string, body: unknown, deps: PairingDeps): Promise<
 			signal: deps.signal,
 		});
 	} catch (error) {
-		throw new Error("could not reach Eryn at " + url + ": " + errorMessage(error));
+		throw new Error("could not reach Eryn at " + url + ": " + errorMessage(error), { cause: error });
 	}
 	const text = await response.text();
-	let parsed: unknown;
+	let parsed: JsonValue | undefined;
 	try {
-		parsed = text.length === 0 ? undefined : (JSON.parse(text) as unknown);
+		parsed = text.length === 0 ? undefined : (JSON.parse(text) as JsonValue);
 	} catch {
 		parsed = undefined;
 	}

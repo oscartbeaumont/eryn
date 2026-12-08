@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { byteLength, describeMethods, jsonSafe, resolveMethod, truncateText } from "./methods.ts";
+import type { JsonValue } from "./object.ts";
 
 const context = {
 	app: { version: "0.0.1" },
@@ -39,7 +40,7 @@ test("a resolved method is bound to its domain", async () => {
 test("results are JSON-safe and bounded", () => {
 	assert.deepEqual(jsonSafe({ a: 1 }), { a: 1 });
 	assert.deepEqual(jsonSafe(undefined), undefined);
-	const circular: Record<string, unknown> = {};
+	const circular: { [key: string]: JsonValue } = {};
 	circular.self = circular;
 	assert.equal((jsonSafe(circular) as { error: string }).error.startsWith("the result is not JSON-serialisable"), true);
 

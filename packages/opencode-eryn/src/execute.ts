@@ -3,6 +3,7 @@ import { describeMachine } from "./describe.ts";
 import type { JobOutcomeInput } from "./jobs.ts";
 import type { Logger } from "./log.ts";
 import { jsonSafe, resolveMethod } from "./methods.ts";
+import type { JsonValue } from "./object.ts";
 import type { ApiInput, ServerFrame } from "./protocol.ts";
 import { runMachineJob } from "./run.ts";
 
@@ -33,7 +34,7 @@ export function createExecutor(context: Plugin.Context, logger: Logger): JobExec
  * input and return a JSON-safe copy. Everything that is not a listed method is
  * refused, and the refusal names describe so the caller can recover.
  */
-export async function callApi(context: Plugin.Context, input: ApiInput): Promise<unknown> {
+export async function callApi(context: Plugin.Context, input: ApiInput): Promise<JsonValue | undefined> {
 	const method = resolveMethod(context, input.method);
 	if (method === undefined) {
 		throw new Error('method "' + input.method + '" is not available; call describe to list the methods');

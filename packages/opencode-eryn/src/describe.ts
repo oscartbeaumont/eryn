@@ -1,5 +1,6 @@
 import type { Plugin } from "@opencode/plugin";
-import { errorMessage, type Logger } from "./log.ts";
+import { errorMessage } from "./log.ts";
+import type { Logger } from "./log.ts";
 import { describeMethods } from "./methods.ts";
 import type { Description } from "./protocol.ts";
 
