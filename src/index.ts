@@ -24,6 +24,7 @@ import { Hub } from "./hub/do.ts";
 import { isPostHogRequest, posthogProxy } from "./landing/analytics.ts";
 import { privacyPage, termsPage } from "./legal.ts";
 import { handleFileRequest } from "./files/routes.ts";
+import { handleMachinesRequest } from "./machines/routes.ts";
 import { handleMcp } from "./mcp/eryn.ts";
 import { mcpPage } from "./mcp/pages.ts";
 import { MCP_CALLBACK_PATH, MCP_START_PATH, MCP_TRIGGER_PATH } from "./mcp/paths.ts";
@@ -32,10 +33,11 @@ import { fromWorker } from "./platform/clients.ts";
 import { describeError } from "./errors.ts";
 import { readMcpToken, readTriggerToken } from "./mcp/token.ts";
 import { BOT_PERMISSIONS, installUrl } from "./public.ts";
+import { Machines } from "./machines/do.ts";
 import { Server } from "./server/do.ts";
 import { handleWeb } from "./web/routes.ts";
 
-export { Control, Server, Hub, Gateway };
+export { Control, Server, Hub, Gateway, Machines };
 
 const ED25519 = { name: "Ed25519" } as const;
 
@@ -131,7 +133,7 @@ async function handleSendBlue(
 	request: Request,
 	env: Env,
 	serverId: string,
-	connectionId: string | undefined,
+	connectionId: string,
 	token: string | null,
 ): Promise<Response> {
 	if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -239,6 +241,10 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	const url = new URL(request.url);
 	const path = url.pathname;
 
+	const machines = await handleMachinesRequest(request, env, ctx);
+
+	if (machines) return machines;
+
 	if (path === INTERACTIONS_PATH) return await handleInteractions(request, env, ctx);
 
 	if (isRead(request) && isBrandAsset(path)) return await brandAsset(request, env);
@@ -323,6 +329,8 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 		const parts = path.slice("/webhooks/sendblue/".length).split("/");
 		const serverId = decodeURIComponent(parts[0] ?? "");
 		const connectionId = parts[1] ? decodeURIComponent(parts[1]) : undefined;
+
+		if (!connectionId) return new Response("Not found", { status: 404 });
 
 		return await handleSendBlue(request, env, serverId, connectionId, url.searchParams.get("token"));
 	}

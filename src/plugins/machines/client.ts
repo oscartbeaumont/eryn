@@ -9,7 +9,6 @@
 
 import type { JobOp } from "../../../packages/opencode-eryn/src/protocol.ts";
 import { fromObject } from "../../platform/clients.ts";
-import type { Peers } from "../../platform/clients.ts";
 
 /** A job's place in its lifecycle; only the last three are finished. */
 export type JobStatus = "queued" | "sent" | "running" | "done" | "failed" | "cancelled";
@@ -66,21 +65,7 @@ export interface MachinesApi {
 	cancel(jobId: string): Promise<JobView>;
 }
 
-/** The peer `fromObject` grows when the Machines object lands. */
-type MachinesPeer = { machines(userId: string): MachinesApi };
-
 /** A typed client for a person's Machines object. */
 export function machinesClient(env: Env, userId: string): MachinesApi {
-	// SAFETY: `fromObject` names every internal object through `Peers`; this is
-	// the one place that names the Machines link, so the tools stay typed
-	// against {@link MachinesApi} even before `Peers` declares it.
-	const peers = fromObject(env) as Peers & Partial<MachinesPeer>;
-
-	if (typeof peers.machines !== "function") {
-		throw new Error(
-			"Machines are not enabled on this deployment. Ask the operator to bind the MACHINES object.",
-		);
-	}
-
-	return peers.machines(userId);
+	return fromObject(env).machines(userId);
 }

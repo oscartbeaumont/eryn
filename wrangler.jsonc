@@ -18,12 +18,14 @@
 			{ "name": "CONTROL", "class_name": "Control" },
 			{ "name": "SERVER", "class_name": "Server" },
 			{ "name": "HUB", "class_name": "Hub" },
-			{ "name": "GATEWAY", "class_name": "Gateway" }
+			{ "name": "GATEWAY", "class_name": "Gateway" },
+			{ "name": "MACHINES", "class_name": "Machines" }
 		]
 	},
-	// v1 is the original Discord-only bot. v2 is the decoupled redesign; a
-	// fresh deployment applies both, and an existing one keeps its old objects
-	// until they are deleted.
+	// v1 is the original Discord-only bot. v2 is the decoupled redesign. v3
+	// adds the per-user Machines object for paired computers. A fresh
+	// deployment applies all three; an existing one keeps its old objects until
+	// they are deleted.
 	"migrations": [
 		{
 			"tag": "v1",
@@ -32,6 +34,10 @@
 		{
 			"tag": "v2",
 			"new_sqlite_classes": ["Control", "Server", "Hub", "Gateway"]
+		},
+		{
+			"tag": "v3",
+			"new_sqlite_classes": ["Machines"]
 		}
 	],
 	"r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "eryn-artifacts" }],

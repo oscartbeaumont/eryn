@@ -11,11 +11,19 @@ import { DEFAULT_MODEL, KEYS, configuredOrigin, log, optional } from "../config.
 import { sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
-import type { PermissionOverrides, RoleMapping, RoleProfile, ServerPolicy } from "../core/policy.ts";
-import { McpLinkSchema, ProviderConnectionSchema, ServerSettingsSchema } from "../core/schema.ts";
+import { builtinRoles, defaultPolicy, mayAdmin, roleFor } from "../core/policy.ts";
+import type { AccessPolicy, Member } from "../core/policy.ts";
+import {
+	McpLinkSchema,
+	PersonalCredentialSchema,
+	ProviderConnectionSchema,
+	ServerSettingsSchema,
+} from "../core/schema.ts";
 import type {
+	ConnectionScope,
 	InboundMessage,
 	McpLink,
+	PersonalCredential,
 	ProviderKind,
 	PublicLink,
 	ServerSettings,
@@ -30,6 +38,10 @@ import type { LinkStore } from "../mcp/links.ts";
 import type { ProbeOptions, ProbeResult } from "../mcp/probe.ts";
 import type { Mutable } from "../mutable.ts";
 import { MCP_TRIGGER_PATH } from "../mcp/paths.ts";
+import { installPlugins } from "../plugins/remote/install.ts";
+import type { PluginEntry } from "../plugins/remote/install.ts";
+import { pluginStatus } from "../plugins/remote/index.ts";
+import type { PluginStatus } from "../plugins/remote/index.ts";
 import { mintTriggerToken } from "../mcp/token.ts";
 import { PendingMcpAuthSchema } from "../mcp/types.ts";
 import { fromObject } from "../platform/clients.ts";
@@ -44,7 +56,7 @@ import {
 	removeConfigurationPlugin as removePluginSource,
 	saveConfiguration as saveConfigurationDocument,
 } from "./configuration.ts";
-import type { ConfigurationPlugin, ServerConfiguration } from "./configuration.ts";
+import type { ServerConfiguration } from "./configuration.ts";
 import { McpTriggerSchema, PendingOAuthSchema, ProjectSchema } from "./models.ts";
 import type {
 	Conversation,
@@ -69,13 +81,24 @@ export interface ConnectionView {
 	readonly name: string;
 	readonly createdAt: number;
 	readonly summary: string;
+	/** Whether the connection serves the whole server or only its owner. */
+	readonly scope: ConnectionScope;
+	/** The console user who added the connection. */
+	readonly ownerUserId: string;
 	readonly discord?: { readonly guildId: string; readonly guildName?: string };
 	readonly imessage?: {
 		readonly fromNumber: string;
-		readonly ownerNumber?: string;
 		readonly webhookUrl?: string;
 	};
 	readonly trigger?: PublicTrigger;
+}
+
+/** What a console user may do in one server. */
+export interface ServerAccess {
+	readonly member: boolean;
+	readonly admin: boolean;
+	readonly owner: boolean;
+	readonly roleId?: string;
 }
 
 /** A server as the console's list shows it, without starting its host. */
@@ -115,7 +138,7 @@ export interface ServerStatus {
 	readonly providers: ReadonlyArray<{ readonly integrationID: string; readonly method: string }>;
 	readonly connections: readonly ConnectionView[];
 	readonly mcp: ReadonlyArray<McpStatusEntry>;
-	readonly policy: ServerPolicy;
+	readonly policy: AccessPolicy;
 }
 
 export interface Automation {
@@ -138,7 +161,12 @@ export interface LinkInput {
 	readonly auth?: McpLink["auth"];
 	readonly header?: string;
 	readonly prefix?: string;
-	readonly scope?: string;
+	/** Whether the link serves the server or one person's account. */
+	readonly scope: ConnectionScope;
+	/** The console user adding the link. */
+	readonly ownerUserId: string;
+	/** The OAuth scope to ask for, when the console chose one. */
+	readonly oauthScope?: string;
 	readonly enabled?: boolean;
 	readonly catalogueId?: string;
 	readonly source?: McpLink["source"];
@@ -157,19 +185,11 @@ export interface LinkUpdate {
 	readonly prefix?: string;
 }
 
-export interface PolicyInput {
-	readonly defaultProfileId?: string;
-	readonly roles?: readonly RoleMapping[];
-	readonly profiles?: readonly RoleProfile[];
-	readonly channelOverrides?: Readonly<Record<string, PermissionOverrides>>;
-}
-
 export interface SendBlueInput {
 	readonly name?: string;
 	readonly apiKeyId: string;
 	readonly apiSecret: string;
 	readonly fromNumber: string;
-	readonly ownerNumber?: string;
 }
 
 export interface SendBlueUpdateInput {
@@ -177,7 +197,6 @@ export interface SendBlueUpdateInput {
 	readonly apiKeyId?: string;
 	readonly apiSecret?: string;
 	readonly fromNumber?: string;
-	readonly ownerNumber?: string;
 }
 
 /** The bound guild's channels and roles, for the settings page's pickers. */
@@ -238,16 +257,54 @@ function tokenCredentials(
 	return { headers: { [shape.header]: shape.prefix + token } };
 }
 
-function publicLink(link: McpLink): PublicLink {
+/** How long a machine job's result is quoted back into the conversation. */
+const JOB_RESULT_LIMIT = 2_000;
+
+/** The text a finished machine job should quote, bounded so a huge reply is not pasted in. */
+function jobResultText(result: unknown): string {
+	const quoted =
+		typeof result === "string"
+			? result
+			: typeof result === "object" && result !== null && "text" in result && typeof result.text === "string"
+				? result.text
+				: result === undefined
+					? ""
+					: (() => {
+							try {
+								return JSON.stringify(result);
+							} catch {
+								return String(result);
+							}
+						})();
+
+	return quoted.length > JOB_RESULT_LIMIT ? quoted.slice(0, JOB_RESULT_LIMIT) + "…" : quoted;
+}
+
+/** The message an iMessage sender uses to attach their number to their account. */
+const IMESSAGE_LINK = /^\s*link\s+([A-Z0-9-]{4,12})\s*$/i;
+
+/** What a link holds for one viewer: a shared secret, or that viewer's own. */
+function credentialKind(credential: PersonalCredential | undefined): NonNullable<PublicLink["credential"]> {
+	if (!credential) return "none";
+	if (credential.oauth || credential.accessToken) return "oauth";
+
+	return credential.token ? "token" : "none";
+}
+
+/**
+ * A link without its secrets.
+ *
+ * A personal link stores only its server and OAuth client registration, so the
+ * only credential worth reporting is the viewer's own; a shared link reports
+ * the one secret it holds. The registration is never a credential.
+ */
+function publicLink(link: McpLink, personal?: PersonalCredential): PublicLink {
 	const { token, oauth, ...rest } = link;
-	const result: Mutable<PublicLink> = {
+
+	return {
 		...rest,
-		credential: oauth ? "oauth" : token ? "token" : "none",
+		credential: link.scope === "personal" ? credentialKind(personal) : oauth ? "oauth" : token ? "token" : "none",
 	};
-
-	if (!result.scope && oauth?.scope) result.scope = oauth.scope;
-
-	return result;
 }
 
 export class Server extends RpcObject {
@@ -273,6 +330,7 @@ export class Server extends RpcObject {
 			settings: async () => await this.settings(),
 			connections: async () => await this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
 			links: async () => await this.linksForHost(),
+			linkStore: this.linkStore(),
 		});
 	}
 
@@ -351,6 +409,20 @@ export class Server extends RpcObject {
 			removeAuthAttempt: async (id) => {
 				await this.store.remove(KEYS.mcpAuth + id);
 			},
+			personal: async (linkId, userId) =>
+				await this.store.sealed(KEYS.mcpPersonal + linkId + ":" + userId, PersonalCredentialSchema),
+			putPersonal: async (credential) => {
+				await this.store.putSealed(
+					KEYS.mcpPersonal + credential.linkId + ":" + credential.userId,
+					PersonalCredentialSchema,
+					credential,
+				);
+			},
+			removePersonal: async (linkId, userId) => {
+				await this.store.remove(KEYS.mcpPersonal + linkId + ":" + userId);
+			},
+			personals: async (linkId) =>
+				await this.store.listSealed(KEYS.mcpPersonal + linkId + ":", PersonalCredentialSchema),
 		};
 	}
 
@@ -368,7 +440,11 @@ export class Server extends RpcObject {
 
 	// --- Server --------------------------------------------------------------
 
-	async init(id: string, name: string, ownerId: string): Promise<ServerSettings> {
+	/**
+	 * Create a server's state: settings, the owner's membership, and the access
+	 * policy whose only member is that owner.
+	 */
+	async init(id: string, name: string, ownerId: string, ownerEmail: string): Promise<ServerSettings> {
 		const now = Date.now();
 		const existing = await this.store.plain(KEYS.server, ServerSettingsSchema);
 		const settings = {
@@ -381,6 +457,9 @@ export class Server extends RpcObject {
 		};
 
 		await this.store.putPlain(KEYS.server, ServerSettingsSchema, settings);
+		await this.hub().setPolicy(defaultPolicy({ userId: ownerId, email: ownerEmail }));
+		await this.hub().setOwner(ownerId);
+		await fromObject(this.env).control().addMembership(ownerId, this.serverId);
 		await seedServer(this.ctx.storage, this.serverId);
 		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
 
@@ -394,12 +473,12 @@ export class Server extends RpcObject {
 		return { ready: this.agent.ready() };
 	}
 
-	async status(): Promise<ServerStatus> {
+	async status(viewerUserId?: string): Promise<ServerStatus> {
 		const [settings, connections, conversations, messagingConnections, policy] = await Promise.all([
 			this.settings(),
 			this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
 			this.hub().channels(),
-			this.connectionViews(),
+			this.connectionViews(viewerUserId),
 			this.policy(),
 		]);
 
@@ -611,8 +690,21 @@ export class Server extends RpcObject {
 
 	// --- MCP links -----------------------------------------------------------
 
-	async links(): Promise<PublicLink[]> {
-		return (await this.linksForHost()).map(publicLink);
+	/** Every link, with a personal link's credential taken from the viewer's own account. */
+	async links(viewerUserId?: string): Promise<PublicLink[]> {
+		const links = await this.linksForHost();
+		const result: PublicLink[] = [];
+
+		for (const link of links) {
+			const personal =
+				link.scope === "personal" && viewerUserId
+					? await this.store.sealed(KEYS.mcpPersonal + link.id + ":" + viewerUserId, PersonalCredentialSchema)
+					: undefined;
+
+			result.push(publicLink(link, personal));
+		}
+
+		return result;
 	}
 
 	/**
@@ -638,6 +730,53 @@ export class Server extends RpcObject {
 		const title = input.title?.trim() || displayName(name);
 		const enabled = input.enabled ?? true;
 
+		// A personal link stores the server and the auth method, never a secret:
+		// every member connects with their own credential later.
+		if (input.scope === "personal") {
+			const { probeServer } = await import("../mcp/probe.ts");
+			let probe: ProbeResult | undefined;
+
+			try {
+				probe = token
+					? await probeServer({ url, ...tokenCredentials(token, input.header, input.prefix) })
+					: await probeServer({ url });
+			} catch (error) {
+				if (token) throw botError(describeError(error));
+			}
+
+			if (token && probe && !probe.ok) throw botError(probe.error ?? "The MCP server did not answer.");
+
+			const personal: Mutable<McpLink> = {
+				id: newId("mcp"),
+				name,
+				title,
+				url,
+				scope: "personal",
+				ownerUserId: input.ownerUserId,
+				enabled,
+				auth: token ? "token" : auth,
+				createdAt: Date.now(),
+			};
+
+			if (input.description) personal.description = input.description;
+			if (input.oauthScope) personal.oauthScope = input.oauthScope;
+			if (input.header) personal.header = input.header;
+			if (input.prefix) personal.prefix = input.prefix;
+			if (input.catalogueId) personal.catalogueId = input.catalogueId;
+			if (input.source) personal.source = input.source;
+			if (input.elicitation) personal.elicitation = input.elicitation;
+			if (probe?.ok) {
+				personal.tools = [...probe.tools];
+				personal.checkedAt = Date.now();
+			}
+
+			await this.store.putSealed(KEYS.link + personal.id, McpLinkSchema, personal);
+			await this.reloadLinks();
+			this.track("mcp_link_added");
+
+			return { linkId: personal.id };
+		}
+
 		if (auth === "oauth") {
 			return await this.startLinkSignIn({
 				id: name,
@@ -647,7 +786,8 @@ export class Server extends RpcObject {
 				enabled,
 				catalogueId: input.catalogueId,
 				source: input.source ?? "manual",
-				scope: input.scope,
+				ownerUserId: input.ownerUserId,
+				scope: input.oauthScope,
 				elicitation: input.elicitation,
 			});
 		}
@@ -666,7 +806,8 @@ export class Server extends RpcObject {
 				catalogueId: input.catalogueId,
 				source: input.source ?? "manual",
 				resourceMetadataUrl: probe.resourceMetadataUrl,
-				scope: input.scope ?? probe.scope,
+				ownerUserId: input.ownerUserId,
+				scope: probe.scope ?? input.oauthScope,
 				elicitation: input.elicitation,
 			});
 		}
@@ -685,6 +826,8 @@ export class Server extends RpcObject {
 			name,
 			title,
 			url,
+			scope: "shared",
+			ownerUserId: input.ownerUserId,
 			enabled,
 			auth: token ? "token" : "none",
 			tools: [...probe.tools],
@@ -694,6 +837,7 @@ export class Server extends RpcObject {
 
 		if (token) applyTokenShape(link, token, input.header, input.prefix);
 		if (input.description) link.description = input.description;
+		if (input.oauthScope) link.oauthScope = input.oauthScope;
 		if (input.catalogueId) link.catalogueId = input.catalogueId;
 		if (input.source) link.source = input.source;
 		if (input.elicitation) link.elicitation = input.elicitation;
@@ -716,6 +860,11 @@ export class Server extends RpcObject {
 		source: McpLink["source"];
 		replaces?: string;
 		resourceMetadataUrl?: string;
+		/** The connection scope for a link this sign-in creates. */
+		linkScope?: ConnectionScope;
+		/** The console user adding the link. */
+		ownerUserId?: string;
+		/** The OAuth scope to request. */
 		scope?: string;
 		elicitation?: McpLink["elicitation"];
 	}): Promise<{ signIn: string }> {
@@ -733,6 +882,8 @@ export class Server extends RpcObject {
 				source: input.source,
 				replaces: input.replaces,
 				resourceMetadataUrl: input.resourceMetadataUrl,
+				linkScope: input.linkScope,
+				ownerUserId: input.ownerUserId,
 				scope: input.scope,
 				elicitation: input.elicitation,
 			});
@@ -784,7 +935,9 @@ export class Server extends RpcObject {
 		if (input.elicitation !== undefined) next.elicitation = input.elicitation;
 		if (input.enabled !== undefined) next.enabled = input.enabled;
 
-		if (input.token !== undefined) {
+		// A personal link has no shared secret to replace: its credentials belong
+		// to each member and are connected from the detail page.
+		if (input.token !== undefined && link.scope !== "personal") {
 			const token = input.token.trim();
 
 			credentialsChanged = true;
@@ -821,6 +974,89 @@ export class Server extends RpcObject {
 		this.track("mcp_link_updated");
 	}
 
+	/**
+	 * Connect one member's own account to a personal MCP server.
+	 *
+	 * A static token is probed before it is stored, so a wrong key fails here
+	 * rather than inside a turn. Without one, this starts the server's OAuth
+	 * flow and returns the browser URL; the callback stores the credential.
+	 */
+	async connectPersonal(linkId: string, userId: string, token?: string): Promise<{ signIn?: string }> {
+		const link = await this.store.sealed(KEYS.link + linkId, McpLinkSchema);
+
+		if (!link) throw botError("That MCP server does not exist.");
+		if (link.scope !== "personal") throw botError("That MCP server is shared, so an admin connects it for everyone.");
+
+		const supplied = token?.trim();
+
+		if (supplied) {
+			const { probeServer } = await import("../mcp/probe.ts");
+			const probe = await probeServer({
+				url: link.url,
+				...tokenCredentials(supplied, link.header, link.prefix),
+			}).catch((error: unknown) => {
+				throw botError(describeError(error));
+			});
+
+			if (!probe.ok) throw botError(probe.error ?? "The MCP server did not accept that key.");
+
+			const now = Date.now();
+			const previous = await this.linkStore().personal(linkId, userId);
+			const credential: PersonalCredential = {
+				linkId,
+				userId,
+				token: supplied,
+				createdAt: previous?.createdAt ?? now,
+				updatedAt: now,
+			};
+
+			await this.linkStore().putPersonal(credential);
+			// The first connection teaches the link what the server offers.
+			if (!link.tools?.length) {
+				await this.store.putSealed(KEYS.link + linkId, McpLinkSchema, {
+					...link,
+					tools: [...probe.tools],
+					checkedAt: now,
+				});
+			}
+			await this.reloadLinks();
+			this.track("mcp_personal_connected");
+
+			return {};
+		}
+
+		try {
+			const started = await beginAuthorization({
+				store: this.linkStore(),
+				env: this.env,
+				serverId: this.serverId,
+				origin: this.publicOrigin(),
+				name: link.name,
+				title: link.title ?? displayName(link.name),
+				description: link.description,
+				enabled: link.enabled !== false,
+				catalogueId: link.catalogueId,
+				source: link.source,
+				url: link.url,
+				personal: { linkId, userId },
+				scope: link.oauthScope ?? link.oauth?.scope,
+				elicitation: link.elicitation,
+			});
+
+			this.track("mcp_oauth_started");
+
+			return { signIn: started.startUrl };
+		} catch (error) {
+			throw botError(describeError(error));
+		}
+	}
+
+	/** Forget one member's credential for a personal MCP server. */
+	async disconnectPersonal(linkId: string, userId: string): Promise<void> {
+		await this.linkStore().removePersonal(linkId, userId);
+		this.track("mcp_personal_disconnected");
+	}
+
 	/** Turn a server on or off without removing its credentials. */
 	async setLinkEnabled(id: string, enabled: boolean): Promise<void> {
 		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
@@ -851,16 +1087,25 @@ export class Server extends RpcObject {
 		delete next.tools;
 		delete next.checkedAt;
 
+		// A personal link's secrets are per user, so disconnecting forgets them
+		// all; the record and the auth method stay for the next connection.
+		if (link.scope === "personal") {
+			for (const credential of await this.linkStore().personals(id)) {
+				await this.linkStore().removePersonal(id, credential.userId);
+			}
+		}
+
 		await this.store.putSealed(KEYS.link + id, McpLinkSchema, next);
 		await this.reloadLinks();
 		this.track("mcp_link_disconnected");
 	}
 
-	/** Start a fresh OAuth sign-in for an existing OAuth link. */
+	/** Start a fresh OAuth sign-in for an existing shared OAuth link. */
 	async reconnectLink(id: string): Promise<{ signIn: string }> {
 		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
 
 		if (!link) throw botError("That link does not exist.");
+		if (link.scope === "personal") throw botError("Connect your own account from the MCP server's page instead.");
 
 		return await this.startLinkSignIn({
 			id: link.name,
@@ -871,12 +1116,18 @@ export class Server extends RpcObject {
 			catalogueId: link.catalogueId,
 			source: link.source,
 			replaces: link.id,
-			scope: link.scope ?? link.oauth?.scope,
+			linkScope: link.scope,
+			ownerUserId: link.ownerUserId,
+			scope: link.oauthScope ?? link.oauth?.scope,
 			elicitation: link.elicitation,
 		});
 	}
 
 	async removeLink(id: string): Promise<void> {
+		for (const credential of await this.linkStore().personals(id)) {
+			await this.linkStore().removePersonal(id, credential.userId);
+		}
+
 		await this.store.remove(KEYS.link + id);
 		await this.reloadLinks();
 		this.track("mcp_link_removed");
@@ -953,10 +1204,45 @@ export class Server extends RpcObject {
 		return await readConfiguration(this.ctx.storage);
 	}
 
+	/** The configured plugins with their lock and this host's runtime state. */
+	async plugins(): Promise<PluginStatus[]> {
+		const configuration = await readConfiguration(this.ctx.storage);
+
+		return await pluginStatus({
+			storage: this.ctx.storage,
+			entries: configuration.plugins,
+			runtime: this.agent.runtime,
+		});
+	}
+
+	/** Fetch every configured plugin again, then rebuild the host to load them. */
+	async updatePlugins(): Promise<PluginStatus[]> {
+		const configuration = await readConfiguration(this.ctx.storage);
+
+		await installPlugins({
+			env: this.env,
+			storage: this.ctx.storage,
+			entries: configuration.plugins,
+			force: true,
+		});
+		await this.reloadConfiguration();
+		this.track("plugins_updated");
+
+		return await this.plugins();
+	}
+
+	/** Install the plugins a saved document lists, so the rebuild can load them. */
+	private async installPluginEntries(entries: readonly PluginEntry[]): Promise<void> {
+		await installPlugins({ env: this.env, storage: this.ctx.storage, entries }).catch((error: unknown) => {
+			log("server", "could not install the configured plugins: " + describeError(error));
+		});
+	}
+
 	/** Validate and store a config document, then restart the host. */
 	async saveConfiguration(raw: string): Promise<ServerConfiguration> {
 		const plugins = await saveConfigurationDocument(this.ctx.storage, raw);
 
+		await this.installPluginEntries(plugins);
 		await this.reloadConfiguration();
 		this.track("configuration_saved", { plugins: plugins.length });
 
@@ -964,9 +1250,10 @@ export class Server extends RpcObject {
 	}
 
 	/** Add an npm package or URL to the config's plugin array, then restart. */
-	async addConfigurationPlugin(spec: string): Promise<ConfigurationPlugin[]> {
+	async addConfigurationPlugin(spec: string): Promise<PluginEntry[]> {
 		const plugins = await addPluginSource(this.ctx.storage, spec);
 
+		await this.installPluginEntries(plugins);
 		await this.reloadConfiguration();
 		this.track("plugin_added");
 
@@ -974,7 +1261,7 @@ export class Server extends RpcObject {
 	}
 
 	/** Remove a package or URL from the config's plugin array, then restart. */
-	async removeConfigurationPlugin(key: string): Promise<ConfigurationPlugin[]> {
+	async removeConfigurationPlugin(key: string): Promise<PluginEntry[]> {
 		const plugins = await removePluginSource(this.ctx.storage, key);
 
 		await this.reloadConfiguration();
@@ -1006,7 +1293,8 @@ export class Server extends RpcObject {
 		);
 	}
 
-	async addTrigger(name: string, channelId: string): Promise<PublicTrigger> {
+	/** Create a trigger whose turns speak as the console user who made it. */
+	async addTrigger(name: string, channelId: string, ownerUserId: string): Promise<PublicTrigger> {
 		const trimmed = name.trim().slice(0, 80);
 
 		if (!trimmed) throw botError("Give the trigger a name.");
@@ -1017,6 +1305,7 @@ export class Server extends RpcObject {
 			id: newId("trg"),
 			name: trimmed,
 			channelId,
+			ownerUserId,
 			createdAt: Date.now(),
 		};
 
@@ -1068,6 +1357,7 @@ export class Server extends RpcObject {
 			conversation,
 			triggerId: trigger.id,
 			triggerName: trigger.name,
+			ownerUserId: trigger.ownerUserId,
 			text,
 			wait,
 		});
@@ -1217,6 +1507,34 @@ export class Server extends RpcObject {
 	 * turn and `prompt` stands down.
 	 */
 	async inbound(message: InboundMessage): Promise<"consumed" | "ignored" | "prompted" | "published"> {
+		// Proving an iMessage number is the one message that is not a turn: the
+		// sender texts the code the console showed them, and the identity is
+		// linked before approvals or the event log ever see it.
+		const link = message.provider === "imessage" ? IMESSAGE_LINK.exec(message.text) : null;
+
+		if (link) {
+			const connectionId = message.connectionId;
+			let linked = false;
+
+			try {
+				linked = (await fromObject(this.env).control().confirmImessageLink(message.author.id, link[1] ?? "")).linked;
+			} catch (error) {
+				log("server", "could not confirm an iMessage link: " + describeError(error));
+			}
+
+			if (connectionId) {
+				await this.hub()
+					.sendDirect(
+						connectionId,
+						message.author.id,
+						linked ? "Linked to your Eryn account." : "That link code is not valid or has expired.",
+					)
+					.catch((error: unknown) => log("server", "could not answer an iMessage link: " + describeError(error)));
+			}
+
+			return "consumed";
+		}
+
 		if (message.text && (await this.agent.consumeText(message.channel, message.text, message.author.id))) {
 			return "consumed";
 		}
@@ -1227,11 +1545,11 @@ export class Server extends RpcObject {
 	}
 
 	/** A SendBlue `receive` webhook, already routed to this server by the Worker. */
-	async sendblueWebhook(connectionId: string | undefined, token: string, payload: unknown): Promise<void> {
-		const secret = connectionId ? await this.hub().webhookToken(connectionId) : await this.webhookSecret();
+	async sendblueWebhook(connectionId: string, token: string, payload: unknown): Promise<void> {
+		const secret = await this.hub().webhookToken(connectionId);
 
 		if (!secret || !sameSecret(secret, token)) throw botError("Bad webhook token.");
-		const message = parseWebhook(payload, connectionId ?? "legacy-imessage");
+		const message = parseWebhook(payload, connectionId);
 
 		// SendBlue retries a slow webhook, so the turn runs after the answer.
 		if (message) {
@@ -1239,6 +1557,29 @@ export class Server extends RpcObject {
 				this.inbound(message).catch((error: unknown) => log("server", "could not handle a webhook: " + describeError(error))),
 			);
 		}
+	}
+
+	/**
+	 * Tell a conversation that a job it queued on one of its speaker's machines
+	 * finished. The agent gets a short note and can mention the result; a
+	 * conversation that is gone is ignored.
+	 */
+	async machineJobFinished(input: {
+		readonly channel: string;
+		readonly sessionID?: string;
+		readonly job: { readonly id: string; readonly status: string; readonly result?: unknown; readonly error?: string };
+		readonly machineName: string;
+	}): Promise<void> {
+		const result = input.job.error ?? jobResultText(input.job.result);
+		const text = [
+			"Machine job " + input.job.id + " on " + input.machineName + " finished: " + input.job.status + ".",
+			result ? "Result: " + result : "",
+			"Tell the people in this conversation if it matters.",
+		]
+			.filter((line) => line !== "")
+			.join("\n");
+
+		await this.agent.machineFinished({ channel: input.channel, sessionID: input.sessionID, text });
 	}
 
 	async approval(approvalId: string, decision: "once" | "always" | "block", userId?: string): Promise<boolean> {
@@ -1255,26 +1596,26 @@ export class Server extends RpcObject {
 
 	// --- Connections ---------------------------------------------------------
 
-	/** The SendBlue webhook secret the legacy one-per-kind config used. */
-	private async webhookSecret(): Promise<string | undefined> {
-		return await this.ctx.storage.get<string>("sendblue:webhook-secret");
-	}
-
-	/** Every connection the console lists, messaging and MCP triggers together. */
-	async connectionViews(): Promise<ConnectionView[]> {
-		const [connections, triggers, legacySecret] = await Promise.all([
+	/** Every connection, messaging and MCP triggers together, without access filtering. */
+	private async connectionRows(): Promise<ConnectionView[]> {
+		const [connections, triggers] = await Promise.all([
 			this.hub().publicConnections(),
 			this.triggers(),
-			this.webhookSecret(),
 		]);
 		const origin = this.origin ?? configuredOrigin(this.env);
 		const messaging: ConnectionView[] = connections.map((connection) => {
+			const common = {
+				id: connection.id,
+				name: connection.name,
+				createdAt: connection.createdAt,
+				scope: connection.scope,
+				ownerUserId: connection.ownerUserId,
+			};
+
 			if (connection.kind === "discord") {
 				return {
-					id: connection.id,
+					...common,
 					kind: "discord",
-					name: connection.name,
-					createdAt: connection.createdAt,
 					summary: connection.discord?.guildName ?? connection.discord?.guildId ?? "Discord",
 					discord: connection.discord,
 				};
@@ -1284,19 +1625,14 @@ export class Server extends RpcObject {
 			const webhookUrl =
 				origin && token
 					? origin + "/webhooks/sendblue/" + this.serverId + "/" + connection.id + "?token=" + token
-					: origin && connection.id === "legacy-imessage" && legacySecret
-						? origin + "/webhooks/sendblue/" + this.serverId + "?token=" + legacySecret
-						: undefined;
+					: undefined;
 
 			return {
-				id: connection.id,
+				...common,
 				kind: "imessage",
-				name: connection.name,
-				createdAt: connection.createdAt,
 				summary: connection.imessage?.fromNumber ?? "iMessage",
 				imessage: {
 					fromNumber: connection.imessage?.fromNumber ?? "",
-					ownerNumber: connection.imessage?.ownerNumber,
 					webhookUrl,
 				},
 			};
@@ -1307,18 +1643,38 @@ export class Server extends RpcObject {
 			name: trigger.name,
 			createdAt: trigger.createdAt,
 			summary: trigger.channelName ?? trigger.channelId,
+			scope: "shared",
+			ownerUserId: trigger.ownerUserId,
 			trigger,
 		}));
 
 		return [...messaging, ...mcp].sort((left, right) => left.createdAt - right.createdAt);
 	}
 
+	/**
+	 * Every connection the viewer may see.
+	 *
+	 * A personal connection belongs to the member who added it, so it is listed
+	 * only for them and for an admin. Without a viewer, only shared rows show.
+	 */
+	async connectionViews(viewerUserId?: string): Promise<ConnectionView[]> {
+		const rows = await this.connectionRows();
+		const admin = viewerUserId ? (await this.access(viewerUserId)).admin : false;
+
+		return rows.filter(
+			(row) => row.scope !== "personal" || admin || (viewerUserId !== undefined && row.ownerUserId === viewerUserId),
+		);
+	}
+
+	/** One connection for an internal caller that already checked access. */
 	async connectionView(id: string): Promise<ConnectionView | undefined> {
-		return (await this.connectionViews()).find((connection) => connection.id === id);
+		return (await this.connectionRows()).find((connection) => connection.id === id);
 	}
 
 	/** Add a new SendBlue account/number as its own connection. */
-	async addImessageConnection(input: SendBlueInput): Promise<ConnectionView> {
+	async addImessageConnection(
+		input: SendBlueInput & { readonly ownerUserId: string; readonly scope: ConnectionScope },
+	): Promise<ConnectionView> {
 		if (!input.apiKeyId.trim() || !input.apiSecret.trim() || !input.fromNumber.trim()) {
 			throw botError("SendBlue needs an API key id, secret, and number.");
 		}
@@ -1335,6 +1691,15 @@ export class Server extends RpcObject {
 		return await this.requireConnectionView(id);
 	}
 
+	/** Move a messaging connection between shared and personal. */
+	async setConnectionScope(id: string, scope: ConnectionScope): Promise<ConnectionView> {
+		if (id.startsWith("trg_")) throw botError("An MCP trigger is always shared.");
+
+		await this.hub().setConnectionScope(id, scope);
+
+		return await this.requireConnectionView(id);
+	}
+
 	async renameConnection(id: string, name: string): Promise<ConnectionView> {
 		if (id.startsWith("trg_")) await this.renameTrigger(id, name);
 		else await this.hub().renameConnection(id, name);
@@ -1344,17 +1709,24 @@ export class Server extends RpcObject {
 
 	/**
 	 * Bind a Discord guild as a new connection. The Worker calls this only after
-	 * Discord's OAuth flow proved `ownerDiscordId` may manage `guildId`.
+	 * Discord's OAuth flow proved the installer may manage `guildId`.
 	 */
-	async connectDiscord(guildId: string, guildName: string | undefined, ownerDiscordId: string): Promise<void> {
-		const connection = await this.hub().addDiscordConnection(guildId, guildName, ownerDiscordId);
+	async connectDiscord(
+		guildId: string,
+		guildName: string | undefined,
+		installerDiscordId: string,
+		ownerUserId: string,
+		scope: ConnectionScope,
+	): Promise<void> {
+		const connection = await this.hub().addDiscordConnection({
+			guildId,
+			guildName,
+			installerDiscordId,
+			ownerUserId,
+			scope,
+		});
 
 		await fromObject(this.env).gateway().register(guildId, this.serverId, connection.id);
-		const policy = await this.policy();
-
-		if (!policy.ownerDiscordId) {
-			await this.hub().setPolicy({ ...policy, ownerDiscordId, updatedAt: Date.now() });
-		}
 		this.track("discord_connected");
 	}
 
@@ -1381,7 +1753,6 @@ export class Server extends RpcObject {
 		}
 
 		if (removed.guildId) await fromObject(this.env).gateway().unregister(removed.guildId);
-		if (id === "legacy-imessage") await this.ctx.storage.delete("sendblue:webhook-secret");
 		this.track("connection_removed", { provider: removed.kind });
 	}
 
@@ -1436,34 +1807,124 @@ export class Server extends RpcObject {
 	// --- Access policy --------------------------------------------------------
 
 	/** The access policy lives in Hub, which checks every inbound message against it. */
-	async policy(): Promise<ServerPolicy> {
+	async policy(): Promise<AccessPolicy> {
 		return await this.hub().policy();
 	}
 
-	async setPolicy(input: PolicyInput): Promise<ServerPolicy> {
-		const current = await this.policy();
-		const profiles = input.profiles ?? current.profiles;
-		const ids = new Set(profiles.map((profile) => profile.id));
-		const roles = input.roles ?? current.roles;
-		const defaultProfileId = input.defaultProfileId || current.defaultProfileId;
-		const missing = roles.find((role) => !ids.has(role.profileId));
+	/**
+	 * Replace the policy.
+	 *
+	 * The console sends a whole policy, so the rules that make it coherent are
+	 * checked here: every referenced role exists, the built-in roles survive,
+	 * and the server owner stays a member with the owner role. An invalid edit
+	 * is refused rather than stored.
+	 */
+	async setPolicy(policy: AccessPolicy): Promise<AccessPolicy> {
+		const settings = await this.settings();
+		const ids = new Set(policy.roles.map((role) => role.id));
+		const builtins = builtinRoles();
 
-		if (missing) throw botError(`The profile "${missing.profileId}" does not exist.`);
-		if (!ids.has(defaultProfileId)) throw botError(`The profile "${defaultProfileId}" does not exist.`);
-		const next: ServerPolicy = {
-			...current,
-			defaultProfileId,
-			profiles,
-			roles,
-			channelOverrides: input.channelOverrides ?? current.channelOverrides,
-			updatedAt: Date.now(),
-		};
+		for (const role of builtins) {
+			if (!ids.has(role.id)) throw botError(`The built-in role "${role.name}" cannot be removed.`);
+		}
 
-		// Decode before storing: the page builds roles from form fields.
+		for (const role of policy.roles) {
+			if (role.builtin === true && !builtins.some((entry) => entry.id === role.id)) {
+				throw botError(`Only the built-in roles can be marked built in; "${role.name}" cannot.`);
+			}
+		}
+
+		if (!ids.has(policy.defaultRoleId)) throw botError(`The default role "${policy.defaultRoleId}" does not exist.`);
+
+		for (const member of policy.members) {
+			if (!ids.has(member.roleId)) throw botError(`The role "${member.roleId}" given to ${member.email} does not exist.`);
+		}
+
+		for (const assignment of policy.assignments) {
+			if (!ids.has(assignment.roleId)) throw botError(`The role "${assignment.roleId}" given to ${assignment.subject} does not exist.`);
+		}
+
+		const owner = policy.members.find((member) => member.userId === settings.ownerId);
+
+		if (!owner || owner.roleId !== "owner") {
+			throw botError("The server owner must stay a member with the owner role.");
+		}
+
+		const next: AccessPolicy = { ...policy, updatedAt: Date.now() };
+
 		await this.hub().setPolicy(next);
-		this.track("permission_changed", { roles: roles.length, default_profile: defaultProfileId });
+		this.track("permission_changed", { roles: next.roles.length, default_role: next.defaultRoleId });
 
 		return next;
+	}
+
+	/** What a console user may do here: open the server, configure it, or neither. */
+	async access(userId: string): Promise<ServerAccess> {
+		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
+		const owner = settings.ownerId !== "" && settings.ownerId === userId;
+		const member = policy.members.find((entry) => entry.userId === userId);
+		const roleId = member?.roleId ?? (owner ? "owner" : undefined);
+		const role = roleId ? roleFor(policy, roleId) : undefined;
+		const admin = owner || (role !== undefined && mayAdmin(role.rules));
+		const access: Mutable<ServerAccess> = { member: owner || member !== undefined, admin, owner };
+
+		if (roleId) access.roleId = roleId;
+
+		return access;
+	}
+
+	/** The server's members, with the email each was invited by. */
+	async members(): Promise<Member[]> {
+		return [...(await this.policy()).members];
+	}
+
+	/** Invite an email to the server, creating the account if it is new. */
+	async addMember(email: string, roleId: string): Promise<Member> {
+		const policy = await this.policy();
+
+		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
+		const user = await fromObject(this.env).control().ensureUser(email);
+
+		await fromObject(this.env).control().addMembership(user.id, this.serverId);
+		const member: Member = { userId: user.id, email: user.email, roleId, addedAt: Date.now() };
+		const members = policy.members.filter((entry) => entry.userId !== user.id);
+
+		await this.hub().setPolicy({ ...policy, members: [...members, member], updatedAt: Date.now() });
+		this.track("member_added", { role: roleId });
+
+		return member;
+	}
+
+	/** Change one member's role. The owner stays the owner. */
+	async setMemberRole(userId: string, roleId: string): Promise<void> {
+		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
+
+		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
+		const member = policy.members.find((entry) => entry.userId === userId);
+
+		if (!member) throw botError("That person is not a member of this server.");
+		if (userId === settings.ownerId && roleId !== "owner") {
+			throw botError("The server owner must keep the owner role.");
+		}
+
+		const members = policy.members.map((entry) => (entry.userId === userId ? { ...entry, roleId } : entry));
+
+		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
+		this.track("member_role_changed", { role: roleId });
+	}
+
+	/** Remove a member. The owner cannot be removed, because the server needs one. */
+	async removeMember(userId: string): Promise<void> {
+		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
+
+		if (userId === settings.ownerId) throw botError("The server owner cannot be removed.");
+
+		const members = policy.members.filter((entry) => entry.userId !== userId);
+
+		if (members.length === policy.members.length) return;
+		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
+		await fromObject(this.env).control().removeMembership(userId, this.serverId);
+		this.track("member_removed");
 	}
 }
 

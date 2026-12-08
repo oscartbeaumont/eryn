@@ -264,8 +264,8 @@ export const McpLinkSchema = Schema.Struct({
 	scope: ConnectionScopeSchema,
 	/** The console user who added the link. */
 	ownerUserId: Schema.optional(Schema.String),
-	/** The scope an OAuth sign-in requested, kept so a reconnect can ask again. */
-	scope: Schema.optional(Schema.String),
+	/** The OAuth scope a sign-in requested, kept so a reconnect can ask again. */
+	oauthScope: Schema.optional(Schema.String),
 	/** Whether the host should load this server. Defaults to true. */
 	enabled: Schema.optional(Schema.Boolean),
 	/** How the link authenticates, for display and for editing. */
@@ -313,8 +313,8 @@ export const PublicLinkSchema = Schema.Struct({
 	credential: Schema.optional(Schema.Literals(["oauth", "token", "none"])),
 	header: Schema.optional(Schema.String),
 	prefix: Schema.optional(Schema.String),
-	/** The scope the OAuth sign-in requested or was granted. */
-	scope: Schema.optional(Schema.String),
+	/** The OAuth scope the sign-in requested or was granted. */
+	oauthScope: Schema.optional(Schema.String),
 	catalogueId: Schema.optional(Schema.String),
 	source: Schema.optional(Schema.Literals(["manual", "catalogue"])),
 	tools: Schema.optional(Schema.Array(McpToolSchema)),

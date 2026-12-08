@@ -5,26 +5,36 @@
  * links, the OpenCode config, and the server files — so a rebuild is reproducible. Channel
  * context and the channel project directory are resolved per session, which is
  * what gives every channel its own OpenCode project without a host per channel.
+ *
+ * Eryn owns the permission decision, so the config handed to OpenCode carries
+ * only its allow-all baseline: every layer that actually decides is a plugin
+ * (the policy plugin, with the speaker's role and the session's grants).
  */
+
+import type { Plugin } from "@opencode/plugin";
 
 import { CATALOGUE_PATH } from "../catalogue.ts";
 import { configuredOrigin, log } from "../config.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
+import type { Rule } from "../core/policy.ts";
 import type { McpLink, ProviderConnection } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
-import { linkHeaders } from "../mcp/credentials.ts";
-import { applyElicitation } from "../mcp/elicitation.ts";
+import { createHostFetch, mcpConfigEntry } from "../mcp/host-fetch.ts";
+import type { LinkStore } from "../mcp/links.ts";
 import { mintMcpToken } from "../mcp/token.ts";
 import { commandShellPlugin } from "../plugins/commands/index.ts";
 import { filesPlugin } from "../plugins/files/index.ts";
 import { agentInstructionsPlugin } from "../plugins/instructions/index.ts";
+import { machinesPlugin } from "../plugins/machines/index.ts";
 import { policyPlugin } from "../plugins/policy/index.ts";
+import { remotePlugins } from "../plugins/remote/index.ts";
+import type { PluginRuntime } from "../plugins/remote/index.ts";
 import { sessionPlugin } from "../plugins/session/index.ts";
-import type { PermissionSet, SessionGrants } from "../core/policy.ts";
 import { workspaceSkillsPlugin } from "../plugins/skills/index.ts";
 import { workspacePlugin } from "../plugins/workspace/index.ts";
 import { createHost } from "../agent/host.ts";
 import type { HostInterface } from "../agent/host.ts";
+import { readConfiguration } from "./configuration.ts";
 import { seedServer } from "./seed.ts";
 import { channelInstructions, readWorkspaceConfig, workspaceSignature } from "./workspace.ts";
 import type { WorkspaceConfig } from "./workspace.ts";
@@ -43,12 +53,20 @@ export interface HostOptions {
 	readonly origin: string;
 	/** The channel project root for a session, resolved at tool-call time. */
 	readonly rootForSession: (sessionID: string) => string;
-	/** The conversation and resolved permissions for a session. */
+	/** The conversation, speaker, and resolved rules for a session. */
 	readonly contextFor: (
 		sessionID: string,
-	) => Promise<{ readonly channel: string; readonly permissions: PermissionSet } | undefined>;
+	) => Promise<{ readonly channel: string; readonly rules: readonly Rule[] } | undefined>;
 	/** Grants written by an `always` approval in this session. */
-	readonly grantFor: (sessionID: string) => SessionGrants | undefined;
+	readonly grantFor: (sessionID: string) => readonly Rule[];
+	/** The console user, display name, and conversation behind a session's turn. */
+	readonly principalFor: (
+		sessionID: string,
+	) => Promise<{ readonly userId?: string; readonly name: string; readonly channel: string } | undefined>;
+	/** The server's link storage, shared with the host fetch. */
+	readonly linkStore: LinkStore;
+	/** Remote plugin state for this host build; the caller resets it per build. */
+	readonly runtime: PluginRuntime;
 }
 
 interface McpConfigEntry {
@@ -57,17 +75,6 @@ interface McpConfigEntry {
 	oauth: false;
 	codemode?: boolean;
 	headers?: Record<string, string>;
-}
-
-interface McpCache {
-	readonly at: number;
-	readonly names: string[];
-}
-
-/** The host is created after the plugins, so a closure reaches it here. */
-interface HostState {
-	host?: HostInterface;
-	cache?: McpCache;
 }
 
 /** Provider ids an integration also exposes models under. */
@@ -127,27 +134,13 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 
 	await seedServer(storage, serverId);
 	const workspace: WorkspaceConfig = await readWorkspaceConfig(storage);
+	const configuration = await readConfiguration(storage);
 	const activeSkills = new Map<string, string>();
 	const token = await mintMcpToken(env, serverId);
 
 	if (!token) throw new Error("SESSION_SECRET and ENCRYPTION_KEY are not configured.");
 
-	const current: HostState = {};
-	const linkedMcpNames = config.links.map((link) => link.name);
-	// Console can add MCP servers after the host starts, so ask the host for the
-	// current list rather than freezing the linked names at build time.
-	const mcpServers = async (): Promise<readonly string[]> => {
-		if (current.cache && Date.now() - current.cache.at < 5_000) return current.cache.names;
-
-		const listed = await current.host?.mcp.list().catch(() => undefined);
-		const names = [...new Set([...linkedMcpNames, ...(listed?.data.map((entry) => entry.name) ?? [])])];
-
-		current.cache = { at: Date.now(), names };
-
-		return names;
-	};
-
-	const plugins = [
+	const plugins: Plugin.Plugin[] = [
 		workspacePlugin({ storage, serverRoot: SERVER_ROOT, rootForSession, activeSkills }),
 		commandShellPlugin(storage, rootForSession),
 		filesPlugin({
@@ -162,7 +155,15 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 			serverId,
 			contextFor: options.contextFor,
 			grantFor: options.grantFor,
-			mcpServers,
+			configRules: () => workspace.rules,
+		}),
+		machinesPlugin({
+			env,
+			serverId,
+			origin,
+			storage,
+			principalFor: options.principalFor,
+			rootForSession,
 		}),
 		sessionPlugin(new URL(origin).hostname),
 		agentInstructionsPlugin(
@@ -177,33 +178,30 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 			},
 		),
 	];
+
 	const skills = workspaceSkillsPlugin(workspace.skills, activeSkills);
 
 	if (skills) plugins.push(skills);
 
-	const internal: McpLink = {
-		id: "eryn",
-		name: "eryn",
-		url: origin + "/mcp/" + serverId,
-		token,
-		createdAt: Date.now(),
-	};
-	const mcp = new Map<string, McpConfigEntry>();
+	plugins.push(...(await remotePlugins({ env, storage, entries: configuration.plugins, runtime: options.runtime })));
+
+	const mcp: Record<string, McpConfigEntry> = {};
 
 	// A disabled link stays stored, but the agent does not get its tools.
-	for (const link of [...config.links.filter((entry) => entry.enabled !== false), internal]) {
-		const entry: McpConfigEntry = {
-			type: "remote",
-			url: link.name === "eryn" ? link.url : applyElicitation(link.url, link.elicitation),
-			oauth: false,
-		};
+	for (const link of config.links.filter((entry) => entry.enabled !== false)) {
+		const entry = mcpConfigEntry(link);
 
-		const headers = linkHeaders(link);
-
-		if (headers) entry.headers = headers;
-		if (link.name === "eryn") entry.codemode = false;
-		mcp.set(link.name, entry);
+		mcp[link.name] = { type: entry.type, url: entry.url, oauth: entry.oauth };
 	}
+
+	// Eryn's own messaging server is internal and keeps its bearer header.
+	mcp["eryn"] = {
+		type: "remote",
+		url: origin + "/mcp/" + serverId,
+		oauth: false,
+		codemode: false,
+		headers: { authorization: "Bearer " + token },
+	};
 
 	const connected = catalogueProviderIds(config.connections);
 	const built = await createHost({
@@ -213,14 +211,20 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 			fetch: true,
 			url: origin + CATALOGUE_PATH + "/" + [...connected].join(","),
 		},
+		fetch: createHostFetch({
+			links: async () => await options.linkStore.links(),
+			store: options.linkStore,
+			principalFor: options.principalFor,
+			origin,
+			serverId,
+		}),
 		config: {
 			...workspace.config,
-			mcp: Object.fromEntries(mcp),
+			mcp,
 		},
 		plugins,
 	});
 
-	current.host = built;
 	await connectCredentials(built, config.connections);
 	await connectInternalMcp(built);
 

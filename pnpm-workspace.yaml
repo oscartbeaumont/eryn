@@ -1,4 +1,6 @@
 packages:
+  # The Worker itself is the root project; cf only builds a workspace member.
+  - '.'
   - 'packages/*'
 
 minimumReleaseAgeExclude:

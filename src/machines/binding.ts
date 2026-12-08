@@ -1,12 +1,12 @@
 /**
  * How this module reaches the Machines namespace.
  *
- * The binding and the typed peer are added to the shared platform files by the
- * engineer who owns them. Until then the namespace is looked up structurally so
- * only this file knows the shape the deployment must bind: MACHINES, one
- * Durable Object class named Machines.
+ * The binding and the typed peer live in the shared platform files; this is
+ * the thin adapter the machine routes and tools use, so neither has to name the
+ * deployment's binding shape.
  */
 
+import { fromObject } from "../platform/clients.ts";
 import { client } from "../platform/rpc.ts";
 import type { Client } from "../platform/rpc.ts";
 import type { Machines } from "./do.ts";
@@ -14,40 +14,17 @@ import type { Machines } from "./do.ts";
 /** The singleton instance that only holds pairing and device codes. */
 export const PAIRING_NAME = "~pairing";
 
-/** The part of the deployment environment this feature needs. */
-interface MachinesEnv {
-	readonly MACHINES: DurableObjectNamespace<Machines>;
-}
-
-/**
- * The Machines namespace, or undefined when the deployment did not bind it.
- *
- * A deployment that never opted in should still serve every other route, so a
- * missing binding is a clear 503 at the edge rather than a crash on import.
- */
-export function machinesNamespace(env: Env): DurableObjectNamespace<Machines> | undefined {
-	return (env as Env & Partial<MachinesEnv>).MACHINES;
-}
-
 /** The stub for one person's machines object. */
-export function machinesStub(env: Env, userId: string): DurableObjectStub | undefined {
-	const namespace = machinesNamespace(env);
-
-	return namespace?.get(namespace.idFromName(userId));
+export function machinesStub(env: Env, userId: string): DurableObjectStub {
+	return env.MACHINES.get(env.MACHINES.idFromName(userId));
 }
 
 /** A typed client for one person's machines object. */
-export function machinesClient(env: Env, userId: string, origin?: string): Client<Machines> | undefined {
-	const stub = machinesStub(env, userId);
-
-	return stub ? client<Machines>(stub, undefined, origin) : undefined;
+export function machinesClient(env: Env, userId: string, origin?: string): Client<Machines> {
+	return fromObject(env, origin).machines(userId);
 }
 
 /** A typed client for the pairing object. */
-export function pairingClient(env: Env, origin?: string): Client<Machines> | undefined {
-	const namespace = machinesNamespace(env);
-
-	if (!namespace) return undefined;
-
-	return client<Machines>(namespace.get(namespace.idFromName(PAIRING_NAME)), undefined, origin);
+export function pairingClient(env: Env, origin?: string): Client<Machines> {
+	return client<Machines>(env.MACHINES.get(env.MACHINES.idFromName(PAIRING_NAME)), undefined, origin);
 }

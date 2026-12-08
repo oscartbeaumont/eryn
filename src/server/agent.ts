@@ -20,7 +20,10 @@ import type {
 	TriggerPromptResult,
 	TriggerReadResult,
 } from "./models.ts";
-import type { PrincipalRecord, SessionGrants } from "../core/policy.ts";
+import { grantRule } from "../core/policy.ts";
+import type { Principal, Rule } from "../core/policy.ts";
+import type { LinkStore } from "../mcp/links.ts";
+import { PluginRuntime } from "../plugins/remote/index.ts";
 import { ApprovalBroker } from "./approvals.ts";
 import type { ApprovalField } from "./approvals.ts";
 import { stringField, toJsonObject } from "../json.ts";
@@ -38,6 +41,8 @@ export interface AgentDeps {
 	readonly settings: () => Promise<{ model: string }>;
 	readonly connections: () => Promise<HostConfig["connections"]>;
 	readonly links: () => Promise<HostConfig["links"]>;
+	/** The server's link storage, which the host's MCP fetch shares. */
+	readonly linkStore: LinkStore;
 }
 
 interface RunningHost {
@@ -122,7 +127,9 @@ export class ServerAgent {
 	private readonly sessionChannel = new Map<string, string>();
 	private readonly attaching = new Map<string, Promise<Conversation>>();
 	private readonly channelSession = new Map<string, string>();
-	private readonly grants = new Map<string, SessionGrants>();
+	private readonly grants = new Map<string, Rule[]>();
+	/** Remote plugin state for this server, reset for every host build. */
+	readonly runtime = new PluginRuntime();
 	private readonly triggerTurns = new Map<string, number>();
 	private readonly approvals: ApprovalBroker;
 	private consuming: Promise<void> | undefined;
@@ -205,6 +212,8 @@ export class ServerAgent {
 		this.abort = undefined;
 		this.consuming = undefined;
 		this.approvals.close();
+		// Plugin status describes the plugins this build loads, not a previous one.
+		this.runtime.reset();
 		const promise = buildHost(config, {
 			env: this.deps.env,
 			storage: this.deps.storage,
@@ -212,7 +221,10 @@ export class ServerAgent {
 			origin,
 			rootForSession: (sessionID) => this.rootForSession(sessionID),
 			contextFor: (sessionID) => this.contextFor(sessionID),
-			grantFor: (sessionID) => this.grants.get(sessionID),
+			grantFor: (sessionID) => this.grants.get(sessionID) ?? [],
+			principalFor: (sessionID) => this.principalFor(sessionID),
+			linkStore: this.deps.linkStore,
+			runtime: this.runtime,
 		});
 
 		this.running = { promise, signature: key };
@@ -475,7 +487,7 @@ export class ServerAgent {
 	}
 
 	/** The conversation and permissions Hub resolved for a session. */
-	private async contextFor(sessionID: string): Promise<PrincipalRecord | undefined> {
+	private async contextFor(sessionID: string): Promise<Principal | undefined> {
 		try {
 			return await this.hub().context(sessionID);
 		} catch (error) {
@@ -483,6 +495,17 @@ export class ServerAgent {
 
 			return undefined;
 		}
+	}
+
+	/** The console user, display name, and conversation behind a session's turn. */
+	private async principalFor(
+		sessionID: string,
+	): Promise<{ readonly userId?: string; readonly name: string; readonly channel: string } | undefined> {
+		const principal = await this.contextFor(sessionID);
+
+		if (!principal) return undefined;
+
+		return { userId: principal.userId, name: principal.name, channel: principal.channel };
 	}
 
 	/** Revoke every credential an integration was given, so a disconnect really disconnects. */
@@ -499,15 +522,11 @@ export class ServerAgent {
 	}
 
 	/** Remember an `always` decision for the rest of this session. */
-	async grant(sessionID: string, tool: string): Promise<void> {
-		const links = await this.deps.links();
-		const server = links.find((link) => tool === link.name || tool.startsWith(link.name + "_"));
-		const grant = this.grants.get(sessionID) ?? { tools: {}, mcp: {} };
+	async grant(sessionID: string, action: string): Promise<void> {
+		const grants = this.grants.get(sessionID) ?? [];
 
-		if (server) grant.mcp[tool] = "allow";
-		else grant.tools[tool] = "allow";
-
-		this.grants.set(sessionID, grant);
+		grants.push(grantRule(action));
+		this.grants.set(sessionID, grants);
 	}
 
 	/** Attach a new conversation, after Hub has bound it. */
@@ -562,6 +581,8 @@ export class ServerAgent {
 		readonly conversation: Conversation;
 		readonly triggerId: string;
 		readonly triggerName: string;
+		/** The console user whose identity this trigger turn speaks as. */
+		readonly ownerUserId?: string;
 		readonly text: string;
 		readonly wait: boolean;
 	}): Promise<TriggerPromptResult> {
@@ -571,7 +592,13 @@ export class ServerAgent {
 
 		if (!sessionID) throw new Error("The conversation has no agent session.");
 
-		await this.hub().bindTriggerPrincipal(sessionID, record.channelId, input.triggerId, input.triggerName);
+		await this.hub().bindTriggerPrincipal(
+			sessionID,
+			record.channelId,
+			input.triggerId,
+			input.triggerName,
+			input.ownerUserId,
+		);
 
 		const ref = modelRef((await this.deps.settings()).model);
 
@@ -622,6 +649,32 @@ export class ServerAgent {
 
 			throw error;
 		}
+	}
+
+	/**
+	 * Tell a conversation that one of its machine jobs finished.
+	 *
+	 * This reuses the direct-prompt path a first message takes: the agent is
+	 * told in the conversation's own session so it can mention the result in
+	 * whatever channel the conversation lives on. A conversation that has gone
+	 * away is ignored.
+	 */
+	async machineFinished(input: {
+		readonly channel: string;
+		readonly sessionID?: string;
+		readonly text: string;
+	}): Promise<boolean> {
+		const existing = (await this.deps.conversations()).find((entry) => entry.channelId === input.channel);
+
+		if (!existing) return false;
+		const host = await this.ensureHost();
+		const record = await this.attach(host, existing);
+		const sessionID = record.sessionID ?? input.sessionID;
+
+		if (!sessionID) return false;
+		await host.sessions.prompt({ sessionID, text: input.text });
+
+		return true;
 	}
 
 	/** Read the latest assistant text for a trigger without prompting it. */

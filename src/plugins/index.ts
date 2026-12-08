@@ -12,3 +12,9 @@ export { agentInstructionsPlugin } from "./instructions/index.ts";
 export { workspaceSkillsPlugin } from "./skills/index.ts";
 
 export { workspacePlugin } from "./workspace/index.ts";
+
+export { machinesPlugin } from "./machines/index.ts";
+
+export { policyPlugin } from "./policy/index.ts";
+
+export { remotePlugins, pluginStatus, PluginRuntime } from "./remote/index.ts";

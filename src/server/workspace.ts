@@ -13,6 +13,7 @@ import type { Schema } from "effect";
 import { parse } from "jsonc-parser";
 
 import { log } from "../config.ts";
+import type { Rule } from "../core/policy.ts";
 import type { Mutable } from "../mutable.ts";
 import { base64ToBytes, bytesToText } from "../plugins/workspace/bytes.ts";
 import { fileStore } from "../plugins/workspace/store.ts";
@@ -27,6 +28,7 @@ import {
 	channelAgentsPath,
 } from "../core/paths.ts";
 import { protectShellBlocks } from "./command-template.ts";
+import { configurationRules } from "./configuration.ts";
 
 const BASE_CONFIG = {
 	default_agent: "build",
@@ -53,6 +55,8 @@ export interface WorkspaceConfig {
 	config: Configuration;
 	skills: WorkspaceSkill[];
 	instructions?: string;
+	/** The server-wide permission baseline from the config's `permissions` array. */
+	rules: Rule[];
 }
 
 interface ConfigObject {
@@ -222,12 +226,12 @@ function assembleConfig(
 		skills: _skills,
 		instructions: _instructions,
 		commands: userCommands,
-		permissions: userPermissions,
+		permissions: _permissions,
+		plugins: _plugins,
 		agents: userAgents,
 		experimental: userExperimental,
 		...rest
 	} = user;
-	const extraPermissions = Array.isArray(userPermissions) ? (userPermissions as Schema.Json[]) : [];
 	const inlineCommands = record(userCommands) ?? {};
 	const userFlags = { ...record(userExperimental) };
 
@@ -240,7 +244,7 @@ function assembleConfig(
 	const config = {
 		...BASE_CONFIG,
 		...(rest as Configuration),
-		permissions: [...BASE_CONFIG.permissions, ...extraPermissions] as never,
+		permissions: [...BASE_CONFIG.permissions] as never,
 		agents: {
 			...BASE_CONFIG.agents,
 			...record(userAgents),
@@ -269,10 +273,18 @@ export async function readWorkspaceConfig(storage: WorkspaceStorage): Promise<Wo
 	const commands = await commandsAt(store, COMMANDS_ROOT);
 	const skillList = await skillsAt(store, SKILLS_ROOT);
 	const instructions = await text(store, SERVER_AGENTS_PATH);
+	let rules: Rule[] = [];
+
+	try {
+		rules = configurationRules(user as Schema.JsonObject);
+	} catch (error) {
+		log("server", "ignored the config's permissions: " + (error instanceof Error ? error.message : String(error)));
+	}
 
 	const workspace: WorkspaceConfig = {
 		config: assembleConfig(user, commands),
 		skills: skillList,
+		rules,
 	};
 
 	if (instructions) workspace.instructions = instructions;

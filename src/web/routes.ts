@@ -2,16 +2,17 @@
 
 import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
-import { DISCORD_CALLBACK_PATH, exchange, readState } from "../discord/oauth.ts";
+import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
 import { describeError } from "../errors.ts";
 import {
+	belongsToServer,
 	clearSessionCookie,
 	currentUser,
 	field,
 	formFields,
 	fromWorker,
 	ownedServers,
-	ownsServer,
+	serverAccess,
 	sessionCookie,
 	sessionId,
 } from "../platform/clients.ts";
@@ -269,7 +270,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 	ctx.waitUntil(capture(env, "server_created", {}, { serverId: created.id }));
 	await fromWorker(env, new URL(request.url).origin)
 		.server(created.id)
-		.init(created.id, created.name, user.id)
+		.init(created.id, created.name, user.id, user.email)
 		.catch((error: unknown) => log("web", "could not initialise " + created.id + ": " + describeError(error)));
 
 	return redirect(serverUrl(created.id));
@@ -302,7 +303,7 @@ async function serverSettings(
 
 	if (!user) return redirect("/login");
 
-	if (!(await ownsServer(env, user.id, id))) return new Response("Not found", { status: 404 });
+	if (!(await belongsToServer(env, user.id, id))) return new Response("Not found", { status: 404 });
 	const url = new URL(request.url);
 	const target = fromWorker(env, url.origin).server(id);
 
@@ -310,7 +311,7 @@ async function serverSettings(
 	// on purpose so Console's remote servers are visible in a quiet server; the
 	// connect and custom pages do not need the host.
 	await PREPARERS[section]?.({ target, url, options });
-	const status = target.status();
+	const status = target.status(user.id);
 	const scope: SectionScope = { target, status, url, options };
 	const attemptID = url.searchParams.get("oauth");
 	// The host-backed lists can fail while inference is not set up yet; the page
@@ -353,23 +354,59 @@ async function serverSettings(
 	});
 }
 
+/**
+ * Discord's own screen sent the browser back.
+ *
+ * The signed state says which flow started: `identify` links the proven
+ * Discord person to the console account, and `guild` binds the guild it added
+ * as a connection. The guild flow also links the installer's Discord identity
+ * when nobody has claimed it yet, so their messages resolve to their account.
+ */
 async function discordCallback(request: Request, env: Env): Promise<Response> {
 	const url = new URL(request.url);
 	const user = await currentUser(env, request);
 	const state = await readState(env, url.searchParams.get("state")).catch(() => undefined);
 
 	if (!user) return redirect("/login");
-	// The connection belongs to whoever started it, and only for their server.
-	if (!state || state.userId !== user.id || !(await ownsServer(env, user.id, state.serverId))) return redirect("/console");
+	if (!state || state.userId !== user.id) return redirect("/console");
 
 	const code = url.searchParams.get("code");
 
+	if (state.purpose === "identify") {
+		if (!code) return redirect("/console/account?error=" + encodeURIComponent("Discord was not linked."));
+
+		try {
+			const identity = await exchangeIdentity(env, url.origin, code);
+
+			await fromWorker(env, url.origin)
+				.control()
+				.linkIdentity(state.userId, "discord", identity.userId, identity.username);
+
+			return redirect("/console/account?ok=" + encodeURIComponent("Discord linked."));
+		} catch (error) {
+			return redirect("/console/account?error=" + encodeURIComponent(describeError(error)));
+		}
+	}
+
+	// A guild connection is a server mutation, so only an admin may finish one.
+	if (!(await serverAccess(env, user.id, state.serverId)).admin) return redirect("/console");
 	if (!code) return redirect(serverUrl(state.serverId, "connections", { error: "Discord was not connected." }));
 
 	try {
 		const connection = await exchange(env, url.origin, code);
 
-		await fromWorker(env, url.origin).server(state.serverId).connectDiscord(connection.guildId, connection.guildName, connection.userId);
+		// Discord proved who installed the bot. Claim that identity for the
+		// installer when it is unlinked; an identity someone else owns stays theirs.
+		const control = fromWorker(env, url.origin).control();
+		const linked = await control.userForIdentity("discord", connection.userId).catch(() => undefined);
+
+		if (linked === undefined) {
+			await control.linkIdentity(state.userId, "discord", connection.userId, connection.username).catch(() => undefined);
+		}
+
+		await fromWorker(env, url.origin)
+			.server(state.serverId)
+			.connectDiscord(connection.guildId, connection.guildName, connection.userId, state.userId, "shared");
 
 		return redirect(serverUrl(state.serverId, "connections", { ok: "Discord server connected." }));
 	} catch (error) {
@@ -383,7 +420,7 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
-	if (!(await ownsServer(env, user.id, id))) return new Response("Not found", { status: 404 });
+	if (!(await belongsToServer(env, user.id, id))) return new Response("Not found", { status: 404 });
 	const integrationID = url.searchParams.get("integrationID");
 	const attemptID = url.searchParams.get("attemptID");
 
@@ -451,7 +488,8 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 
 	if (!user) return redirect("/login");
 
-	if (!(await ownsServer(env, user.id, id))) return new Response("Not found", { status: 404 });
+	// A mutation needs admin; membership alone only opens the read-only views.
+	if (!(await serverAccess(env, user.id, id)).admin) return new Response("Not found", { status: 404 });
 	const run = actionFor(action);
 
 	if (!run) return new Response("Not found", { status: 404 });

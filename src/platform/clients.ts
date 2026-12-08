@@ -3,7 +3,8 @@
 import type { Control } from "../control/do.ts";
 import type { Gateway } from "../gateway/do.ts";
 import type { Hub } from "../hub/do.ts";
-import type { Server } from "../server/do.ts";
+import type { Machines } from "../machines/do.ts";
+import type { Server, ServerAccess } from "../server/do.ts";
 import { client } from "./rpc.ts";
 import type { Client } from "./rpc.ts";
 
@@ -17,6 +18,8 @@ export interface Peers {
 	server(serverId: string): Client<Server>;
 	hub(serverId: string): Client<Hub>;
 	gateway(): Client<Gateway>;
+	/** One console user's paired computers and the jobs queued for them. */
+	machines(userId: string): Client<Machines>;
 }
 
 function peers(env: Env, deploy: string | undefined, origin: string | undefined): Peers {
@@ -25,6 +28,7 @@ function peers(env: Env, deploy: string | undefined, origin: string | undefined)
 		server: (serverId) => client<Server>(env.SERVER.get(env.SERVER.idFromName(serverId)), deploy, origin),
 		hub: (serverId) => client<Hub>(env.HUB.get(env.HUB.idFromName(serverId)), deploy, origin),
 		gateway: () => client<Gateway>(env.GATEWAY.get(env.GATEWAY.idFromName(GATEWAY_NAME)), deploy, origin),
+		machines: (userId) => client<Machines>(env.MACHINES.get(env.MACHINES.idFromName(userId)), deploy, origin),
 	};
 }
 
@@ -105,8 +109,22 @@ export async function ownedServers(env: Env, userId: string): Promise<ServerSumm
 	return (await fromWorker(env).control().listServers(userId)).map((entry) => ({ id: entry.id, name: entry.name }));
 }
 
-export async function ownsServer(env: Env, userId: string, serverId: string): Promise<boolean> {
+/** Whether a user may open a server at all: owners and members both may. */
+export async function belongsToServer(env: Env, userId: string, serverId: string): Promise<boolean> {
 	return (await ownedServers(env, userId)).some((entry) => entry.id === serverId);
+}
+
+export type { ServerAccess };
+
+/**
+ * A user's relationship to one server, asked of the server itself.
+ *
+ * The server holds the access policy and the owner id, so it is the only place
+ * that can answer this. Callers use it for console authorization: viewing needs
+ * `member`, a mutation needs `admin`.
+ */
+export async function serverAccess(env: Env, userId: string, serverId: string): Promise<ServerAccess> {
+	return await fromWorker(env).server(serverId).access(userId);
 }
 
 /** Form fields, with an empty string for anything missing. */

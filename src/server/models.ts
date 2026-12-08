@@ -31,6 +31,8 @@ export const McpTriggerSchema = Schema.Struct({
 	name: Schema.String,
 	/** The conversation whose session the trigger prompts. */
 	channelId: Schema.String,
+	/** The console user whose identity a trigger turn speaks as. */
+	ownerUserId: Schema.String,
 	createdAt: Schema.Finite,
 });
 
