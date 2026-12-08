@@ -97,6 +97,12 @@ export const KEYS = {
 	user: "user:",
 	/** The same account, keyed by its id, so a session resolves without a scan. */
 	userId: "userid:",
+	/** A user account keyed by its Console subject. */
+	consoleUser: "user:console:",
+	/** The public Console client registered for an origin. */
+	consoleClient: "auth:console:client:",
+	/** A Console sign-in that has started but not finished. */
+	consoleLogin: "auth:console:login:",
 	/** One browser session. */
 	authSession: "auth:session:",
 	/** One in-flight email login code. */

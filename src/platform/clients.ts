@@ -53,17 +53,25 @@ export interface BrowserUser {
 
 const COOKIE = "eryn_session";
 
-/** The browser session id, or undefined when the request has no cookie. */
-export function sessionId(request: Request): string | undefined {
+/** The short-lived cookie that ties a Console callback to the tab that started it. */
+export const CONSOLE_STATE_COOKIE = "eryn_console_state";
+
+/** One cookie's value, or undefined when the request does not carry it. */
+export function cookie(request: Request, name: string): string | undefined {
 	const header = request.headers.get("cookie") ?? "";
 
 	for (const part of header.split(";")) {
-		const [name, ...rest] = part.trim().split("=");
+		const [key, ...rest] = part.trim().split("=");
 
-		if (name === COOKIE) return rest.join("=") || undefined;
+		if (key === name) return rest.join("=") || undefined;
 	}
 
 	return undefined;
+}
+
+/** The browser session id, or undefined when the request has no cookie. */
+export function sessionId(request: Request): string | undefined {
+	return cookie(request, COOKIE);
 }
 
 /** A Set-Cookie value for a new browser session. */
@@ -80,6 +88,22 @@ export function sessionCookie(id: string, secure: boolean): string {
 
 export function clearSessionCookie(): string {
 	return COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+}
+
+/** The Console state cookie lives only as long as the sign-in attempt. */
+export function consoleStateCookie(state: string, secure: boolean): string {
+	return [
+		CONSOLE_STATE_COOKIE + "=" + state,
+		"Path=/",
+		"HttpOnly",
+		"SameSite=Lax",
+		"Max-Age=600",
+		...(secure ? ["Secure"] : []),
+	].join("; ");
+}
+
+export function clearConsoleStateCookie(): string {
+	return CONSOLE_STATE_COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
 }
 
 export async function currentUser(env: Env, request: Request): Promise<BrowserUser | undefined> {

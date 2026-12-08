@@ -24,6 +24,7 @@ input,select,textarea { width:100%; background:#111116; color:var(--ink); border
 textarea { min-height:9rem; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.82rem; }
 button { margin-top:.9rem; background:var(--accent); color:#08080a; border:0; border-radius:.45rem; padding:.55rem .85rem; font-weight:600; cursor:pointer; }
 button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); }
+a.button { display:inline-block; background:var(--accent); color:#08080a; border-radius:.45rem; padding:.55rem .85rem; font-weight:600; text-decoration:none; }
 ul.items { list-style:none; padding:0; margin:.5rem 0 0; }
 ul.items li { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.55rem 0; border-top:1px solid var(--line); }
 ul.items li:first-child { border-top:0; }
@@ -112,10 +113,13 @@ export function loginPage(input: { error?: string; sent?: boolean; email?: strin
 		topBar({}),
 		'<main class="wrap" style="padding-top:2.5rem;max-width:28rem">',
 		"<h1>Sign in</h1>",
-		'<p class="lead">We send a six-digit code to your email. No password.</p>',
+		'<p class="lead">Use your OpenCode Console account, or a six-digit code sent to your email. No password.</p>',
 		errorBox(input.error),
-		input.sent ? okBox("A code is on its way.") : "",
 		'<div class="card">',
+		'<a class="button" href="/login/console">Continue with OpenCode Console</a>',
+		'<p class="faint" style="margin:.6rem 0 0">Console sign-in uses its OAuth server. It is not affiliated with your email-code account.</p>',
+		'<p class="faint" style="margin:1.1rem 0 0">Or use an email code.</p>',
+		input.sent ? okBox("A code is on its way.") : "",
 		input.sent
 			? [
 					'<form method="post" action="/verify">',

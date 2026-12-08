@@ -217,9 +217,14 @@ restarts, deploys, and eviction.
 
 ## The web app
 
-Sign in with an email code; no password. A login creates a browser session in
-`Control`, signed by `SESSION_SECRET` (or a key derived from
+Sign in with OpenCode Console or an email code; no password. A login creates a
+browser session in `Control`, signed by `SESSION_SECRET` (or a key derived from
 `ENCRYPTION_KEY`).
+
+Console sign-in uses Console's OAuth server with PKCE and dynamic client
+registration. It is not OIDC, and Console accounts are separate from email-code
+accounts: the Console email is never used to find or merge an existing Eryn
+account. The grant is revoked as soon as Eryn has read the identity.
 
 From `/app` you can:
 
@@ -232,7 +237,8 @@ From `/app` you can:
 - Reset a server's files.
 
 Email codes use Resend when `RESEND_API_KEY` is set. Without it a development
-deployment logs the code to the console.
+deployment logs the code to the console. Console sign-in needs no email
+provider, so a deployment can rely on it alone.
 
 ## Inference
 

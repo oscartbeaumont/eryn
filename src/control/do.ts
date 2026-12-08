@@ -7,11 +7,27 @@
  */
 
 import { capture, pseudonym } from "../analytics.ts";
+import {
+	CONSOLE_CALLBACK_PATH,
+	consoleAuthorizeUrl,
+	consoleLoginAttempt,
+	exchangeConsoleCode,
+	pkceChallenge,
+	registerConsoleClient,
+	revokeConsoleToken,
+} from "../auth/console.ts";
 import { codeHash, emailKey, loginCode, normaliseEmail } from "../auth/crypto.ts";
 import { mailer } from "../auth/email.ts";
 import { KEYS, sessionSecret } from "../config.ts";
-import { AuthSessionSchema, LoginCodeSchema, ServerRefSchema, UserSchema } from "../core/schema.ts";
-import type { ServerRef, User } from "../core/schema.ts";
+import {
+	AuthSessionSchema,
+	ConsoleClientSchema,
+	ConsoleLoginSchema,
+	LoginCodeSchema,
+	ServerRefSchema,
+	UserSchema,
+} from "../core/schema.ts";
+import type { ConsoleClient, ServerRef, User } from "../core/schema.ts";
 import { newId } from "../core/ids.ts";
 import { recordStore } from "../core/store.ts";
 import type { RecordStore } from "../core/store.ts";
@@ -25,6 +41,9 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 
 const CODE_COOLDOWN_MS = 60 * 1000;
+
+/** How long a Console sign-in may sit unfinished. */
+const CONSOLE_LOGIN_TTL_MS = 10 * 60 * 1000;
 
 /** Compare two hex digests without leaking how much of a prefix matched. */
 function sameHash(left: string, right: string): boolean {
@@ -55,6 +74,36 @@ export class Control extends RpcObject {
 
 		if (!value) throw new Error("SESSION_SECRET is not configured");
 		return value;
+	}
+
+	/** Mint a browser session for a user who has just proved who they are. */
+	private async issueSession(user: User, userAgent?: string): Promise<string> {
+		const now = Date.now();
+		const session = {
+			id: newId("ses"),
+			userId: user.id,
+			createdAt: now,
+			expiresAt: now + SESSION_TTL_MS,
+			userAgent,
+		};
+
+		await this.store.putPlain(KEYS.authSession + session.id, AuthSessionSchema, session);
+
+		return session.id;
+	}
+
+	/** The public Console client for this origin, registering one on first use. */
+	private async consoleClient(origin: string): Promise<ConsoleClient> {
+		const key = KEYS.consoleClient + origin;
+		const existing = await this.store.plain(key, ConsoleClientSchema);
+
+		if (existing) return existing;
+		const registered = await registerConsoleClient(origin + CONSOLE_CALLBACK_PATH);
+		const client = { ...registered, createdAt: Date.now() };
+
+		await this.store.putPlain(key, ConsoleClientSchema, client);
+
+		return client;
 	}
 
 	/** Send a login code, refusing to spam an address. */
@@ -142,18 +191,101 @@ export class Control extends RpcObject {
 			await this.store.putPlain(KEYS.userId + user.id, UserSchema, user);
 		}
 
-		const session = {
-			id: newId("ses"),
-			userId: user.id,
+		const session = await this.issueSession(user, userAgent);
+
+		this.ctx.waitUntil(
+			capture(
+				this.env,
+				"login_completed",
+				{ method: "email", new_user: existing === undefined },
+				{ userId: user.id },
+			),
+		);
+
+		return { session, user };
+	}
+
+	/** Start a Console sign-in: register the client, then build the consent URL. */
+	async startConsoleLogin(origin: string): Promise<{ url: string; state: string }> {
+		const client = await this.consoleClient(origin);
+		const { verifier, state } = consoleLoginAttempt();
+		const now = Date.now();
+
+		await this.store.putPlain(KEYS.consoleLogin + state, ConsoleLoginSchema, {
+			verifier,
+			origin,
 			createdAt: now,
-			expiresAt: now + SESSION_TTL_MS,
-			userAgent,
+			expiresAt: now + CONSOLE_LOGIN_TTL_MS,
+		});
+
+		return {
+			url: consoleAuthorizeUrl({
+				clientId: client.clientId,
+				redirectUri: client.redirectUri,
+				state,
+				challenge: await pkceChallenge(verifier),
+			}),
+			state,
 		};
+	}
 
-		await this.store.putPlain(KEYS.authSession + session.id, AuthSessionSchema, session);
-		this.ctx.waitUntil(capture(this.env, "login_completed", { new_user: existing === undefined }, { userId: user.id }));
+	/** Finish a Console sign-in, then discard the grant. */
+	async completeConsoleLogin(
+		state: string,
+		code: string,
+		origin: string,
+		userAgent?: string,
+	): Promise<{ session: string; user: User }> {
+		const key = KEYS.consoleLogin + state;
+		const pending = await this.store.plain(key, ConsoleLoginSchema);
 
-		return { session: session.id, user };
+		await this.store.remove(key);
+
+		if (!pending || pending.expiresAt < Date.now() || pending.origin !== origin) {
+			throw botError("That sign-in has expired. Start again.");
+		}
+
+		const client = await this.store.plain(KEYS.consoleClient + origin, ConsoleClientSchema);
+
+		if (!client) throw botError("OpenCode Console sign-in is not configured.");
+		const { identity, accessToken } = await exchangeConsoleCode({
+			clientId: client.clientId,
+			redirectUri: client.redirectUri,
+			code,
+			verifier: pending.verifier,
+		});
+
+		// The grant can act as the user, so it is not kept once the identity is known.
+		await revokeConsoleToken(client.clientId, accessToken);
+
+		const email = normaliseEmail(identity.email);
+
+		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+			throw botError("OpenCode Console did not return an email address.");
+		}
+
+		const now = Date.now();
+		const userKey = KEYS.consoleUser + identity.id;
+		const existing = await this.store.plain(userKey, UserSchema);
+		const user: User = existing
+			? { ...existing, email, updatedAt: now, consoleId: identity.id }
+			: { id: newId("usr"), email, consoleId: identity.id, createdAt: now, updatedAt: now };
+
+		await this.store.putPlain(userKey, UserSchema, user);
+		if (!existing) await this.store.putPlain(KEYS.userId + user.id, UserSchema, user);
+
+		const session = await this.issueSession(user, userAgent);
+
+		this.ctx.waitUntil(
+			capture(
+				this.env,
+				"login_completed",
+				{ method: "console", new_user: existing === undefined },
+				{ userId: user.id },
+			),
+		);
+
+		return { session, user };
 	}
 
 	/** Resolve a browser session to the user it belongs to. */
