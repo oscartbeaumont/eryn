@@ -12,10 +12,10 @@
 import { Client, extractWWWAuthenticateParams, SdkHttpError, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { AuthProvider } from '@modelcontextprotocol/client';
 
-import { describeError } from "../errors";
-import { externalFetch, isSecureUrl } from "../http";
+import { describeError } from "../errors.ts";
+import { externalFetch, isSecureUrl } from "../http.ts";
 import type { Mutable } from '../mutable.ts';
-import type { McpProbeResponse, McpToolSummary } from "./types";
+import type { McpProbeResponse, McpToolSummary } from "./types.ts";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -167,9 +167,10 @@ function toolSummary(tool: {
 	name: string;
 	title?: string;
 	description?: string;
+	inputSchema: unknown;
 	annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
 }): McpToolSummary {
-	const summary: Mutable<McpToolSummary> = { name: tool.name };
+	const summary: Mutable<McpToolSummary> = { name: tool.name, inputSchema: tool.inputSchema };
 
 	if (tool.title) summary.title = tool.title;
 

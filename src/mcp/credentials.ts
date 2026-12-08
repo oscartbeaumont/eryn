@@ -6,7 +6,7 @@
  * so the probe, the host config, and the console all describe the same request.
  */
 
-import type { McpLink } from "../core/schema.ts";
+import type { McpLink, PersonalCredential } from "../core/schema.ts";
 import type { ProbeOptions } from "./probe.ts";
 
 /** RFC 9110 field-name characters, which keeps a header name out of prototype keys. */
@@ -38,6 +38,24 @@ export function linkHeaders(link: McpLink): Record<string, string> | undefined {
 	if (!link.token) return undefined;
 
 	return { [linkHeaderName(link)]: linkPrefix(link) + link.token };
+}
+
+/**
+ * The headers a personal link sends for one user.
+ *
+ * A personal link has no token of its own: the user's OAuth access token is
+ * always a bearer, while a static token follows whatever header shape the
+ * link was configured with, exactly like a shared one.
+ */
+export function personalHeaders(
+	link: McpLink,
+	credential: PersonalCredential,
+): Record<string, string> | undefined {
+	if (credential.accessToken) return { Authorization: "Bearer " + credential.accessToken };
+
+	if (!credential.token) return undefined;
+
+	return { [linkHeaderName(link)]: linkPrefix(link) + credential.token };
 }
 
 /**

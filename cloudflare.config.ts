@@ -67,6 +67,10 @@ export default defineConfig({
 			// Configure an R2 lifecycle rule on this bucket to bound retention.
 			ARTIFACTS: bindings.r2({ name: "eryn-artifacts" }),
 
+			// The dynamic isolates remote plugins run in. A plugin bundle is a
+			// module graph the installer fetched and stored; the loader starts it.
+			LOADER: bindings.workerLoader(),
+
 			// Transactional email for login codes. The EMAIL_FROM domain must be
 			// onboarded under Email Service > Email Sending.
 			EMAIL: bindings.sendEmail(),

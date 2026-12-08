@@ -2,35 +2,32 @@
  * The per-principal permission evaluator.
  *
  * OpenCode asks this hook to resolve the effect of every permission check:
- * built-in tools, plugin tools, and external MCP tools. The principal's
- * permissions were resolved by Hub from the message that started the turn;
- * this plugin only reads that result and the session's explicit grants. It
- * never sees Discord or iMessage.
+ * built-in tools, plugin tools, and external MCP tools. Hub resolved the
+ * speaker's rules from the message that started the turn; this plugin layers
+ * them between the server config's baseline and the session's explicit grants.
+ * It never sees Discord or iMessage.
  */
 
 import { Plugin } from "@opencode/plugin";
 
 import { capture } from "../../analytics.ts";
 import { log } from "../../config.ts";
+import { ERYN_ACTIONS, evaluate, stricter } from "../../core/policy.ts";
+import type { Rule } from "../../core/policy.ts";
 import { describeError } from "../../errors.ts";
 import { stringField, toJsonObject } from "../../json.ts";
-import { toolDecision, withSessionGrant } from "../../core/policy.ts";
-import type { PermissionSet, SessionGrants } from "../../core/policy.ts";
-
-export interface PolicyContext {
-	readonly channel: string;
-	readonly permissions: PermissionSet;
-}
 
 export interface PolicyPluginOptions {
 	readonly env: Env;
 	readonly serverId: string;
-	/** The conversation and resolved permissions for a session. */
-	readonly contextFor: (sessionID: string) => Promise<PolicyContext | undefined>;
-	/** Grants written by `always` in this session. */
-	readonly grantFor: (sessionID: string) => SessionGrants | undefined;
-	/** Current MCP server names, so a tool can be matched to its server. */
-	readonly mcpServers: () => Promise<readonly string[]>;
+	/** The conversation and rules for a session's current speaker. */
+	readonly contextFor: (
+		sessionID: string,
+	) => Promise<{ readonly channel: string; readonly rules: readonly Rule[] } | undefined>;
+	/** Rules added by `always` approvals in this session. */
+	readonly grantFor: (sessionID: string) => readonly Rule[];
+	/** The server config's `permissions` array: the baseline every speaker starts from. */
+	readonly configRules: () => readonly Rule[];
 }
 
 export function policyPlugin(options: PolicyPluginOptions) {
@@ -48,19 +45,20 @@ export function policyPlugin(options: PolicyPluginOptions) {
 						return;
 					}
 
-					const metadata = toJsonObject(event.metadata as never) ?? {};
-					const input = toJsonObject(metadata.input) ?? {};
-					const requested = stringField(input, "channel") ?? stringField(metadata, "channel");
-					const grant = options.grantFor(event.sessionID);
-					const permissions = withSessionGrant(context.permissions, grant, event.action);
-					const decision = toolDecision(permissions, event.action, {
-						mcpServers: await options.mcpServers(),
-						currentChannel: context.channel,
-						requestedChannel: requested,
-					});
+					const layers = [options.configRules(), context.rules, options.grantFor(event.sessionID)];
+					let effect = evaluate(layers, event.action, event.resources);
 
-					event.effect = decision === "block" ? "deny" : decision;
-					if (decision === "block") {
+					// Acting outside the conversation is never implied by a tool
+					// rule: the speaker needs cross-channel permission for the target.
+					const input = toJsonObject(event.metadata?.input as never) ?? {};
+					const requested = stringField(input, "channel") ?? stringField(event.metadata as never, "channel");
+
+					if (requested !== undefined && requested !== context.channel) {
+						effect = stricter(effect, evaluate(layers, ERYN_ACTIONS.crossChannel, [requested]));
+					}
+
+					event.effect = effect;
+					if (effect === "deny") {
 						event.message = "This tool is not allowed in this conversation.";
 						void capture(
 							options.env,
@@ -69,7 +67,7 @@ export function policyPlugin(options: PolicyPluginOptions) {
 							{ serverId: options.serverId },
 						);
 					}
-					if (decision === "ask") event.message = "This tool needs approval.";
+					if (effect === "ask") event.message = "This tool needs approval.";
 				} catch (error) {
 					log("policy", "permission evaluation failed: " + describeError(error));
 					event.effect = "deny";

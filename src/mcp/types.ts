@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 
+import { ConnectionScopeSchema } from "../core/schema.ts";
 import type { McpToolSchema } from "../core/schema.ts";
 
 /** Shared shapes for talking to an external MCP server. */
@@ -18,6 +19,16 @@ export const PendingMcpAuthSchema = Schema.Struct({
 	source: Schema.optional(Schema.Literals(["manual", "catalogue"])),
 	/** The link this sign-in replaces, so reconnecting keeps its id. */
 	replaces: Schema.optional(Schema.String),
+	/** Whether the link this sign-in creates is shared or belongs to one person. */
+	linkScope: Schema.optional(ConnectionScopeSchema),
+	/** The console user adding the link, when the sign-in creates one. */
+	ownerUserId: Schema.optional(Schema.String),
+	/**
+	 * A sign-in that stores one user's credential on an existing personal link.
+	 * A personal link holds no secret itself, so the token goes here instead of
+	 * onto the link.
+	 */
+	personal: Schema.optional(Schema.Struct({ linkId: Schema.String, userId: Schema.String })),
 	elicitation: Schema.optional(Schema.Literals(["off", "chat", "browser", "agent"])),
 	state: Schema.String,
 	authorizationUrl: Schema.optional(Schema.String),

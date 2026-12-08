@@ -1,55 +1,41 @@
 /** The browser routes: sign-in, the server list, and server settings. */
 
-import { Schema } from "effect";
-
 import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
-import { PermissionOverridesSchema } from "../core/policy.ts";
-import type { PermissionOverrides, RoleMapping } from "../core/policy.ts";
-import { DISCORD_CALLBACK_PATH, authorizeUrl, exchange, readState } from "../discord/oauth.ts";
+import { DISCORD_CALLBACK_PATH, exchange, readState } from "../discord/oauth.ts";
 import { describeError } from "../errors.ts";
 import {
 	clearSessionCookie,
 	currentUser,
-	fromWorker,
 	field,
 	formFields,
+	fromWorker,
 	ownedServers,
 	ownsServer,
 	sessionCookie,
 	sessionId,
 } from "../platform/clients.ts";
-import type { BrowserUser } from "../platform/clients.ts";
-import { catalogueEntry } from "../mcp/catalogue.ts";
-import type { Mutable } from "../mutable.ts";
-import type { LinkInput, LinkUpdate } from "../server/do.ts";
 import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
+import { actions as accessActions, load as loadAccess } from "./sections/access.ts";
+import { actions as automationActions, load as loadAutomations } from "./sections/automations.ts";
+import { actions as configurationActions, load as loadConfiguration } from "./sections/configuration.ts";
+import { actions as connectionActions, load as loadConnections } from "./sections/connections.ts";
+import { actions as inferenceActions, load as loadInference } from "./sections/inference.ts";
+import { actions as mcpActions, load as loadMcp, mcpDetailPath, prepare as prepareMcp } from "./sections/mcp.ts";
+import { load as loadOverview } from "./sections/overview.ts";
+import { actions as settingsActions, load as loadSettings } from "./sections/settings.ts";
+import type {
+	ActionInput,
+	ActionMap,
+	Done,
+	SectionData,
+	SectionRequest,
+	SectionScope,
+	ServerQuery,
+	ServerSectionOptions,
+} from "./sections/shared.ts";
 import { serverPage } from "./server-page.ts";
-
-interface ServerQuery {
-	ok?: string;
-	error?: string;
-	oauth?: string;
-}
-
-/** What a settings action did: a message to show, or somewhere else to go. */
-interface Done {
-	readonly ok?: string;
-	readonly query?: ServerQuery;
-	/** Leave the settings page, for a sign-in on another site. */
-	readonly external?: string;
-	/** Land somewhere more specific than the section, such as an MCP detail page. */
-	readonly redirect?: string;
-}
-
-interface ActionInput {
-	readonly env: Env;
-	readonly id: string;
-	readonly user: BrowserUser;
-	readonly origin: string;
-	readonly fields: Record<string, string>;
-}
 
 function redirect(location: string): Response {
 	return new Response(null, { status: 303, headers: { location } });
@@ -289,15 +275,21 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 	return redirect(serverUrl(created.id));
 }
 
-interface ServerSectionOptions {
-	readonly connectionId?: string;
-	readonly connectionNew?: boolean;
-	readonly connectionType?: string;
-	/** An MCP link whose detail page is open. */
-	readonly mcpId?: string;
-	readonly mcpView?: "connect" | "custom";
-	readonly mcpCatalogue?: string;
-}
+/** The loaders each section contributes, and any step before its data is read. */
+const LOADERS: Record<ServerSection, (scope: SectionScope) => Promise<SectionData>> = {
+	overview: loadOverview,
+	connections: loadConnections,
+	access: loadAccess,
+	automations: loadAutomations,
+	inference: loadInference,
+	mcp: loadMcp,
+	configuration: loadConfiguration,
+	settings: loadSettings,
+};
+
+const PREPARERS: Partial<Record<ServerSection, (scope: SectionRequest) => Promise<void>>> = {
+	mcp: prepareMcp,
+};
 
 async function serverSettings(
 	request: Request,
@@ -317,76 +309,43 @@ async function serverSettings(
 	// The MCP list and detail pages are about what the host has loaded. Start it
 	// on purpose so Console's remote servers are visible in a quiet server; the
 	// connect and custom pages do not need the host.
-	if (section === "mcp" && !options.mcpView) await target.wake().catch(() => undefined);
+	await PREPARERS[section]?.({ target, url, options });
+	const status = target.status();
+	const scope: SectionScope = { target, status, url, options };
 	const attemptID = url.searchParams.get("oauth");
-	const wantsConversations =
-		section === "overview" ||
-		section === "connections" ||
-		section === "access" ||
-		section === "settings";
-	const wantsLinks = section === "overview" || section === "mcp";
-	const wantsConfiguration = section === "overview" || section === "configuration";
-	const wantsAutomations = section === "overview" || section === "automations";
-	const wantsModels = section === "inference";
-	const wantsDirectories = section === "connections" || section === "access";
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.
-	const [status, conversations, links, configuration, automations, models, directories, oauth] = await Promise.all([
-		target.status(),
-		wantsConversations ? target.conversations() : [],
-		wantsLinks ? target.links() : [],
-		wantsConfiguration ? target.configuration() : { raw: "", plugins: [] },
-		wantsAutomations ? target.automations().catch(() => []) : [],
-		wantsModels ? target.models().catch(() => []) : [],
-		wantsDirectories ? target.discordDirectories().catch(() => ({})) : {},
+	const [current, sectionData, oauth] = await Promise.all([
+		status,
+		LOADERS[section](scope),
 		attemptID ? target.oauthAttempt(attemptID) : undefined,
 	]);
-	const connection = options.connectionId
-		? status.connections.find((entry) => entry.id === options.connectionId)
-		: undefined;
 
-	if (options.connectionId && !connection) return new Response("Not found", { status: 404 });
-
-	let mcpDetail: Awaited<ReturnType<typeof target.linkProbe>> | undefined;
-
-	if (options.mcpId) {
-		const link = links.find((entry) => entry.id === options.mcpId);
-
-		if (!link) return new Response("Not found", { status: 404 });
-
-		// Actions that just probed the server hand their result to this page; a
-		// fresh visit probes once so the tool list reflects the server now.
-		mcpDetail =
-			url.searchParams.get("tested") === "1"
-				? { link, probe: { ok: true, tools: link.tools ?? [] } }
-				: await target.linkProbe(options.mcpId).catch(() => undefined);
-
-		if (!mcpDetail) return new Response("Not found", { status: 404 });
-	}
+	if (sectionData.missing) return new Response("Not found", { status: 404 });
 
 	return serverPage({
 		email: user.email,
 		id,
-		name: status.server.name,
-		model: status.server.model,
-		ready: status.ready,
-		conversations,
-		connections: status.connections,
-		connection,
+		name: current.server.name,
+		model: current.server.model,
+		ready: current.ready,
+		conversations: sectionData.conversations ?? [],
+		connections: current.connections,
+		connection: sectionData.connection,
 		connectionNew: options.connectionNew === true,
 		connectionType: options.connectionType,
-		providers: status.providers,
-		links,
-		mcp: status.mcp,
+		providers: current.providers,
+		links: sectionData.links ?? [],
+		mcp: current.mcp,
 		mcpView: options.mcpId ? "detail" : (options.mcpView ?? "list"),
-		mcpDetail,
+		mcpDetail: sectionData.mcpDetail,
 		mcpCatalogue: options.mcpCatalogue,
 		mcpQuery: url.searchParams.get("q") ?? undefined,
-		policy: status.policy,
-		discordDirectories: directories,
-		models,
-		automations,
-		configuration,
+		policy: current.policy,
+		discordDirectories: sectionData.discordDirectories ?? {},
+		models: sectionData.models ?? [],
+		automations: sectionData.automations ?? [],
+		configuration: sectionData.configuration ?? { raw: "", plugins: [] },
 		oauth,
 		section,
 		error: url.searchParams.get("error") ?? undefined,
@@ -394,7 +353,6 @@ async function serverSettings(
 	});
 }
 
-/** Back from Discord's "add bot" screen with the guild it authorized. */
 async function discordCallback(request: Request, env: Env): Promise<Response> {
 	const url = new URL(request.url);
 	const user = await currentUser(env, request);
@@ -454,335 +412,16 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 	}
 }
 
-/** Parse one JSON override field, or say which field is wrong. */
-function overridesOf(raw: string, label: string): PermissionOverrides | undefined {
-	if (!raw.trim()) return undefined;
-	let parsed: unknown;
-
-	try {
-		parsed = JSON.parse(raw);
-	} catch {
-		throw new Error("Overrides for " + label + " are not valid JSON.");
-	}
-
-	const decoded = Schema.decodeUnknownOption(PermissionOverridesSchema)(parsed);
-
-	if (decoded._tag !== "Some") throw new Error("Overrides for " + label + " are not valid.");
-
-	return decoded.value;
-}
-
-function mcpDetailPath(id: string, linkId: string): string {
-	return serverHref(id, "mcp") + "/" + encodeURIComponent(linkId);
-}
-
-function mcpAuthOf(value: string): LinkInput["auth"] {
-	if (value === "none" || value === "oauth") return value;
-	if (value === "api" || value === "token") return "token";
-
-	return "automatic";
-}
-
-function elicitationOf(value: string): LinkInput["elicitation"] {
-	if (value === "off" || value === "chat" || value === "browser" || value === "agent") return value;
-
-	return undefined;
-}
-
-/** A checkbox preceded by a hidden off value; the checked box wins. */
-function checked(fields: Record<string, string>, name: string): boolean {
-	return field(fields, name) === "on" || field(fields, name) === "true";
-}
-
-async function addMcpLink({ env, id, origin, fields }: ActionInput): Promise<Done> {
-	const entry = catalogueEntry(field(fields, "catalogueId") || undefined);
-	const authentication = field(fields, "authentication");
-	const token = field(fields, "token").trim();
-	const sendAs = field(fields, "sendAs");
-	const link: LinkInput = {
-		url: entry?.url ?? field(fields, "url"),
-		token: token || undefined,
-		auth: authentication ? mcpAuthOf(authentication) : entry?.auth,
-		header: field(fields, "header").trim() || undefined,
-		prefix: token ? (sendAs === "raw" ? "" : "Bearer ") : undefined,
-		scope: field(fields, "scope").trim() || entry?.scope,
-		enabled: "enabled" in fields ? checked(fields, "enabled") : true,
-		catalogueId: entry?.id,
-		source: entry ? "catalogue" : "manual",
-		elicitation: elicitationOf(field(fields, "elicitation")),
-	};
-	const slug = field(fields, "slug").trim() || entry?.id || "";
-	const title = field(fields, "name").trim() || entry?.name;
-	const description = field(fields, "description").trim() || entry?.description;
-	const input: Mutable<LinkInput> = { ...link };
-
-	if (slug) input.name = slug;
-	if (title) input.title = title;
-	if (description) input.description = description;
-
-	const { signIn, linkId } = await fromWorker(env, origin).server(id).addLink(input);
-
-	return signIn
-		? { external: signIn }
-		: { ok: "MCP server added.", redirect: linkId ? mcpDetailPath(id, linkId) + "?tested=1" : undefined };
-}
-
-function updateMcpLink({ env, id, origin, fields }: ActionInput): Promise<Done> {
-	const input: Mutable<LinkUpdate> = {
-		title: field(fields, "name"),
-		description: field(fields, "description"),
-		elicitation: elicitationOf(field(fields, "elicitation")),
-	};
-
-	if ("enabled" in fields) input.enabled = checked(fields, "enabled");
-
-	return fromWorker(env, origin)
-		.server(id)
-		.updateLink(field(fields, "id"), input)
-		.then(() => ({ ok: "MCP server saved.", redirect: mcpDetailPath(id, field(fields, "id")) + "?tested=1" }));
-}
-
-function updateMcpToken({ env, id, origin, fields }: ActionInput): Promise<Done> {
-	const token = field(fields, "token").trim();
-
-	if (!token) throw new Error("Enter the API key this server asks for.");
-
-	const input: LinkUpdate = {
-		token,
-		header: field(fields, "header").trim() || undefined,
-		prefix: field(fields, "sendAs") === "raw" ? "" : "Bearer ",
-	};
-
-	return fromWorker(env, origin)
-		.server(id)
-		.updateLink(field(fields, "id"), input)
-		.then(() => ({ ok: "API key updated.", redirect: mcpDetailPath(id, field(fields, "id")) + "?tested=1" }));
-}
-
 /** Every settings form, by its path under `/console/servers/<id>/`. */
-const ACTIONS = {
-	rename: async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).rename(field(fields, "name"));
-
-		return { ok: "Saved." };
-	},
-	"inference/connect": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).connectProvider(field(fields, "integrationID"), field(fields, "key"));
-
-		return { ok: "Provider connected." };
-	},
-	"inference/disconnect": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).disconnect(field(fields, "integrationID"));
-
-		return { ok: "Provider removed." };
-	},
-	"inference/model": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).setModel(field(fields, "model"));
-
-		return { ok: "Saved." };
-	},
-	"inference/oauth/start": async ({ env, id, origin, fields }) => {
-		const attempt = await fromWorker(env, origin).server(id).oauthStart(field(fields, "integrationID"), field(fields, "methodID") || undefined);
-
-		return { ok: "Provider sign-in started.", query: { oauth: attempt.attemptID } };
-	},
-	"inference/oauth/complete": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).oauthComplete(field(fields, "integrationID"), field(fields, "attemptID"), field(fields, "code") || undefined);
-
-		return { ok: "Provider connected." };
-	},
-	"inference/oauth/check": async ({ env, id, origin, fields }) => {
-		const attemptID = field(fields, "attemptID");
-		const status = await fromWorker(env, origin).server(id).oauthStatus(field(fields, "integrationID"), attemptID);
-
-		if (status.status === "complete") return { ok: "Provider connected." };
-		if (status.status === "failed") throw new Error(status.message ?? "The provider sign-in failed.");
-
-		return { ok: "Still waiting for the provider.", query: { oauth: attemptID } };
-	},
-	"inference/oauth/cancel": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).oauthCancel(field(fields, "integrationID"), field(fields, "attemptID"));
-
-		return { ok: "Provider sign-in cancelled." };
-	},
-	"mcp/add": addMcpLink,
-	"links/add": addMcpLink,
-	"mcp/update": updateMcpLink,
-	"mcp/token": updateMcpToken,
-	"mcp/toggle": async ({ env, id, origin, fields }) => {
-		const enabled = field(fields, "enabled") === "true";
-
-		await fromWorker(env, origin).server(id).setLinkEnabled(field(fields, "id"), enabled);
-
-		return { ok: enabled ? "MCP server enabled." : "MCP server disabled." };
-	},
-	"mcp/test": async ({ env, id, origin, fields }) => {
-		const linkId = field(fields, "id");
-
-		await fromWorker(env, origin).server(id).testLink(linkId);
-
-		return { ok: "The MCP server answered.", redirect: mcpDetailPath(id, linkId) + "?tested=1" };
-	},
-	"links/test": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).testLink(field(fields, "id"));
-
-		return { ok: "The MCP server answered." };
-	},
-	"mcp/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).removeLink(field(fields, "id"));
-
-		return { ok: "MCP server removed." };
-	},
-	"links/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).removeLink(field(fields, "id"));
-
-		return { ok: "MCP server removed." };
-	},
-	"mcp/disconnect": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).disconnectLink(field(fields, "id"));
-
-		return { ok: "The server's credentials were removed.", redirect: mcpDetailPath(id, field(fields, "id")) + "?tested=1" };
-	},
-	"mcp/reconnect": async ({ env, id, origin, fields }) => {
-		const { signIn } = await fromWorker(env, origin).server(id).reconnectLink(field(fields, "id"));
-
-		return { external: signIn };
-	},
-	"mcp/refresh": async ({ env, id, origin }) => {
-		await fromWorker(env, origin).server(id).reloadConfiguration();
-
-		return { ok: "MCP servers refreshed. Console additions are picked up after this reload." };
-	},
-	"configuration/save": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).saveConfiguration(field(fields, "config"));
-
-		return { ok: "Configuration saved. The agent restarted." };
-	},
-	"configuration/reload": async ({ env, id, origin }) => {
-		await fromWorker(env, origin).server(id).reloadConfiguration();
-
-		return { ok: "Agent reloaded." };
-	},
-	"configuration/plugin/add": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).addConfigurationPlugin(field(fields, "spec"));
-
-		return { ok: "Plugin added. The agent restarted." };
-	},
-	"configuration/plugin/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).removeConfigurationPlugin(field(fields, "key"));
-
-		return { ok: "Plugin removed. The agent restarted." };
-	},
-	"connections/trigger/add": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).addTrigger(field(fields, "name"), field(fields, "channelId"));
-
-		return { ok: "Trigger created." };
-	},
-	"connections/trigger/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).removeConnection(field(fields, "id"));
-
-		return { ok: "Trigger removed." };
-	},
-	"connections/trigger/update": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).updateTrigger(
-			field(fields, "id"),
-			field(fields, "name"),
-			field(fields, "channelId"),
-		);
-
-		return { ok: "Trigger updated." };
-	},
-	"connections/attach": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).attach(
-			field(fields, "connectionId"),
-			field(fields, "channelId"),
-			field(fields, "name") || undefined,
-		);
-
-		return { ok: "Conversation connected." };
-	},
-	"connections/detach": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).detach(field(fields, "channelId"));
-
-		return { ok: "Conversation disconnected." };
-	},
-	"connections/rename": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).renameConnection(field(fields, "id"), field(fields, "name"));
-
-		return { ok: "Connection renamed." };
-	},
-	"connections/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).removeConnection(field(fields, "id"));
-
-		return { ok: "Connection removed." };
-	},
-	"connections/imessage/add": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).addImessageConnection({
-			name: field(fields, "name") || undefined,
-			apiKeyId: field(fields, "apiKeyId"),
-			apiSecret: field(fields, "apiSecret"),
-			fromNumber: field(fields, "fromNumber"),
-			ownerNumber: field(fields, "ownerNumber") || undefined,
-		});
-
-		return { ok: "iMessage connected." };
-	},
-	"connections/imessage/update": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).updateImessageConnection(field(fields, "id"), {
-			name: field(fields, "name") || undefined,
-			apiKeyId: field(fields, "apiKeyId") || undefined,
-			apiSecret: field(fields, "apiSecret") || undefined,
-			fromNumber: field(fields, "fromNumber") || undefined,
-			ownerNumber: field(fields, "ownerNumber") || undefined,
-		});
-
-		return { ok: "iMessage settings saved." };
-	},
-	"access/save": async ({ env, id, origin, fields }) => {
-		const target = fromWorker(env, origin).server(id);
-		const current = await target.policy();
-		const roles: RoleMapping[] = [];
-		const channelOverrides: Record<string, PermissionOverrides> = {};
-
-		for (const [key, value] of Object.entries(fields)) {
-			if (key.startsWith("role:") && value) {
-				const roleId = key.slice("role:".length);
-				const roleName =
-					field(fields, "rolename:" + roleId) || current.roles.find((role) => role.roleId === roleId)?.roleName || roleId;
-				const overrides = overridesOf(field(fields, "overrides:" + roleId), roleName);
-
-				roles.push(overrides ? { roleId, roleName, profileId: value, overrides } : { roleId, roleName, profileId: value });
-			}
-
-			if (key.startsWith("channel:")) {
-				const channelId = key.slice("channel:".length);
-				const overrides = overridesOf(value, "conversation " + channelId);
-
-				if (overrides) channelOverrides[channelId] = overrides;
-			}
-		}
-
-		await target.setPolicy({ defaultProfileId: field(fields, "defaultProfile"), roles, channelOverrides });
-
-		return { ok: "Access saved." };
-	},
-	"connections/discord": async ({ env, id, origin, user }) => ({ external: await authorizeUrl(env, origin, id, user.id) }),
-	"automations/toggle": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).automationAction(field(fields, "automationID"), field(fields, "action") === "resume" ? "resume" : "pause");
-
-		return { ok: "Automation updated." };
-	},
-	"automations/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).automationAction(field(fields, "automationID"), "delete");
-
-		return { ok: "Automation removed." };
-	},
-	reset: async ({ env, id, origin }) => {
-		await fromWorker(env, origin).server(id).reset();
-
-		return { ok: "Files reset." };
-	},
-} satisfies Record<string, (input: ActionInput) => Promise<Done>>;
+const ACTIONS: ActionMap = {
+	...accessActions,
+	...automationActions,
+	...configurationActions,
+	...connectionActions,
+	...inferenceActions,
+	...mcpActions,
+	...settingsActions,
+};
 
 /** The action a form posted to, when there is one. */
 function actionFor(name: string): ((input: ActionInput) => Promise<Done>) | undefined {

@@ -35,6 +35,7 @@
 		}
 	],
 	"r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "eryn-artifacts" }],
+	"worker_loaders": [{ "binding": "LOADER" }],
 	"send_email": [{ "name": "EMAIL" }],
 	"observability": {
 		"enabled": true,

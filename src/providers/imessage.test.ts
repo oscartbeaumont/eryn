@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseWebhook, sameNumber } from "./imessage.ts";
+import { parseWebhook } from "./imessage.ts";
 
 test("a direct SendBlue message becomes an inbound message on the sender's number", () => {
 	const message = parseWebhook({ content: "hi", from_number: "+15550104477", message_handle: "m1" });
@@ -28,10 +28,4 @@ test("an echo of Eryn's own send or an empty message is not inbound", () => {
 	assert.equal(parseWebhook({ content: "hi", from_number: "+1", is_outbound: true }), undefined);
 	assert.equal(parseWebhook({ from_number: "+15550104477" }), undefined);
 	assert.equal(parseWebhook(undefined), undefined);
-});
-
-test("numbers match across formatting but not across subscribers", () => {
-	assert.equal(sameNumber("+1 555 010 4477", "5550104477"), true);
-	assert.equal(sameNumber("+15550104477", "+15550104478"), false);
-	assert.equal(sameNumber("123", "123"), false);
 });

@@ -1,4 +1,4 @@
-/** Small hashing helpers for the email login flow. */
+/** Small hashing helpers for login and identity-link codes. */
 
 const encoder = new TextEncoder();
 
@@ -16,8 +16,7 @@ export async function emailKey(email: string): Promise<string> {
 	return await sha256(normaliseEmail(email));
 }
 
-/** Hash a login code with its email, so a code cannot be replayed elsewhere. */
-export async function codeHash(email: string, code: string, secret: string): Promise<string> {
+async function hmac(secret: string, value: string): Promise<string> {
 	const key = await crypto.subtle.importKey(
 		"raw",
 		encoder.encode(secret),
@@ -25,13 +24,23 @@ export async function codeHash(email: string, code: string, secret: string): Pro
 		false,
 		["sign"],
 	);
-	const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`${normaliseEmail(email)}:${code}`));
+	const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(value));
 
 	return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Hash a login code with its email, so a code cannot be replayed elsewhere. */
+export async function codeHash(email: string, code: string, secret: string): Promise<string> {
+	return await hmac(secret, `${normaliseEmail(email)}:${code}`);
+}
+
+/** Hash an identity link code with its number, so a code texted from one number cannot prove another. */
+export async function identityCodeHash(number: string, code: string, secret: string): Promise<string> {
+	return await hmac(secret, `${number}:${code}`);
+}
+
 /** A six-digit numeric code, generated from a uniform random integer. */
-export function loginCode(): string {
+export function numericCode(): string {
 	const value = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
 	return String(value % 1_000_000).padStart(6, "0");
 }

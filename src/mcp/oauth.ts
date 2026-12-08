@@ -20,8 +20,8 @@
 import { AuthorizationServerMismatchError, discoverOAuthServerInfo, exchangeAuthorization, InsecureTokenEndpointError, IssuerMismatchError, OAuthError, refreshAuthorization, registerClient, RegistrationRejectedError, resolveClientMetadata, resourceUrlFromServerUrl, startAuthorization } from '@modelcontextprotocol/client';
 import type { AuthorizationServerMetadata, FetchLike, OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from '@modelcontextprotocol/client';
 
-import { describeError } from "../errors";
-import { externalFetch, isSecureUrl } from "../http";
+import { describeError } from "../errors.ts";
+import { externalFetch, isSecureUrl } from "../http.ts";
 
 const DISCOVERY_TIMEOUT_MS = 10_000;
 
@@ -104,6 +104,8 @@ export interface InitiateInput {
 	redirectUri: string;
 	state: string;
 	scope?: string;
+	/** A client registered earlier, reused instead of registering a new one. */
+	client?: { clientId: string; clientSecret?: string };
 }
 
 /** What the caller keeps from a started sign-in until the browser returns. */
@@ -121,28 +123,33 @@ export interface InitiatedAuthorization {
  * caller has to keep until the browser comes back.
  */
 export async function initiate(input: InitiateInput): Promise<InitiatedAuthorization> {
-	if (!input.discovery.registrationEndpoint) {
-		throw new McpOAuthError(
-			"This server does not support automatic client registration. Add it with a token instead.",
-		);
-	}
-
-	requireTransport(input.discovery.registrationEndpoint, "client registration");
-
 	const metadata = input.discovery.authorizationServerMetadata;
+	let client: OAuthClientInformationMixed;
 
-	const registration: NonNullable<Parameters<typeof registerClient>[1]> = {
-		metadata,
-		clientMetadata: resolveClientMetadata({
-			clientMetadata: clientMetadata(input.redirectUri, input.scope),
-			redirectUrl: input.redirectUri,
-		}),
-		fetchFn,
-	};
+	if (input.client) {
+		client = clientInformation(input.client.clientId, input.client.clientSecret);
+	} else {
+		if (!input.discovery.registrationEndpoint) {
+			throw new McpOAuthError(
+				"This server does not support automatic client registration. Add it with a token instead.",
+			);
+		}
 
-	if (input.scope) registration.scope = input.scope;
+		requireTransport(input.discovery.registrationEndpoint, "client registration");
 
-	const client = await registerClient(input.discovery.authorizationServerUrl, registration).catch(fail);
+		const registration: NonNullable<Parameters<typeof registerClient>[1]> = {
+			metadata,
+			clientMetadata: resolveClientMetadata({
+				clientMetadata: clientMetadata(input.redirectUri, input.scope),
+				redirectUrl: input.redirectUri,
+			}),
+			fetchFn,
+		};
+
+		if (input.scope) registration.scope = input.scope;
+
+		client = await registerClient(input.discovery.authorizationServerUrl, registration).catch(fail);
+	}
 
 	const authorization: NonNullable<Parameters<typeof startAuthorization>[1]> = {
 		metadata,

@@ -1,0 +1,202 @@
+/**
+ * Pieces shared by the console's sections: the page data, the small helpers
+ * that build a row or a badge, and the shapes actions and loaders use.
+ */
+
+import type { ServerPolicy } from "../../core/policy.ts";
+import type { PublicLink } from "../../core/schema.ts";
+import type { ProbeResult } from "../../mcp/probe.ts";
+import type { BrowserUser } from "../../platform/clients.ts";
+import type { Client } from "../../platform/rpc.ts";
+import type { ServerConfiguration } from "../../server/configuration.ts";
+import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, Server, ServerStatus } from "../../server/do.ts";
+import type { Conversation, PendingOAuth } from "../../server/models.ts";
+import { badge, card, emptyState, pageHeader, statTile } from "../components.ts";
+import { brandIcon, icon } from "../icons.ts";
+import { h } from "../markup.ts";
+import type { Markup } from "../markup.ts";
+import { serverHref } from "../pages.ts";
+import type { ServerSection } from "../pages.ts";
+
+/** A client for one server's Durable Object, as the console sees it. */
+export type ServerClient = Client<Server>;
+
+export interface ServerPageData {
+	readonly email: string;
+	readonly id: string;
+	readonly name: string;
+	readonly model: string;
+	readonly ready: boolean;
+	readonly conversations: readonly Conversation[];
+	readonly connections: readonly ConnectionView[];
+	/** The connection whose detail page is open. */
+	readonly connection?: ConnectionView;
+	readonly connectionNew?: boolean;
+	readonly connectionType?: string;
+	readonly providers: ReadonlyArray<{ readonly integrationID: string; readonly method: string }>;
+	readonly links: readonly PublicLink[];
+	readonly mcp: ReadonlyArray<McpStatusEntry>;
+	readonly mcpView?: "list" | "connect" | "custom" | "detail";
+	readonly mcpDetail?: { readonly link: PublicLink; readonly probe: ProbeResult };
+	readonly mcpCatalogue?: string;
+	readonly mcpQuery?: string;
+	readonly policy: ServerPolicy;
+	/** Channels and roles for each Discord connection, keyed by connection id. */
+	readonly discordDirectories: Readonly<Record<string, DiscordDirectory>>;
+	readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+	readonly automations: readonly Automation[];
+	readonly oauth?: PendingOAuth;
+	readonly configuration: ServerConfiguration;
+	readonly section: ServerSection;
+	readonly error?: string;
+	readonly ok?: string;
+}
+
+export function base(data: ServerPageData): string {
+	return "/console/servers/" + encodeURIComponent(data.id);
+}
+
+export const masthead = pageHeader;
+export const panel = card;
+
+export function stat(label: string, value: string | number, hint?: string): Markup {
+	return statTile({ label, value, hint });
+}
+
+export function providerName(provider: string): string {
+	return provider === "discord" ? "Discord" : provider === "imessage" ? "iMessage" : provider;
+}
+
+export function providerMark(provider: string): Markup {
+	if (provider === "discord" || provider === "imessage") {
+		return h`<span class="mark mark-${provider}">${brandIcon(provider)}</span>`;
+	}
+
+	return h`<span class="mark mark-${provider}">${brandIcon("mcp")}</span>`;
+}
+
+export function providerBadge(provider: string): Markup {
+	return provider === "discord" ? badge("Discord", "info") : provider === "imessage" ? badge("iMessage", "success") : badge("MCP", "default");
+}
+
+export function statusBadge(status: string): Markup {
+	const value = status.toLowerCase();
+	const label = status.charAt(0).toUpperCase() + status.slice(1);
+
+	if (value === "connected" || value === "ready" || value === "active" || value === "running") {
+		return badge(label, "success", true);
+	}
+	if (value === "paused" || value === "pending" || value === "starting") return badge(label, "warning", true);
+	if (value === "error" || value === "failed" || value === "unavailable") return badge(label, "destructive", true);
+
+	return badge(label, "outline", true);
+}
+
+export function conversationRows(
+	data: ServerPageData,
+	trailing: (conversation: Conversation) => Markup = () => h``,
+): Markup {
+	if (data.conversations.length === 0) {
+		return h`<div class="panel-body">${emptyState({
+			icon: "message",
+			title: "No conversations yet",
+			description: "Connect a Discord channel or an iMessage number to give the agent somewhere to talk.",
+			action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "connections")}">Connect a conversation</a>`,
+		})}</div>`;
+	}
+
+	return h`<div class="rows">${data.conversations.map((conversation) =>
+		h`<div class="row">${providerMark(conversation.provider)}<div class="row-main"><div class="row-title"><span class="truncate">${conversation.name ?? conversation.channelId}</span>${providerBadge(conversation.provider)}</div><div class="row-sub"><span class="mono">${conversation.channelId}</span>${conversation.sessionID ? " · session ready" : ""}</div></div><div class="row-actions">${trailing(conversation)}</div></div>`,
+	)}</div>`;
+}
+
+export function automationsRows(data: ServerPageData, limit = Number.POSITIVE_INFINITY): Markup {
+	const items = data.automations.slice(0, limit);
+
+	if (items.length === 0) {
+		return h`<div class="panel-body">${emptyState({
+			icon: "clock",
+			title: "No automations",
+			description: "Ask Eryn to do something later or on a recurring basis in a conversation, and it appears here.",
+		})}</div>`;
+	}
+
+	return h`<div class="rows">${items.map((automation) =>
+		h`<div class="row"><span class="mark">${icon("clock")}</span><div class="row-main"><div class="row-title"><span class="truncate">${automation.name}</span>${statusBadge(automation.status)}</div><div class="row-sub">${automation.channelName ?? automation.channelId} · ${automation.runCount} run${automation.runCount === 1 ? "" : "s"}</div></div></div>`,
+	)}</div>`;
+}
+
+export function humanize(value: string): string {
+	const words = value.split(/[-_.]+/).filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1));
+
+	return words.join(" ") || value;
+}
+
+/** The query parameters the server pages understand. */
+export interface ServerQuery {
+	ok?: string;
+	error?: string;
+	oauth?: string;
+}
+
+/** The section options a server page is opened with. */
+export interface ServerSectionOptions {
+	readonly connectionId?: string;
+	readonly connectionNew?: boolean;
+	readonly connectionType?: string;
+	/** An MCP link whose detail page is open. */
+	readonly mcpId?: string;
+	readonly mcpView?: "connect" | "custom";
+	readonly mcpCatalogue?: string;
+}
+
+/** The request a section prepares for before its data is read. */
+export interface SectionRequest {
+	readonly target: ServerClient;
+	readonly url: URL;
+	readonly options: ServerSectionOptions;
+}
+
+/** What a section may read, and the request it renders. */
+export interface SectionScope extends SectionRequest {
+	/** The shared status, loaded once and awaited by the sections that need it. */
+	readonly status: Promise<ServerStatus>;
+}
+
+/** The lists a section adds to the shared server status. */
+export interface SectionData {
+	readonly conversations?: readonly Conversation[];
+	readonly links?: readonly PublicLink[];
+	readonly configuration?: ServerConfiguration;
+	readonly automations?: readonly Automation[];
+	readonly models?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+	readonly discordDirectories?: Readonly<Record<string, DiscordDirectory>>;
+	readonly connection?: ConnectionView;
+	readonly mcpDetail?: { readonly link: PublicLink; readonly probe: ProbeResult };
+	/** The page names a record that is not there. */
+	readonly missing?: boolean;
+}
+
+/** What a settings action did: a message to show, or somewhere else to go. */
+export interface Done {
+	readonly ok?: string;
+	readonly query?: ServerQuery;
+	/** Leave the settings page, for a sign-in on another site. */
+	readonly external?: string;
+	/** Land somewhere more specific than the section, such as an MCP detail page. */
+	readonly redirect?: string;
+}
+
+/** The fields of one settings form, with the identity that posted it. */
+export interface ActionInput {
+	readonly env: Env;
+	readonly id: string;
+	readonly user: BrowserUser;
+	readonly origin: string;
+	readonly fields: Record<string, string>;
+}
+
+export type ActionHandler = (input: ActionInput) => Promise<Done>;
+
+/** A section's forms, keyed by their path under `/console/servers/<id>/`. */
+export type ActionMap = Record<string, ActionHandler>;

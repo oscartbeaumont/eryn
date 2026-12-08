@@ -13,25 +13,19 @@ import { applyEdits, modify, parse, printParseErrorCode } from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
 
 import { SERVER_CONFIG_PATH } from "../core/paths.ts";
+import { RulesSchema } from "../core/policy.ts";
+import type { Rule } from "../core/policy.ts";
 import { botError } from "../errors.ts";
+import { parsePluginSpec } from "../plugins/remote/install.ts";
+import type { PluginEntry } from "../plugins/remote/install.ts";
 import { base64ToBytes, bytesToBase64, bytesToText, textToBytes } from "../plugins/workspace/bytes.ts";
 import { fileStore } from "../plugins/workspace/store.ts";
 import type { WorkspaceStorage } from "../plugins/workspace/store.ts";
 import { DEFAULT_SERVER_CONFIG } from "./seed.ts";
 
-/** One plugin source listed in the config. */
-export interface ConfigurationPlugin {
-	/** Stable value a remove action posts back. */
-	readonly key: string;
-	/** The npm package name or HTTPS URL. */
-	readonly spec: string;
-	/** Whether the entry also carries an options object. */
-	readonly hasOptions: boolean;
-}
-
 export interface ServerConfiguration {
 	readonly raw: string;
-	readonly plugins: readonly ConfigurationPlugin[];
+	readonly plugins: PluginEntry[];
 }
 
 type JsonObject = Schema.JsonObject;
@@ -79,20 +73,27 @@ export function validateConfiguration(raw: string): JsonObject {
 	return value;
 }
 
-/** The plugins a valid config lists, with object entries flattened to a package. */
-export function configurationPlugins(value: JsonObject): ConfigurationPlugin[] {
+/**
+ * The server-wide permission baseline: the config's `permissions` rules, which
+ * are layered in front of a speaker's role and a conversation's rules.
+ */
+export function configurationRules(value: JsonObject): Rule[] {
+	const permissions = isArray(value.permissions) ? value.permissions : [];
+
+	return [...Schema.decodeUnknownSync(RulesSchema)(permissions)];
+}
+
+/** The plugins a valid config lists, with object entries flattened to their source. */
+export function configurationPlugins(value: JsonObject): PluginEntry[] {
 	const list = isArray(value.plugins) ? value.plugins : [];
 
 	return list.flatMap((entry) => {
-		if (typeof entry === "string") {
-			return [{ key: entry, spec: entry, hasOptions: false }];
-		}
+		if (typeof entry === "string") return [{ spec: entry }];
+		if (!isObject(entry) || typeof entry.package !== "string") return [];
 
-		if (isObject(entry) && typeof entry.package === "string") {
-			return [{ key: entry.package, spec: entry.package, hasOptions: entry.options !== undefined }];
-		}
+		const options = isObject(entry.options) ? entry.options : undefined;
 
-		return [];
+		return [options === undefined ? { spec: entry.package } : { spec: entry.package, options }];
 	});
 }
 
@@ -115,7 +116,7 @@ async function writeText(storage: WorkspaceStorage, raw: string): Promise<void> 
  * still shown verbatim so the owner can repair it instead of losing the text. */
 export async function readConfiguration(storage: WorkspaceStorage): Promise<ServerConfiguration> {
 	const raw = await readText(storage);
-	let plugins: ConfigurationPlugin[] = [];
+	let plugins: PluginEntry[] = [];
 
 	try {
 		plugins = configurationPlugins(validateConfiguration(raw));
@@ -127,7 +128,7 @@ export async function readConfiguration(storage: WorkspaceStorage): Promise<Serv
 }
 
 /** Validate and store a document, returning the plugins it now lists. */
-export async function saveConfiguration(storage: WorkspaceStorage, raw: string): Promise<ConfigurationPlugin[]> {
+export async function saveConfiguration(storage: WorkspaceStorage, raw: string): Promise<PluginEntry[]> {
 	const value = validateConfiguration(raw);
 
 	await writeText(storage, raw);
@@ -137,17 +138,13 @@ export async function saveConfiguration(storage: WorkspaceStorage, raw: string):
 
 /** Whether a source is an npm package name or an HTTPS URL. */
 function validPluginSpec(spec: string): boolean {
-	if (spec.startsWith("https://")) {
-		try {
-			new URL(spec);
+	try {
+		parsePluginSpec(spec);
 
-			return true;
-		} catch {
-			return false;
-		}
+		return true;
+	} catch {
+		return false;
 	}
-
-	return /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*(?:@[A-Za-z0-9^~<>=*|.+-]+)?$/.test(spec);
 }
 
 function pluginEntryMatches(entry: Schema.Json, key: string): boolean {
@@ -161,7 +158,7 @@ function pluginEntryMatches(entry: Schema.Json, key: string): boolean {
 export async function addConfigurationPlugin(
 	storage: WorkspaceStorage,
 	spec: string,
-): Promise<ConfigurationPlugin[]> {
+): Promise<PluginEntry[]> {
 	const source = spec.trim();
 
 	if (!validPluginSpec(source)) {
@@ -193,7 +190,7 @@ export async function addConfigurationPlugin(
 export async function removeConfigurationPlugin(
 	storage: WorkspaceStorage,
 	key: string,
-): Promise<ConfigurationPlugin[]> {
+): Promise<PluginEntry[]> {
 	const raw = await readText(storage);
 	const value = validateConfiguration(raw);
 	const current = isArray(value.plugins) ? value.plugins : [];

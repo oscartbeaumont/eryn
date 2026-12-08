@@ -1,3 +1,6 @@
+packages:
+  - 'packages/*'
+
 minimumReleaseAgeExclude:
   - '@cloudflare/build-output-utils@1.0.0-rc.1'
   - '@cloudflare/config@1.0.0-rc.1'

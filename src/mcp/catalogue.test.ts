@@ -3,16 +3,21 @@ import test from "node:test";
 
 import type { McpLink } from "../core/schema.ts";
 import { MCP_CATALOGUE, catalogueEntry } from "./catalogue.ts";
-import { isHeaderName, linkHeaders, probeCredentials } from "./credentials.ts";
+import { isHeaderName, linkHeaders, personalHeaders, probeCredentials } from "./credentials.ts";
 
 function link(overrides: Partial<McpLink> = {}): McpLink {
 	return {
 		id: "mcp_test",
 		name: "test",
 		url: "https://example.com/mcp",
+		scope: "shared",
 		createdAt: 1,
 		...overrides,
 	};
+}
+
+function personal(token: string, accessToken?: string) {
+	return { linkId: "mcp_test", userId: "usr_1", token, accessToken, createdAt: 1, updatedAt: 1 };
 }
 
 test("catalogue entries have unique ids and secure URLs", () => {
@@ -53,4 +58,16 @@ test("a stored prefix is respected", () => {
 	assert.deepEqual(linkHeaders(link({ token: "secret", prefix: "Token " })), {
 		Authorization: "Token secret",
 	});
+});
+
+test("a personal OAuth access token is always a bearer", () => {
+	assert.deepEqual(personalHeaders(link({ header: "X-API-Key" }), personal("", "access")), {
+		Authorization: "Bearer access",
+	});
+});
+
+test("a personal static token follows the link's header shape", () => {
+	assert.deepEqual(personalHeaders(link(), personal("secret")), { Authorization: "Bearer secret" });
+	assert.deepEqual(personalHeaders(link({ header: "X-API-Key" }), personal("secret")), { "X-API-Key": "secret" });
+	assert.equal(personalHeaders(link(), personal("")), undefined);
 });

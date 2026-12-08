@@ -156,13 +156,3 @@ export function parseWebhook(payload: unknown, connectionId?: string): InboundMe
 		channelName: group || from,
 	};
 }
-
-/** Whether two phone numbers are the same, tolerating formatting differences. */
-export function sameNumber(left: string, right: string): boolean {
-	const a = left.replaceAll(/\D/g, "");
-	const b = right.replaceAll(/\D/g, "");
-	const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
-
-	// Compare the subscriber part so "+1 555 010 4477" matches "5550104477".
-	return shorter.length >= 7 && longer.endsWith(shorter);
-}

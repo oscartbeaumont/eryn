@@ -17,33 +17,37 @@ import type { AnalyticsValue } from "../analytics.ts";
 import { KEYS, log } from "../config.ts";
 import { cursor as newCursor, newId } from "../core/ids.ts";
 import {
+	AccessPolicySchema,
+	ERYN_ACTIONS,
+	PrincipalSchema,
+	defaultPolicy,
+	evaluate,
+	mayInvoke,
+	resolveRole,
+	roleFor,
+	speakerRules,
+} from "../core/policy.ts";
+import type { AccessPolicy, Principal, Rule } from "../core/policy.ts";
+import {
 	ChannelBindingSchema,
 	InboundMessageSchema,
-	MessagingConfigSchema,
 	MessagingConnectionSchema,
 } from "../core/schema.ts";
 import type {
 	Attachment,
 	ChannelBinding,
+	ConnectionScope,
+	IdentityKind,
 	InboundMessage,
-	MessagingConfig,
 	MessagingConnection,
 	ProviderKind,
 } from "../core/schema.ts";
-import { recordStore } from "../core/store.ts";
-import {
-	PrincipalRecordSchema,
-	ServerPolicySchema,
-	canUseChannel,
-	defaultPolicy,
-	ownerPermissions,
-	permissionsFor,
-} from "../core/policy.ts";
-import type { PermissionSet, PrincipalRecord, ServerPolicy } from "../core/policy.ts";
 import type { RecordStore } from "../core/store.ts";
+import { recordStore } from "../core/store.ts";
+import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
 import { discordProvider } from "../providers/discord.ts";
-import { imessageProvider, sameNumber } from "../providers/imessage.ts";
+import { imessageProvider } from "../providers/imessage.ts";
 import type { Capability, ChannelRef, MessageAction, MessagingProvider } from "../providers/types.ts";
 import { BotError, botError, classifyError, describeError } from "../errors.ts";
 
@@ -71,7 +75,7 @@ interface Subscriber {
 /** The conversation and speaker behind a tool call, when it came from a turn. */
 interface Turn {
 	readonly channel?: string;
-	readonly speaker?: PrincipalRecord;
+	readonly speaker?: Principal;
 }
 
 export interface SendInput {
@@ -118,9 +122,8 @@ export interface ActResult {
 /** The non-secret iMessage fields the console may show. */
 export interface PublicImessageConnection {
 	readonly fromNumber: string;
-	readonly ownerNumber?: string;
-	/** Present for connections created after multi-connection support. */
-	readonly webhookToken?: string;
+	/** The secret segment of the connection's SendBlue webhook URL. */
+	readonly webhookToken: string;
 }
 
 /** What the settings page may show about a connection: no API secrets. */
@@ -128,6 +131,9 @@ export interface PublicMessagingConnection {
 	readonly id: string;
 	readonly kind: ProviderKind;
 	readonly name: string;
+	readonly scope: ConnectionScope;
+	/** The console user who added the connection. A personal one only serves them. */
+	readonly ownerUserId: string;
 	readonly createdAt: number;
 	readonly discord?: { readonly guildId: string; readonly guildName?: string };
 	readonly imessage?: PublicImessageConnection;
@@ -177,13 +183,18 @@ function newBinding(
 	return { provider, connectionId, externalId, name, source, enabled: true, createdAt: Date.now() };
 }
 
-const LEGACY_DISCORD = "legacy-discord";
-const LEGACY_IMESSAGE = "legacy-imessage";
+/** The server owner's console user id, kept here because every inbound message resolves against it. */
+const OWNER_KEY = "hub:owner";
+
+/** How long a messaging identity to console user lookup is trusted. */
+const IDENTITY_TTL_MS = 60_000;
 
 export class Hub extends RpcObject {
 	private readonly serverId: string;
 	private readonly store: RecordStore;
 	private readonly subscribers = new Set<Subscriber>();
+	/** Identity to console user lookups, so a burst of messages costs one read. */
+	private readonly identities = new Map<string, { readonly userId: string | undefined; readonly expires: number }>();
 
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env);
@@ -272,12 +283,56 @@ export class Hub extends RpcObject {
 	// --- Policy and turn context ----------------------------------------------
 
 	/** The access policy. Hub owns it because every inbound message is checked here. */
-	async policy(): Promise<ServerPolicy> {
-		return (await this.store.plain(KEYS.policy, ServerPolicySchema)) ?? defaultPolicy();
+	async policy(): Promise<AccessPolicy> {
+		return (await this.store.plain(KEYS.policy, AccessPolicySchema)) ?? defaultPolicy();
 	}
 
-	async setPolicy(policy: ServerPolicy): Promise<void> {
-		await this.store.putPlain(KEYS.policy, ServerPolicySchema, policy);
+	/** Replace the policy. It is decoded first, so a malformed edit never lands. */
+	async setPolicy(policy: AccessPolicy): Promise<void> {
+		const decoded = Schema.decodeSync(AccessPolicySchema)(policy);
+
+		await this.store.putPlain(KEYS.policy, AccessPolicySchema, decoded);
+	}
+
+	/**
+	 * Remember the server owner's console user id.
+	 *
+	 * Their linked identities always speak with the owner role, even before
+	 * anyone gets round to adding them as a member of their own server.
+	 */
+	async setOwner(userId: string): Promise<void> {
+		await this.ctx.storage.put(OWNER_KEY, userId);
+	}
+
+	private async ownerId(): Promise<string | undefined> {
+		return await this.ctx.storage.get<string>(OWNER_KEY);
+	}
+
+	/**
+	 * The console user behind a messaging identity, cached for a minute.
+	 *
+	 * Every message asks, but the answer only changes when someone links or
+	 * unlinks an identity in the console, so a minute of staleness is harmless.
+	 */
+	private async userFor(kind: IdentityKind, externalId: string): Promise<string | undefined> {
+		const key = kind + ":" + externalId;
+		const cached = this.identities.get(key);
+
+		if (cached && cached.expires > Date.now()) return cached.userId;
+		const userId = await fromObject(this.env).control().userForIdentity(kind, externalId);
+
+		// A busy deployment could otherwise hold one entry per sender forever.
+		if (this.identities.size > 1_000) this.identities.clear();
+		this.identities.set(key, { userId, expires: Date.now() + IDENTITY_TTL_MS });
+
+		return userId;
+	}
+
+	/** The `discord-role:<guildId>:<roleId>` policy subjects a message's author matches. */
+	private subjectsFor(connection: MessagingConnection, message: InboundMessage): string[] {
+		if (connection.kind !== "discord") return [];
+
+		return (message.author.roles ?? []).map((roleId) => "discord-role:" + connection.guildId + ":" + roleId);
 	}
 
 	/**
@@ -286,22 +341,22 @@ export class Hub extends RpcObject {
 	 * Reading the channel's latest speaker instead would let whoever posts next
 	 * in the channel change the permissions of a turn already running.
 	 */
-	async context(sessionID: string): Promise<PrincipalRecord | undefined> {
+	async context(sessionID: string): Promise<Principal | undefined> {
 		const channel = await this.sessionChannel(sessionID);
 
 		if (!channel) return undefined;
 
 		return (
-			(await this.store.plain(KEYS.sessionPrincipal + sessionID, PrincipalRecordSchema)) ??
-			(await this.store.plain(KEYS.principal + channel, PrincipalRecordSchema))
+			(await this.store.plain(KEYS.sessionPrincipal + sessionID, PrincipalSchema)) ??
+			(await this.store.plain(KEYS.principal + channel, PrincipalSchema))
 		);
 	}
 
 	/** Freeze the channel's current speaker as the principal for this session's turn. */
 	async bindPrincipal(sessionID: string, channel: string): Promise<void> {
-		const principal = await this.store.plain(KEYS.principal + channel, PrincipalRecordSchema);
+		const principal = await this.store.plain(KEYS.principal + channel, PrincipalSchema);
 
-		if (principal) await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalRecordSchema, principal);
+		if (principal) await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalSchema, principal);
 	}
 
 	/**
@@ -315,22 +370,28 @@ export class Hub extends RpcObject {
 		channel: string,
 		triggerId: string,
 		triggerName: string,
+		userId?: string,
 	): Promise<void> {
-		const permissions: PermissionSet = {
-			invoke: true,
-			channels: [channel],
-			tools: { "*": "allow", send_message: "block", eryn_send_message: "block" },
-			mcp: { "*": "allow", send_message: "block", eryn_send_message: "block" },
-			crossChannel: "block",
-			admin: false,
-		};
+		const policy = await this.policy();
+		const owner = await this.ownerId();
+		const role =
+			userId !== undefined && userId === owner ? roleFor(policy, "owner") : resolveRole(policy, { userId });
+		// The caller reads the answer from the tool result, so nothing may be
+		// posted back into a surface, and nothing may reach another conversation.
+		const rules: Rule[] = [
+			{ action: "*", resource: "*", effect: "allow" },
+			{ action: "eryn_send_message", resource: "*", effect: "deny" },
+			{ action: ERYN_ACTIONS.crossChannel, resource: "*", effect: "deny" },
+			...(policy.conversations[channel] ?? []),
+		];
 
-		await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalRecordSchema, {
+		await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalSchema, {
 			channel,
 			authorId: "trigger:" + triggerId,
 			name: triggerName,
-			roles: [],
-			permissions,
+			userId,
+			roleId: role.id,
+			rules,
 			updatedAt: Date.now(),
 		});
 		await this.ctx.storage.put(KEYS.triggerSession + sessionID, { channel, triggerId });
@@ -399,139 +460,68 @@ export class Hub extends RpcObject {
 	/** Whether a turn may reach a conversation other than its own. */
 	private async mayReach(turn: Turn, target: ChannelBinding, capability: Capability): Promise<boolean> {
 		if (!turn.channel || target.externalId === turn.channel) return true;
-		if (turn.speaker?.permissions.crossChannel === "block") return false;
+		if (!turn.speaker) return false;
+		if (evaluate([turn.speaker.rules], ERYN_ACTIONS.crossChannel, [target.externalId]) === "deny") return false;
 
 		return await this.speakerMay(await this.providerForBinding(target), turn, target.externalId, capability);
 	}
 
 	// --- Connections ----------------------------------------------------------
 
-	/** The legacy one-per-kind config, kept so existing deployments keep working. */
-	private async legacyConfig(kind: ProviderKind): Promise<MessagingConfig | undefined> {
-		return await this.store.sealed(KEYS.messaging + kind, MessagingConfigSchema);
-	}
-
-	private legacyConnection(kind: "discord" | "imessage", config: MessagingConfig): MessagingConnection {
-		if (config.kind === "discord") {
-			return {
-				kind: "discord",
-				id: LEGACY_DISCORD,
-				name: config.guildName ?? "Discord",
-				guildId: config.guildId,
-				guildName: config.guildName,
-				ownerDiscordId: "",
-				createdAt: 0,
-				updatedAt: 0,
-			};
-		}
-
-		return {
-			kind: "imessage",
-			id: LEGACY_IMESSAGE,
-			name: "iMessage",
-			apiKeyId: config.apiKeyId,
-			apiSecret: config.apiSecret,
-			fromNumber: config.fromNumber,
-			ownerNumber: config.ownerNumber,
-			webhookToken: "",
-			createdAt: 0,
-			updatedAt: 0,
-		};
-	}
-
-	/** Every connection, including the pre-multi-connection legacy configs. */
+	/** Every connection, oldest first. */
 	async connections(): Promise<MessagingConnection[]> {
-		const [stored, legacyDiscord, legacyImessage] = await Promise.all([
-			this.store.listSealed(KEYS.messagingConnection, MessagingConnectionSchema),
-			this.legacyConfig("discord"),
-			this.legacyConfig("imessage"),
-		]);
-		const legacy: MessagingConnection[] = [];
+		const connections = await this.store.listSealed(KEYS.messagingConnection, MessagingConnectionSchema);
 
-		if (legacyDiscord) legacy.push(this.legacyConnection("discord", legacyDiscord));
-		if (legacyImessage) legacy.push(this.legacyConnection("imessage", legacyImessage));
-
-		return [...stored, ...legacy].sort((left, right) => left.createdAt - right.createdAt);
+		return connections.sort((left, right) => left.createdAt - right.createdAt);
 	}
 
 	async connection(id: string): Promise<MessagingConnection | undefined> {
-		if (id === LEGACY_DISCORD) {
-			const config = await this.legacyConfig("discord");
-
-			return config ? this.legacyConnection("discord", config) : undefined;
-		}
-
-		if (id === LEGACY_IMESSAGE) {
-			const config = await this.legacyConfig("imessage");
-
-			return config ? this.legacyConnection("imessage", config) : undefined;
-		}
-
 		return await this.store.sealed(KEYS.messagingConnection + id, MessagingConnectionSchema);
 	}
 
 	/** Connections without their API secrets, as the console may show them. */
 	async publicConnections(): Promise<PublicMessagingConnection[]> {
-		return (await this.connections()).map((connection) =>
-			connection.kind === "discord"
-				? {
-						id: connection.id,
-						kind: "discord" as const,
-						name: connection.name,
-						createdAt: connection.createdAt,
-						discord: { guildId: connection.guildId, guildName: connection.guildName },
-					}
-				: {
-						id: connection.id,
-						kind: "imessage" as const,
-						name: connection.name,
-						createdAt: connection.createdAt,
-						imessage: this.imessagePublic(connection),
-					},
-		);
+		return (await this.connections()).map((connection) => this.publicConnection(connection));
 	}
 
-	/** Connect a guild. Connecting the same guild again updates its owner. */
-	async addDiscordConnection(
-		guildId: string,
-		guildName: string | undefined,
-		ownerDiscordId: string,
-	): Promise<PublicMessagingConnection> {
+	/** Connect a guild. Connecting the same guild again updates it. */
+	async addDiscordConnection(input: {
+		readonly guildId: string;
+		readonly guildName?: string;
+		readonly installerDiscordId?: string;
+		readonly ownerUserId: string;
+		readonly scope: ConnectionScope;
+	}): Promise<PublicMessagingConnection> {
 		const existing = (await this.connections()).find(
-			(connection) => connection.kind === "discord" && connection.guildId === guildId,
+			(connection) => connection.kind === "discord" && connection.guildId === input.guildId,
 		);
 		const now = Date.now();
 
-		if (existing) {
-			if (existing.id === LEGACY_DISCORD) {
-				const config = await this.legacyConfig("discord");
+		if (existing && existing.kind === "discord") {
+			const next: MessagingConnection = {
+				...existing,
+				name: input.guildName ?? existing.name,
+				guildName: input.guildName ?? existing.guildName,
+				installerDiscordId: input.installerDiscordId ?? existing.installerDiscordId,
+				ownerUserId: input.ownerUserId,
+				scope: input.scope,
+				updatedAt: now,
+			};
 
-				if (config?.kind === "discord") {
-					await this.store.putSealed(KEYS.messaging + "discord", MessagingConfigSchema, {
-						...config,
-						guildName: guildName ?? config.guildName,
-					});
-				}
-			} else if (existing.kind === "discord") {
-				await this.store.putSealed(KEYS.messagingConnection + existing.id, MessagingConnectionSchema, {
-					...existing,
-					name: guildName ?? existing.name,
-					guildName: guildName ?? existing.guildName,
-					ownerDiscordId,
-					updatedAt: now,
-				});
-			}
+			await this.store.putSealed(KEYS.messagingConnection + existing.id, MessagingConnectionSchema, next);
 
-			return (await this.publicConnections()).find((connection) => connection.id === existing.id) ?? this.publicConnection(existing);
+			return this.publicConnection(next);
 		}
 
 		const connection: MessagingConnection = {
 			kind: "discord",
 			id: newId("con"),
-			name: guildName ?? "Discord",
-			guildId,
-			guildName,
-			ownerDiscordId,
+			name: input.guildName ?? "Discord",
+			guildId: input.guildId,
+			guildName: input.guildName,
+			installerDiscordId: input.installerDiscordId,
+			ownerUserId: input.ownerUserId,
+			scope: input.scope,
 			createdAt: now,
 			updatedAt: now,
 		};
@@ -547,7 +537,8 @@ export class Hub extends RpcObject {
 		readonly apiKeyId: string;
 		readonly apiSecret: string;
 		readonly fromNumber: string;
-		readonly ownerNumber?: string;
+		readonly ownerUserId: string;
+		readonly scope: ConnectionScope;
 	}): Promise<PublicMessagingConnection> {
 		const now = Date.now();
 		const connection: MessagingConnection = {
@@ -557,7 +548,8 @@ export class Hub extends RpcObject {
 			apiKeyId: input.apiKeyId,
 			apiSecret: input.apiSecret,
 			fromNumber: input.fromNumber,
-			ownerNumber: input.ownerNumber,
+			ownerUserId: input.ownerUserId,
+			scope: input.scope,
 			webhookToken: newId("whk", 24),
 			createdAt: now,
 			updatedAt: now,
@@ -576,7 +568,6 @@ export class Hub extends RpcObject {
 			readonly apiKeyId?: string;
 			readonly apiSecret?: string;
 			readonly fromNumber?: string;
-			readonly ownerNumber?: string;
 		},
 	): Promise<PublicMessagingConnection> {
 		const existing = await this.connection(id);
@@ -588,21 +579,22 @@ export class Hub extends RpcObject {
 			apiKeyId: input.apiKeyId || existing.apiKeyId,
 			apiSecret: input.apiSecret || existing.apiSecret,
 			fromNumber: input.fromNumber || existing.fromNumber,
-			ownerNumber: input.ownerNumber ?? existing.ownerNumber,
 			updatedAt: Date.now(),
 		};
 
-		if (id === LEGACY_IMESSAGE) {
-			await this.store.putSealed(KEYS.messaging + "imessage", MessagingConfigSchema, {
-				kind: "imessage",
-				apiKeyId: next.apiKeyId,
-				apiSecret: next.apiSecret,
-				fromNumber: next.fromNumber,
-				ownerNumber: next.ownerNumber,
-			});
-		} else {
-			await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
-		}
+		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+
+		return this.publicConnection(next);
+	}
+
+	/** Change whether a connection serves the whole server or only its owner. */
+	async setConnectionScope(id: string, scope: ConnectionScope): Promise<PublicMessagingConnection> {
+		const existing = await this.connection(id);
+
+		if (!existing) throw botError("That connection does not exist.");
+		const next: MessagingConnection = { ...existing, scope, updatedAt: Date.now() };
+
+		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
 
 		return this.publicConnection(next);
 	}
@@ -614,11 +606,7 @@ export class Hub extends RpcObject {
 		const trimmed = name.trim().slice(0, 80);
 
 		if (!trimmed) throw botError("Give the connection a name.");
-		const next = { ...existing, name: trimmed, updatedAt: Date.now() };
-
-		if (id === LEGACY_DISCORD || id === LEGACY_IMESSAGE) {
-			throw botError("Legacy connections cannot be renamed. Remove and reconnect it.");
-		}
+		const next: MessagingConnection = { ...existing, name: trimmed, updatedAt: Date.now() };
 
 		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
 
@@ -630,19 +618,13 @@ export class Hub extends RpcObject {
 		const existing = await this.connection(id);
 
 		if (!existing) throw botError("That connection does not exist.");
-		const bindings = await this.channels();
-		const channels = bindings
-			.filter((binding) =>
-				binding.connectionId === id ||
-				(!binding.connectionId && binding.provider === existing.kind),
-			)
+		const channels = (await this.channels())
+			.filter((binding) => binding.connectionId === id)
 			.map((binding) => binding.externalId);
 
 		for (const channel of channels) await this.unbind(channel);
 
-		if (id === LEGACY_DISCORD) await this.store.remove(KEYS.messaging + "discord");
-		else if (id === LEGACY_IMESSAGE) await this.store.remove(KEYS.messaging + "imessage");
-		else await this.store.remove(KEYS.messagingConnection + id);
+		await this.store.remove(KEYS.messagingConnection + id);
 
 		this.track("connection_removed", { provider: existing.kind });
 
@@ -657,38 +639,33 @@ export class Hub extends RpcObject {
 	async webhookToken(id: string): Promise<string | undefined> {
 		const connection = await this.connection(id);
 
-		return connection?.kind === "imessage" && connection.webhookToken ? connection.webhookToken : undefined;
+		return connection?.kind === "imessage" ? connection.webhookToken : undefined;
 	}
 
 	private imessagePublic(
 		connection: Extract<MessagingConnection, { kind: "imessage" }>,
 	): PublicImessageConnection {
-		return connection.webhookToken
-			? {
-					fromNumber: connection.fromNumber,
-					ownerNumber: connection.ownerNumber,
-					webhookToken: connection.webhookToken,
-				}
-			: {
-					fromNumber: connection.fromNumber,
-					ownerNumber: connection.ownerNumber,
-				};
+		return { fromNumber: connection.fromNumber, webhookToken: connection.webhookToken };
 	}
 
 	private publicConnection(connection: MessagingConnection): PublicMessagingConnection {
+		const common = {
+			id: connection.id,
+			name: connection.name,
+			scope: connection.scope,
+			ownerUserId: connection.ownerUserId,
+			createdAt: connection.createdAt,
+		};
+
 		return connection.kind === "discord"
 			? {
-					id: connection.id,
+					...common,
 					kind: "discord",
-					name: connection.name,
-					createdAt: connection.createdAt,
 					discord: { guildId: connection.guildId, guildName: connection.guildName },
 				}
 			: {
-					id: connection.id,
+					...common,
 					kind: "imessage",
-					name: connection.name,
-					createdAt: connection.createdAt,
 					imessage: this.imessagePublic(connection),
 				};
 	}
@@ -701,69 +678,29 @@ export class Hub extends RpcObject {
 
 	/** The surface a bound conversation is on. */
 	private async providerForBinding(binding: ChannelBinding): Promise<MessagingProvider> {
-		if (binding.connectionId) {
-			const connection = await this.connection(binding.connectionId);
+		const connection = binding.connectionId ? await this.connection(binding.connectionId) : undefined;
 
-			if (connection) return await this.providerForConnection(connection);
-		}
-
-		const connections = (await this.connections()).filter((connection) => connection.kind === binding.provider);
-		const legacy = connections.find(
-			(connection) =>
-				connection.id ===
-				(binding.provider === "discord" ? LEGACY_DISCORD : LEGACY_IMESSAGE),
-		);
-
-		// An old binding belongs to the connection that existed before a server
-		// could have more than one.
-		if (legacy) return await this.providerForConnection(legacy);
-		if (connections.length === 1 && connections[0]) return await this.providerForConnection(connections[0]);
+		if (connection) return await this.providerForConnection(connection);
 
 		throw botError((binding.provider === "discord" ? "Discord" : "iMessage") + " is not configured for this server.");
 	}
 
-	/** The connection a message arrived through, falling back for old payloads. */
+	/** The connection a message arrived through. */
 	private async connectionForMessage(message: InboundMessage): Promise<MessagingConnection | undefined> {
-		if (message.connectionId) {
-			const connection = await this.connection(message.connectionId);
-
-			if (connection) return connection;
-		}
-
+		if (message.connectionId) return await this.connection(message.connectionId);
 		const connections = (await this.connections()).filter((connection) => connection.kind === message.provider);
 
-		if (connections.length === 1) return connections[0];
-
-		// A guild id. Old Discord messages carry no connection id, so use the
-		// guild once the gateway is upgraded.
-		return connections.find(
-			(connection) =>
-				connection.kind === "discord" &&
-				(connection.guildId === message.guildId || connection.guildId === message.channel),
-		);
+		return connections.length === 1 ? connections[0] : undefined;
 	}
 
-	/**
-	 * Whether the sender speaks with the owner's authority.
-	 *
-	 * The Discord member who connected the guild is the owner. iMessage has no
-	 * roles, so each connection's owner number is the identity that may act as
-	 * owner; anyone else is granted access like an ordinary member.
-	 */
-	private async isOwner(
-		message: InboundMessage,
-		connection: MessagingConnection | undefined,
-		policy: ServerPolicy,
-	): Promise<boolean> {
-		if (!connection) return false;
-		if (connection.kind === "discord") {
-			return (
-				message.author.id === connection.ownerDiscordId ||
-				(connection.id === LEGACY_DISCORD && message.author.id === policy.ownerDiscordId)
-			);
-		}
+	/** Send a plain text from a connection to an address that may not be bound. */
+	async sendDirect(connectionId: string, to: string, text: string): Promise<void> {
+		const connection = await this.connection(connectionId);
 
-		return connection.ownerNumber !== undefined && sameNumber(message.author.id, connection.ownerNumber);
+		if (!connection) throw botError("That connection does not exist.");
+		const provider = await this.providerForConnection(connection);
+
+		await provider.send({ channel: to, text });
 	}
 
 	// --- Inbound --------------------------------------------------------------
@@ -771,8 +708,10 @@ export class Hub extends RpcObject {
 	/**
 	 * Check, record, and publish one inbound message.
 	 *
-	 * Returns false when the message is not for the agent: the sender may not
-	 * invoke it, the conversation is not open, or the message is a repeat.
+	 * Returns false when the message is not for the agent: the sender is not
+	 * linked to a console user, a personal connection does not belong to them,
+	 * the policy does not let them invoke the conversation, the conversation is
+	 * not open, or the message is a repeat.
 	 */
 	async ingest(message: InboundMessage): Promise<boolean> {
 		const connection = await this.connectionForMessage(message);
@@ -780,16 +719,21 @@ export class Hub extends RpcObject {
 		if (!connection) return false;
 		const received: InboundMessage = { ...message, connectionId: connection.id };
 		const policy = await this.policy();
-		const owner = await this.isOwner(received, connection, policy);
-		const permissions = owner
-			? ownerPermissions()
-			: permissionsFor(
-					policy,
-					{ id: received.author.id, name: received.author.name, roles: received.author.roles ?? [] },
-					received.channel,
-				);
+		const userId = await this.userFor(received.provider, received.author.id);
+		const owner = userId !== undefined && userId === (await this.ownerId());
 
-		if (!owner && (!permissions.invoke || !canUseChannel(permissions, received.channel))) return false;
+		// A personal connection is one person's own line: a sender whose identity
+		// is not linked to its owner is not heard at all.
+		if (connection.scope === "personal" && (userId === undefined || userId !== connection.ownerUserId)) return false;
+
+		const role = owner
+			? roleFor(policy, "owner")
+			: connection.scope === "personal"
+				? resolveRole(policy, { userId })
+				: resolveRole(policy, { userId, subjects: this.subjectsFor(connection, received) });
+		const rules = speakerRules(policy, role, received.channel);
+
+		if (!mayInvoke(rules, received.channel)) return false;
 
 		let binding = await this.binding(received.channel);
 
@@ -805,21 +749,17 @@ export class Hub extends RpcObject {
 				received.channelName ?? received.author.name,
 			);
 			await this.putBinding(binding);
-		} else if (!binding.connectionId) {
-			// An old binding from before multi-connection support belongs to the
-			// connection that just delivered the message.
-			binding = { ...binding, connectionId: connection.id, provider: connection.kind };
-			await this.putBinding(binding);
 		}
 
 		if (!binding.enabled || received.outbound === true) return false;
 
-		await this.store.putPlain(KEYS.principal + received.channel, PrincipalRecordSchema, {
+		await this.store.putPlain(KEYS.principal + received.channel, PrincipalSchema, {
 			channel: received.channel,
 			authorId: received.author.id,
 			name: received.author.name,
-			roles: [...(received.author.roles ?? [])],
-			permissions,
+			userId,
+			roleId: role.id,
+			rules,
 			updatedAt: Date.now(),
 		});
 		await this.clearTriggerPrincipals(received.channel);
