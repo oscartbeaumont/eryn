@@ -97,3 +97,15 @@ export async function verify<T>(token: string | undefined, secret: string): Prom
 		return undefined;
 	}
 }
+
+/** Compare two secrets without leaking where they first differ. */
+export function sameSecret(expected: string, given: string | null | undefined): boolean {
+	if (!given) return false;
+	let mismatch = expected.length ^ given.length;
+
+	for (let index = 0; index < Math.max(expected.length, given.length); index++) {
+		mismatch |= (expected.charCodeAt(index) || 0) ^ (given.charCodeAt(index) || 0);
+	}
+
+	return mismatch === 0;
+}

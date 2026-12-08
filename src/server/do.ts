@@ -1,0 +1,797 @@
+/**
+ * One Eryn server: settings, inference credentials, MCP links, plugins, and the
+ * OpenCode host. Messaging lives in Hub; this object decides what the agent
+ * can do and where its files are, and is the one path every inbound message
+ * takes on its way to the agent.
+ */
+
+import { capture } from "../analytics.ts";
+import type { AnalyticsValue } from "../analytics.ts";
+import { DEFAULT_MODEL, KEYS, configuredOrigin, log, optional } from "../config.ts";
+import { sameSecret } from "../crypto.ts";
+import { newId } from "../core/ids.ts";
+import { SERVER_ROOT } from "../core/paths.ts";
+import type { PermissionOverrides, RoleMapping, RoleProfile, ServerPolicy } from "../core/policy.ts";
+import { McpLinkSchema, PluginRecordSchema, ProviderConnectionSchema, ServerSettingsSchema } from "../core/schema.ts";
+import type {
+	InboundMessage,
+	McpLink,
+	PluginRecord,
+	ProviderKind,
+	PublicLink,
+	PublicPlugin,
+	ServerSettings,
+} from "../core/schema.ts";
+import { recordStore } from "../core/store.ts";
+import type { RecordStore } from "../core/store.ts";
+import { discordRest } from "../discord/api.ts";
+import { botError, describeError } from "../errors.ts";
+import type { MessagingStatus } from "../hub/do.ts";
+import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, testLink } from "../mcp/links.ts";
+import type { LinkStore } from "../mcp/links.ts";
+import { probeServer } from "../mcp/probe.ts";
+import { PendingMcpAuthSchema } from "../mcp/types.ts";
+import { fromObject } from "../platform/clients.ts";
+import { RpcObject } from "../platform/object.ts";
+import { parseWebhook } from "../providers/imessage.ts";
+import type { ChannelRef } from "../providers/types.ts";
+import { ServerAgent } from "./agent.ts";
+import type { ApprovalField } from "./approvals.ts";
+import { PendingOAuthSchema, ProjectSchema } from "./models.ts";
+import type { Conversation, PendingOAuth, Project } from "./models.ts";
+import { seedServer } from "./seed.ts";
+
+const AWAKE_MS = 2 * 60_000;
+
+/** How long after its last call a server with a live host counts as busy. */
+const BUSY_MS = 5 * 60_000;
+
+export interface ServerStatus {
+	readonly server: ServerSettings;
+	readonly ready: boolean;
+	readonly providers: ReadonlyArray<{ readonly integrationID: string; readonly method: string }>;
+	readonly messaging: MessagingStatus & { readonly webhookUrl?: string };
+	readonly mcp: ReadonlyArray<{ readonly name: string; readonly status: string; readonly error?: string }>;
+	readonly policy: ServerPolicy;
+}
+
+export interface Automation {
+	readonly channelId: string;
+	readonly channelName?: string;
+	readonly id: string;
+	readonly name: string;
+	readonly status: string;
+	readonly runCount: number;
+}
+
+export interface LinkInput {
+	readonly name: string;
+	readonly url: string;
+	readonly token?: string;
+	readonly elicitation?: McpLink["elicitation"];
+}
+
+export interface PolicyInput {
+	readonly defaultProfileId?: string;
+	readonly roles?: readonly RoleMapping[];
+	readonly profiles?: readonly RoleProfile[];
+	readonly channelOverrides?: Readonly<Record<string, PermissionOverrides>>;
+}
+
+export interface SendBlueInput {
+	readonly apiKeyId: string;
+	readonly apiSecret: string;
+	readonly fromNumber: string;
+	readonly ownerNumber: string;
+}
+
+/** The bound guild's channels and roles, for the settings page's pickers. */
+export interface DiscordDirectory {
+	readonly channels: readonly ChannelRef[];
+	readonly roles: readonly ChannelRef[];
+}
+
+/** Whether a link name is safe as an MCP server name. */
+function serverName(value: string): string {
+	return value.trim().toLowerCase().replaceAll(/[^a-z0-9._-]+/g, "-").replaceAll(/^-+|-+$/g, "").slice(0, 48);
+}
+
+function publicLink(link: McpLink): PublicLink {
+	const { token: _token, oauth: _oauth, ...rest } = link;
+
+	return rest;
+}
+
+function publicPlugin(plugin: PluginRecord): PublicPlugin {
+	const { code: _code, ...rest } = plugin;
+
+	return rest;
+}
+
+async function sha256(value: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+
+	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export class Server extends RpcObject {
+	private readonly serverId: string;
+	private readonly store: RecordStore;
+	private readonly agent: ServerAgent;
+	private inFlight = 0;
+	private lastActivityAt = Date.now();
+
+	constructor(state: DurableObjectState, env: Env) {
+		super(state, env);
+		this.serverId = state.id.name ?? "";
+		this.store = recordStore(state.storage, env.ENCRYPTION_KEY);
+		this.agent = new ServerAgent({
+			env,
+			storage: state.storage,
+			serverId: this.serverId,
+			origin: () => this.origin,
+			conversations: async () => await this.conversations(),
+			saveProject: async (project) => {
+				await this.store.putPlain(KEYS.project + project.channelId, ProjectSchema, project);
+			},
+			settings: async () => await this.settings(),
+			connections: async () => await this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
+			links: async () => await this.linksForHost(),
+			plugins: async () => await this.store.listSealed(KEYS.plugin, PluginRecordSchema),
+		});
+	}
+
+	/** Count calls in flight, so a restart waits for a quiet moment. */
+	protected override async around<T>(run: () => Promise<T>): Promise<T> {
+		await this.knownOrigin();
+		this.inFlight += 1;
+
+		try {
+			return await run();
+		} finally {
+			this.inFlight -= 1;
+			this.lastActivityAt = Date.now();
+		}
+	}
+
+	override async alarm(): Promise<void> {
+		await this.knownOrigin();
+
+		if (this.restartPending) {
+			// A turn may still be running inside the host. Wait for the object to
+			// be quiet before resetting into the new deploy.
+			if (this.inFlight > 0 || (this.agent.hasHost() && Date.now() - this.lastActivityAt < BUSY_MS)) {
+				await this.ctx.storage.setAlarm(Date.now() + 5_000);
+
+				return;
+			}
+
+			await this.agent.close().catch(() => undefined);
+
+			return await super.alarm();
+		}
+
+		if ((await this.hub().channels()).length > 0) {
+			await this.agent.wake().catch((error: unknown) => log("server", "could not wake the host: " + describeError(error)));
+		}
+
+		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
+	}
+
+	// --- State ---------------------------------------------------------------
+
+	private hub() {
+		return fromObject(this.env).hub(this.serverId);
+	}
+
+	/** Coarse product analytics for this server; never blocks the call. */
+	private track(event: string, properties: Record<string, AnalyticsValue> = {}): void {
+		this.ctx.waitUntil(capture(this.env, event, properties, { serverId: this.serverId }));
+	}
+
+	private async settings(): Promise<ServerSettings> {
+		return (
+			(await this.store.plain(KEYS.server, ServerSettingsSchema)) ?? {
+				id: this.serverId,
+				name: "Eryn",
+				ownerId: "",
+				model: DEFAULT_MODEL,
+				createdAt: 0,
+				updatedAt: 0,
+			}
+		);
+	}
+
+	private linkStore(): LinkStore {
+		return {
+			links: async () => await this.store.listSealed(KEYS.link, McpLinkSchema),
+			getLink: async (id) => await this.store.sealed(KEYS.link + id, McpLinkSchema),
+			putLink: async (link) => {
+				await this.store.putSealed(KEYS.link + link.id, McpLinkSchema, link);
+			},
+			authAttempts: async () => await this.store.listSealed(KEYS.mcpAuth, PendingMcpAuthSchema),
+			putAuthAttempt: async (attempt) => {
+				await this.store.putSealed(KEYS.mcpAuth + attempt.attemptId, PendingMcpAuthSchema, attempt);
+			},
+			removeAuthAttempt: async (id) => {
+				await this.store.remove(KEYS.mcpAuth + id);
+			},
+		};
+	}
+
+	private async linksForHost(): Promise<McpLink[]> {
+		return await refreshLinks(this.linkStore(), await this.store.listSealed(KEYS.link, McpLinkSchema));
+	}
+
+	private publicOrigin(): string {
+		const origin = this.origin ?? configuredOrigin(this.env);
+
+		if (!origin) throw botError("Eryn does not know its public URL yet. Open the site once.");
+
+		return origin;
+	}
+
+	// --- Server --------------------------------------------------------------
+
+	async init(id: string, name: string, ownerId: string): Promise<ServerSettings> {
+		const now = Date.now();
+		const existing = await this.store.plain(KEYS.server, ServerSettingsSchema);
+		const settings = {
+			id,
+			name,
+			ownerId,
+			model: existing?.model ?? DEFAULT_MODEL,
+			createdAt: existing?.createdAt ?? now,
+			updatedAt: now,
+		};
+
+		await this.store.putPlain(KEYS.server, ServerSettingsSchema, settings);
+		await seedServer(this.ctx.storage, this.serverId);
+		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
+
+		return settings;
+	}
+
+	async wake(): Promise<{ ready: boolean }> {
+		await this.agent.wake().catch((error: unknown) => log("server", describeError(error)));
+		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
+
+		return { ready: this.agent.ready() };
+	}
+
+	async status(): Promise<ServerStatus> {
+		const [settings, connections, conversations, messaging, policy] = await Promise.all([
+			this.settings(),
+			this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
+			this.hub().channels(),
+			this.hub().messagingStatus(),
+			this.policy(),
+		]);
+
+		if (conversations.length > 0 && !this.agent.hasHost()) {
+			await this.agent.wake().catch((error: unknown) => log("server", "could not start the host: " + describeError(error)));
+		}
+
+		const mcp: Array<ServerStatus["mcp"][number]> = [];
+
+		if (this.agent.hasHost()) {
+			try {
+				const host = await this.agent.ensureHost();
+
+				for (const entry of (await host.mcp.list()).data) {
+					const failure = "error" in entry.status && typeof entry.status.error === "string" ? entry.status.error : undefined;
+
+					mcp.push({ name: entry.name, status: entry.status.status, error: failure });
+				}
+			} catch (error) {
+				log("server", "could not list MCP servers: " + describeError(error));
+			}
+		}
+
+		const secret = await this.webhookSecret();
+
+		return {
+			server: settings,
+			ready: this.agent.hasHost(),
+			providers: connections.map((entry) => ({ integrationID: entry.integrationID, method: entry.method })),
+			messaging: {
+				...messaging,
+				webhookUrl: secret && this.origin ? this.origin + "/webhooks/sendblue/" + this.serverId + "?token=" + secret : undefined,
+			},
+			mcp,
+			policy,
+		};
+	}
+
+	async rename(name: string): Promise<ServerSettings> {
+		const settings = await this.settings();
+		const next = { ...settings, name: name.trim().slice(0, 80) || settings.name, updatedAt: Date.now() };
+
+		await this.store.putPlain(KEYS.server, ServerSettingsSchema, next);
+		this.track("server_renamed");
+
+		return next;
+	}
+
+	async setModel(model: string): Promise<void> {
+		const settings = await this.settings();
+
+		await this.store.putPlain(KEYS.server, ServerSettingsSchema, { ...settings, model, updatedAt: Date.now() });
+		await this.agent.refreshModels().catch(() => undefined);
+		const slash = model.indexOf("/");
+
+		this.track("model_selected", { provider: slash > 0 ? model.slice(0, slash) : undefined, model });
+	}
+
+	async reset(): Promise<number> {
+		const removed = await this.store.removePrefix(KEYS.fs);
+
+		await this.store.removePrefix(KEYS.workspaceSeed);
+		await seedServer(this.ctx.storage, this.serverId);
+		this.track("files_reset", { files_removed: removed });
+
+		return removed;
+	}
+
+	// --- Inference -----------------------------------------------------------
+
+	/** The models the host's connected providers offer, as \`provider/model\` ids. */
+	async models(): Promise<Array<{ id: string; name: string }>> {
+		const host = await this.agent.ensureHost();
+		const listed = await host.model.list({ location: { directory: SERVER_ROOT } });
+
+		return listed.data.map((model) => ({ id: model.providerID + "/" + model.modelID, name: model.name }));
+	}
+
+	async connectProvider(integrationID: string, key: string): Promise<void> {
+		const host = await this.agent.ensureHost();
+
+		try {
+			await host.integration.connect.key({ integrationID, key, location: { directory: SERVER_ROOT } });
+		} catch (error) {
+			throw botError("That key was not accepted: " + describeError(error));
+		}
+
+		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { integrationID, method: "key", key });
+		this.track("inference_connected", { provider: integrationID });
+	}
+
+	async disconnect(integrationID: string): Promise<void> {
+		await this.store.remove(KEYS.provider + integrationID);
+		// Remove the credential from the host too. Disconnecting has to revoke,
+		// not just forget: the sealed key otherwise keeps working.
+		await this.agent.forgetCredential(integrationID).catch((error: unknown) => {
+			log("server", "could not forget the credential: " + describeError(error));
+		});
+		this.track("inference_disconnected", { provider: integrationID });
+	}
+
+	async oauthAttempt(attemptID: string): Promise<PendingOAuth | undefined> {
+		const pending = await this.store.plain(KEYS.pendingOAuth, PendingOAuthSchema);
+
+		return pending?.attemptID === attemptID ? pending : undefined;
+	}
+
+	async oauthStart(integrationID: string, methodID?: string): Promise<PendingOAuth> {
+		const host = await this.agent.ensureHost();
+
+		try {
+			const attempt = await host.integration.oauth.connect({
+				integrationID,
+				methodID: methodID ?? "oauth",
+				location: { directory: SERVER_ROOT },
+			});
+			const pending = {
+				integrationID,
+				attemptID: attempt.data.attemptID,
+				url: attempt.data.url,
+				instructions: attempt.data.instructions,
+				mode: attempt.data.mode,
+				createdAt: Date.now(),
+			};
+
+			await this.store.putPlain(KEYS.pendingOAuth, PendingOAuthSchema, pending);
+
+			return pending;
+		} catch (error) {
+			throw botError("That sign-in could not be started: " + describeError(error));
+		}
+	}
+
+	/** Whether a device-code sign-in has finished. */
+	async oauthStatus(integrationID: string, attemptID: string): Promise<{ status: string; message?: string }> {
+		const host = await this.agent.ensureHost();
+
+		try {
+			const status = await host.integration.oauth.status({ integrationID, attemptID, location: { directory: SERVER_ROOT } });
+
+			if (status.data.status === "complete") await this.finishOAuth(integrationID);
+
+			return { status: status.data.status, message: status.data.status === "failed" ? status.data.message : undefined };
+		} catch (error) {
+			throw botError("That sign-in status could not be read: " + describeError(error));
+		}
+	}
+
+	async oauthComplete(integrationID: string, attemptID: string, code?: string): Promise<void> {
+		const host = await this.agent.ensureHost();
+
+		try {
+			await host.integration.oauth.complete({ integrationID, attemptID, code, location: { directory: SERVER_ROOT } });
+			await this.finishOAuth(integrationID);
+		} catch (error) {
+			throw botError("That sign-in could not be completed: " + describeError(error));
+		}
+	}
+
+	async oauthCancel(integrationID: string, attemptID: string): Promise<void> {
+		const host = await this.agent.ensureHost();
+
+		await host.integration.oauth.cancel({ integrationID, attemptID, location: { directory: SERVER_ROOT } }).catch(() => undefined);
+		await this.store.remove(KEYS.pendingOAuth);
+	}
+
+	private async finishOAuth(integrationID: string): Promise<void> {
+		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { integrationID, method: "oauth", key: "" });
+		await this.store.remove(KEYS.pendingOAuth);
+		this.track("inference_connected", { provider: integrationID, method: "oauth" });
+	}
+
+	// --- MCP links -----------------------------------------------------------
+
+	async links(): Promise<PublicLink[]> {
+		return (await this.linksForHost()).map(publicLink);
+	}
+
+	/**
+	 * Link an MCP server. One that answers with a Bearer challenge starts an
+	 * OAuth sign-in instead, and the returned URL is where the browser goes.
+	 */
+	async addLink(input: LinkInput): Promise<{ signIn?: string }> {
+		const name = serverName(input.name);
+
+		if (!name || name === "eryn") throw botError('Choose a name other than "eryn".');
+
+		if (!URL.canParse(input.url)) throw botError("That URL is not valid.");
+		if (new URL(input.url).protocol !== "https:") throw botError("An MCP server must use HTTPS.");
+
+		const probe = await probeServer({ url: input.url, token: input.token });
+
+		if (!probe.ok && probe.needsAuth && !input.token) {
+			try {
+				const started = await beginAuthorization({
+					store: this.linkStore(),
+					env: this.env,
+					serverId: this.serverId,
+					origin: this.publicOrigin(),
+					name,
+					url: input.url,
+					elicitation: input.elicitation,
+					resourceMetadataUrl: probe.resourceMetadataUrl,
+					scope: probe.scope,
+				});
+
+				this.track("mcp_oauth_started");
+
+				return { signIn: started.startUrl };
+			} catch (error) {
+				throw botError(describeError(error));
+			}
+		}
+
+		if (!probe.ok) throw botError(probe.error ?? "The MCP server did not answer.");
+
+		const link: McpLink = {
+			id: newId("mcp"),
+			name,
+			url: input.url,
+			token: input.token,
+			elicitation: input.elicitation,
+			createdAt: Date.now(),
+		};
+
+		await this.store.putSealed(KEYS.link + link.id, McpLinkSchema, link);
+		this.track("mcp_link_added");
+
+		return {};
+	}
+
+	async testLink(id: string): Promise<void> {
+		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
+
+		if (!link) throw botError("That link does not exist.");
+		const result = await testLink(await refreshLink(this.linkStore(), link));
+
+		if (!result.ok) throw botError(result.error ?? "The MCP server did not answer.");
+	}
+
+	async removeLink(id: string): Promise<void> {
+		await this.store.remove(KEYS.link + id);
+		this.track("mcp_link_removed");
+	}
+
+	/** Where the browser goes to sign in to an MCP server. */
+	async linkSignInUrl(attemptId: string): Promise<string> {
+		const attempt = await this.store.sealed(KEYS.mcpAuth + attemptId, PendingMcpAuthSchema);
+
+		if (!attempt?.authorizationUrl || attempt.status !== "pending") throw botError("That sign-in is no longer available.");
+
+		return attempt.authorizationUrl;
+	}
+
+	/** Finish an MCP sign-in with what the authorization server sent back. */
+	async completeLinkSignIn(attemptId: string, code?: string, error?: string): Promise<void> {
+		const attempt = await this.store.sealed(KEYS.mcpAuth + attemptId, PendingMcpAuthSchema);
+
+		if (!attempt) throw botError("That sign-in is no longer available.");
+		const result = await finishAuthorization(this.linkStore(), attempt, { code, error });
+
+		if (result.status !== "complete") throw botError(result.message ?? "The sign-in did not complete.");
+		this.track("mcp_link_added");
+		this.track("mcp_oauth_completed");
+	}
+
+	// --- Plugins -------------------------------------------------------------
+
+	async plugins(): Promise<PublicPlugin[]> {
+		return (await this.store.listSealed(KEYS.plugin, PluginRecordSchema)).map(publicPlugin);
+	}
+
+	async addPlugin(name: string, code: string, allowNetwork: boolean): Promise<PublicPlugin> {
+		const now = Date.now();
+		const plugin: PluginRecord = {
+			id: newId("plg"),
+			name: name.trim().slice(0, 60) || "Plugin",
+			version: (await sha256(code + (allowNetwork ? ":network" : ""))).slice(0, 16),
+			enabled: true,
+			allowNetwork,
+			code,
+			createdAt: now,
+			updatedAt: now,
+		};
+
+		await this.store.putSealed(KEYS.plugin + plugin.id, PluginRecordSchema, plugin);
+		this.track("plugin_added", { allow_network: allowNetwork });
+
+		return publicPlugin(plugin);
+	}
+
+	async removePlugin(id: string): Promise<void> {
+		await this.store.remove(KEYS.plugin + id);
+		this.track("plugin_removed");
+	}
+
+	async togglePlugin(id: string, enabled: boolean): Promise<void> {
+		const plugin = await this.store.sealed(KEYS.plugin + id, PluginRecordSchema);
+
+		if (!plugin) throw botError("That plugin does not exist.");
+		await this.store.putSealed(KEYS.plugin + id, PluginRecordSchema, { ...plugin, enabled, updatedAt: Date.now() });
+		this.track("plugin_toggled", { enabled });
+	}
+
+	// --- Conversations -------------------------------------------------------
+
+	/** Every bound conversation, joined with the agent's project for it. */
+	async conversations(): Promise<Conversation[]> {
+		const [bindings, projects] = await Promise.all([
+			this.hub().channels(),
+			this.store.listPlain(KEYS.project, ProjectSchema),
+		]);
+		const byChannel = new Map(projects.map((project) => [project.channelId, project]));
+
+		return bindings.map((binding) => ({
+			...byChannel.get(binding.externalId),
+			channelId: binding.externalId,
+			provider: binding.provider,
+			name: binding.name,
+		}));
+	}
+
+	private async project(channelId: string): Promise<Project | undefined> {
+		return await this.store.plain(KEYS.project + channelId, ProjectSchema);
+	}
+
+	async attach(provider: ProviderKind, channelId: string, name?: string): Promise<void> {
+		const binding = await this.hub().bind(provider, channelId, name);
+
+		await this.agent.attachChannel({ channelId, provider, name: binding.name });
+		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
+		this.track("channel_attached", { provider });
+	}
+
+	async detach(channelId: string): Promise<void> {
+		const project = await this.project(channelId);
+
+		await this.store.remove(KEYS.project + channelId);
+		await this.hub().unbind(channelId);
+		if (project) await this.agent.detach(project).catch(() => undefined);
+		this.track("channel_detached");
+	}
+
+	async interrupt(channelId: string): Promise<boolean> {
+		return await this.agent.interrupt(channelId);
+	}
+
+	async compact(channelId: string): Promise<boolean> {
+		return await this.agent.compact(channelId);
+	}
+
+	async command(channelId: string, name: string, text: string): Promise<boolean> {
+		return await this.agent.command(channelId, name, text);
+	}
+
+	async commands(channelId: string): Promise<Array<{ name: string; description?: string }>> {
+		return await this.agent.commands(channelId);
+	}
+
+	async automations(): Promise<Automation[]> {
+		const host = await this.agent.ensureHost();
+		const automations: Automation[] = [];
+
+		for (const conversation of await this.conversations()) {
+			if (!conversation.sessionID) continue;
+			const listed = await host.experimental.automation.list({ sessionID: conversation.sessionID }).catch(() => []);
+
+			for (const automation of listed) {
+				automations.push({
+					channelId: conversation.channelId,
+					channelName: conversation.name,
+					id: automation.id,
+					name: automation.name,
+					status: automation.status,
+					runCount: automation.runCount,
+				});
+			}
+		}
+
+		return automations;
+	}
+
+	async automationAction(automationID: string, action: "pause" | "resume" | "delete"): Promise<void> {
+		const automation = (await this.agent.ensureHost()).experimental.automation;
+
+		try {
+			await automation[action]({ automationID });
+		} catch (error) {
+			throw botError(describeError(error));
+		}
+	}
+
+	// --- Inbound and approvals -----------------------------------------------
+
+	/**
+	 * The one path every normalised inbound message takes, whatever surface it
+	 * came from.
+	 *
+	 * An approval or form answer is consumed first, so it never reaches the event
+	 * log or the agent. Hub then checks access, records the message, and
+	 * publishes it to the agent's MCP watch. Last, a conversation without a
+	 * watch yet is prompted directly; once the watch exists the event drives the
+	 * turn and `prompt` stands down.
+	 */
+	async inbound(message: InboundMessage): Promise<"consumed" | "ignored" | "prompted" | "published"> {
+		if (message.text && (await this.agent.consumeText(message.channel, message.text, message.author.id))) {
+			return "consumed";
+		}
+
+		if (!(await this.hub().ingest(message))) return "ignored";
+
+		return (await this.agent.prompt(message)) ? "prompted" : "published";
+	}
+
+	/** A SendBlue `receive` webhook, already routed to this server by the Worker. */
+	async sendblueWebhook(token: string, payload: unknown): Promise<void> {
+		const secret = await this.webhookSecret();
+
+		if (!secret || !sameSecret(secret, token)) throw botError("Bad webhook token.");
+		const message = parseWebhook(payload);
+
+		// SendBlue retries a slow webhook, so the turn runs after the answer.
+		if (message) {
+			this.ctx.waitUntil(
+				this.inbound(message).catch((error: unknown) => log("server", "could not handle a webhook: " + describeError(error))),
+			);
+		}
+	}
+
+	async approval(approvalId: string, decision: "once" | "always" | "block", userId?: string): Promise<boolean> {
+		return await this.agent.replyApproval(approvalId, decision, userId);
+	}
+
+	async formDefinition(approvalId: string): Promise<{ title: string; fields: readonly ApprovalField[] } | undefined> {
+		return this.agent.formDefinition(approvalId);
+	}
+
+	async formSubmit(approvalId: string, values: Record<string, string>, userId?: string): Promise<boolean> {
+		return await this.agent.submitForm(approvalId, values, userId);
+	}
+
+	// --- Messaging configuration ---------------------------------------------
+
+	/** The SendBlue webhook secret, which only this object holds. */
+	private async webhookSecret(): Promise<string | undefined> {
+		return await this.ctx.storage.get<string>("sendblue:webhook-secret");
+	}
+
+	async setImessage(input: SendBlueInput): Promise<void> {
+		// Keep the existing secret: rotating it would break the webhook already
+		// registered with SendBlue, and the agent would silently stop receiving.
+		const secret = (await this.webhookSecret()) ?? newId("whk", 24);
+
+		await this.hub().setMessaging({ kind: "imessage", ...input });
+		await this.ctx.storage.put("sendblue:webhook-secret", secret);
+		this.track("imessage_connected");
+	}
+
+	/**
+	 * Bind a Discord guild. The Worker calls this only after Discord's OAuth
+	 * flow proved `ownerDiscordId` may manage `guildId`, so that person becomes
+	 * the owner.
+	 */
+	async connectDiscord(guildId: string, guildName: string | undefined, ownerDiscordId: string): Promise<void> {
+		const previous = (await this.hub().messagingStatus()).discord?.guildId;
+
+		await fromObject(this.env).gateway().register(guildId, this.serverId, previous);
+		await this.hub().setMessaging({ kind: "discord", guildId, guildName });
+
+		const policy = await this.policy();
+
+		await this.hub().setPolicy({ ...policy, ownerDiscordId, updatedAt: Date.now() });
+		this.track("discord_connected");
+	}
+
+	/** The bound guild's channels and roles, or nothing when no guild is bound. */
+	async discordDirectory(): Promise<DiscordDirectory> {
+		const guildId = (await this.hub().messagingStatus()).discord?.guildId;
+
+		if (!guildId) return { channels: [], roles: [] };
+		const rest = discordRest(optional(this.env, "DISCORD_BOT_TOKEN") ?? "");
+
+		try {
+			const [channels, roles] = await Promise.all([rest.guildChannels(guildId), rest.guildRoles(guildId)]);
+
+			return {
+				channels: channels
+					.filter((channel) => (channel.type ?? 0) === 0 || (channel.type ?? 0) === 5)
+					.map((channel) => ({ id: channel.id, name: channel.name ?? channel.id })),
+				roles: roles.map((role) => ({ id: role.id, name: role.name })),
+			};
+		} catch (error) {
+			throw botError("Discord could not be reached: " + describeError(error));
+		}
+	}
+
+	// --- Access policy --------------------------------------------------------
+
+	/** The access policy lives in Hub, which checks every inbound message against it. */
+	async policy(): Promise<ServerPolicy> {
+		return await this.hub().policy();
+	}
+
+	async setPolicy(input: PolicyInput): Promise<ServerPolicy> {
+		const current = await this.policy();
+		const profiles = input.profiles ?? current.profiles;
+		const ids = new Set(profiles.map((profile) => profile.id));
+		const roles = input.roles ?? current.roles;
+		const defaultProfileId = input.defaultProfileId || current.defaultProfileId;
+		const missing = roles.find((role) => !ids.has(role.profileId));
+
+		if (missing) throw botError(`The profile "${missing.profileId}" does not exist.`);
+		if (!ids.has(defaultProfileId)) throw botError(`The profile "${defaultProfileId}" does not exist.`);
+		const next: ServerPolicy = {
+			...current,
+			defaultProfileId,
+			profiles,
+			roles,
+			channelOverrides: input.channelOverrides ?? current.channelOverrides,
+			updatedAt: Date.now(),
+		};
+
+		// Decode before storing: the page builds roles from form fields.
+		await this.hub().setPolicy(next);
+		this.track("permission_changed", { roles: roles.length, default_profile: defaultProfileId });
+
+		return next;
+	}
+}
+

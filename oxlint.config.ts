@@ -61,13 +61,18 @@ export default defineConfig({
   overrides: [
     ...(cloudflare.overrides ?? []),
     {
-      // The Workers stream reader is untyped in this project, so every read is
-      // any. The values are checked before use.
-      files: ["src/session/attachments.ts"],
+      // The one dynamic dispatch: every call into a Durable Object arrives at
+      // `RpcObject.invoke` with a method name, so the deploy and origin can
+      // ride along. Callers see each method's real types through `Client<T>`;
+      // only the dispatcher in between handles them as untyped values.
+      files: ["src/platform/rpc.ts", "src/platform/object.ts", "src/platform/rpc.test.ts"],
       rules: {
-        "typescript/no-unsafe-argument": "off",
-        "typescript/no-unsafe-assignment": "off",
-        "typescript/no-unsafe-member-access": "off",
+        // The test awaits a client on purpose, to prove it is not a promise.
+        "typescript/await-thenable": "off",
+        "quality/no-reflect-get": "off",
+        "quality/no-reflect-apply": "off",
+        "quality/no-unknown-returns": "off",
+        "quality/no-chained-type-assertions": "off",
       },
     },
     {

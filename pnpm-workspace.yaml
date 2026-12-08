@@ -22,12 +22,20 @@ minimumReleaseAgeExclude:
   - '@solidjs/compiler-wasm32-wasi@2.0.0'
   - '@solidjs/compiler-win32-x64-msvc@2.0.0'
   - '@solidjs/compiler@2.0.0'
-  - '@solidjs/signals@2.0.0'
+  - '@solidjs/signals@2.0.0 || 2.0.5'
   - '@solidjs/vite-plugin@3.0.1'
-  - '@solidjs/web@2.0.0'
+  - '@solidjs/web@2.0.0 || 2.0.5'
   - cf@1.0.0-rc.1
   - miniflare@5.20261117.0-beta
-  - solid-js@2.0.0
+  - solid-js@2.0.0 || 2.0.5
+  - '@effect/tsgo-darwin-arm64@0.74.2'
+  - '@effect/tsgo-darwin-x64@0.74.2'
+  - '@effect/tsgo-linux-arm64@0.74.2'
+  - '@effect/tsgo-linux-arm@0.74.2'
+  - '@effect/tsgo-linux-x64@0.74.2'
+  - '@effect/tsgo-win32-arm64@0.74.2'
+  - '@effect/tsgo-win32-x64@0.74.2'
+  - '@effect/tsgo@0.74.2'
 
 allowBuilds:
   esbuild: true

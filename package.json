@@ -15,33 +15,33 @@
     "prelint": "cf workers types",
     "lint": "effect-tsgo oxlint --deny-warnings",
     "lint:fix": "effect-tsgo oxlint --fix",
-    "test": "node --experimental-strip-types --test src/bot/*.test.ts src/discord/*.test.ts src/plugins/*.test.ts src/session/*.test.ts"
+    "test": "node --experimental-strip-types --test src/analytics.test.ts src/core/*.test.ts src/server/*.test.ts src/plugins/*.test.ts src/providers/*.test.ts src/platform/*.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
-    "@opencode/client": "2.3.0",
-    "@opencode/core": "2.3.0",
-    "@opencode/plugin": "2.3.0",
-    "@opencode/sdk": "2.3.0",
-    "@opencode/server": "2.3.0",
+    "@opencode/client": "2.4.5",
+    "@opencode/core": "2.4.5",
+    "@opencode/plugin": "2.4.5",
+    "@opencode/sdk": "2.4.5",
+    "@opencode/server": "2.4.5",
     "effect": "4.1.0",
     "jsonc-parser": "3.3.1",
-    "just-bash": "3.6.1"
+    "just-bash": "3.6.2"
   },
   "devDependencies": {
-    "@cloudflare/oxlint-config": "0.1.0",
-    "@cloudflare/vite-plugin": "2.0.0-rc.1",
-    "@effect/tsgo": "0.73.2",
+    "@cloudflare/oxlint-config": "0.2.0",
+    "@cloudflare/vite-plugin": "2.0.0-rc.9",
+    "@effect/tsgo": "0.74.2",
     "@solidjs/vite-plugin": "3.0.1",
-    "@solidjs/web": "2.0.0",
+    "@solidjs/web": "2.0.5",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.6",
-    "cf": "1.0.0-rc.1",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2007",
-    "solid-js": "2.0.0",
+    "@types/node": "^26.6.11",
+    "cf": "1.0.0-rc.7",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "solid-js": "2.0.5",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.4.1"
   }
 }
