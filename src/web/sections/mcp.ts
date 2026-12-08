@@ -1,8 +1,8 @@
-/** The MCP section: linked servers, the catalogue, and custom endpoints. */
+/** The MCP section: linked servers, the catalogue, and each server's sign-in. */
 
 import type { PublicLink } from "../../core/schema.ts";
+import { botError } from "../../errors.ts";
 import { MCP_CATALOGUE, catalogueEntry } from "../../mcp/catalogue.ts";
-import type { ProbeResult } from "../../mcp/probe.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
 import type { Mutable } from "../../mutable.ts";
 import type { LinkInput, LinkUpdate, McpStatusEntry } from "../../server/do.ts";
@@ -43,6 +43,10 @@ function mcpStatusBadge(status: string): Markup {
 	return badge(label);
 }
 
+function scopeBadge(link: PublicLink): Markup {
+	return link.scope === "personal" ? badge("Personal", "info") : badge("Shared");
+}
+
 function rawKey(link: PublicLink): boolean {
 	if (link.prefix !== undefined) return !link.prefix.toLowerCase().startsWith("bearer");
 
@@ -73,11 +77,19 @@ function mcpToggle(data: ServerPageData, link: PublicLink): Markup {
 	return h`<form class="inline" method="post" action="${base(data)}/mcp/toggle"><input type="hidden" name="id" value="${link.id}"><input type="hidden" name="enabled" value="${enabled ? "false" : "true"}"><button class="switch" type="submit" role="switch" aria-checked="${enabled ? "true" : "false"}" aria-label="${enabled ? "Disable" : "Enable"} ${link.title ?? link.name}"><span class="sr-only">${enabled ? "Disable" : "Enable"}</span></button></form>`;
 }
 
+/** A personal link says whether the person looking has connected their own account. */
+function accountState(link: PublicLink): string | undefined {
+	if (link.scope !== "personal") return undefined;
+
+	return "Your account: " + (link.credential === "none" ? "Not connected" : "Connected");
+}
+
 function mcpLinkRow(data: ServerPageData, link: PublicLink): Markup {
 	const enabled = link.enabled !== false;
 	const host = enabled ? data.mcp.find((entry) => entry.name === link.name) : undefined;
+	const account = accountState(link);
 
-	return h`<div class="row mcp-row"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div class="row-main"><div class="row-title"><span class="truncate">${link.title ?? humanize(link.name)}</span>${enabled ? "" : badge("Disabled")}${link.credential === "oauth" ? badge("OAuth", "info") : ""}${host ? mcpStatusBadge(host.status) : ""}</div><div class="row-sub">${link.description ? link.description + " · " : ""}<span class="mono">${link.url}</span>${host?.error ? " · " + host.error : ""}</div></div><div class="row-meta">${mcpToolsLabel(link)}</div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${base(data)}/mcp/${encodeURIComponent(link.id)}">Open</a>${mcpToggle(data, link)}</div></div>`;
+	return h`<div class="row mcp-row"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div class="row-main"><div class="row-title"><span class="truncate">${link.title ?? humanize(link.name)}</span>${scopeBadge(link)}${enabled ? "" : badge("Disabled")}${link.credential === "oauth" && link.scope !== "personal" ? badge("OAuth", "info") : ""}${host ? mcpStatusBadge(host.status) : ""}</div><div class="row-sub">${link.description ? link.description + " · " : ""}<span class="mono">${link.url}</span>${account ? " · " + account : ""}${host?.error ? " · " + host.error : ""}</div></div><div class="row-meta">${mcpToolsLabel(link)}</div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${base(data)}/mcp/${encodeURIComponent(link.id)}">Open</a>${data.viewer.admin ? mcpToggle(data, link) : ""}</div></div>`;
 }
 
 function mcpHostRow(entry: McpStatusEntry, consoleConnected: boolean): Markup {
@@ -113,20 +125,24 @@ function mcpList(data: ServerPageData): Markup {
 				title: query ? "No servers match" : "No MCP servers yet",
 				description: query
 					? "Try another name or URL."
-					: "Connect a well-known server or add any remote MCP endpoint. Servers from OpenCode Console appear here automatically.",
-				action: h`<a class="btn btn-primary btn-sm" href="${base(data)}/mcp/connect">${icon("plus")} Connect a server</a>`,
+					: data.viewer.admin
+						? "Connect a well-known server or add any remote MCP endpoint. Servers from OpenCode Console appear here automatically."
+						: "An admin can add remote MCP servers. Servers from OpenCode Console appear here automatically.",
+				action: data.viewer.admin
+					? h`<a class="btn btn-primary btn-sm" href="${base(data)}/mcp/connect">${icon("plus")} Connect a server</a>`
+					: undefined,
 			})}</div>`;
 
 	const consoleNote = consoleConnected
 		? h`<div class="panel-foot"><span class="hint">Remote MCP servers in your OpenCode Console account are loaded automatically. <a class="btn-link" href="https://opencode.ai/console" target="_blank" rel="noreferrer">Open Console ${icon("external")}</a></span></div>`
-		: h`<div class="panel-foot"><span class="hint">Connect OpenCode Console under <a class="btn-link" href="${serverHref(data.id, "inference")}">Inference</a> to load its remote MCP servers automatically.</span></div>`;
+		: h`<div class="panel-foot"><span class="hint">${data.viewer.admin ? "Connect" : "An admin can connect"} OpenCode Console under <a class="btn-link" href="${serverHref(data.id, "inference")}">Models</a> to load its remote MCP servers automatically.</span></div>`;
 
 	return h`<div class="page-enter stack">${masthead({
 		eyebrow: "Server",
 		title: "MCP servers",
-		description: "Servers that add tools to the agent.",
-		actions: h`${mcpSearchForm(base(data) + "/mcp", data.mcpQuery, "Search servers")}<form class="inline" method="post" action="${base(data)}/mcp/refresh"><button class="btn btn-outline" type="submit">${icon("refresh")} Refresh</button></form><a class="btn btn-primary" href="${base(data)}/mcp/connect">${icon("plus")} Connect</a>`,
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Servers</div><div class="panel-desc">Remote tools the agent can call. Linked servers open for their tools and settings.</div></div><span class="badge">${total}</span></div>${rows}${consoleNote}</section></div>`;
+		description: "MCP servers give the agent extra tools, like searching Linear or reading a Notion page.",
+		actions: h`${mcpSearchForm(base(data) + "/mcp", data.mcpQuery, "Search servers")}${data.viewer.admin ? h`<form class="inline" method="post" action="${base(data)}/mcp/refresh"><button class="btn btn-outline" type="submit">${icon("refresh")} Refresh</button></form><a class="btn btn-primary" href="${base(data)}/mcp/connect">${icon("plus")} Connect</a>` : ""}`,
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Servers</div><div class="panel-desc">A shared server uses one sign-in for everyone. A personal server uses the account of the person who asked.</div></div><span class="badge">${total}</span></div>${rows}${consoleNote}</section></div>`;
 }
 
 function mcpConnectRow(data: ServerPageData, entry: (typeof MCP_CATALOGUE)[number]): Markup {
@@ -163,6 +179,15 @@ function mcpConnect(data: ServerPageData): Markup {
 		? h`<div class="rows">${entries.map((entry) => mcpConnectRow(data, entry))}</div>`
 		: h`<div class="panel-body">${emptyState({ icon: "search", title: "No servers match", description: "Add any remote MCP endpoint with a custom server instead." })}</div>`;
 
+	if (!data.viewer.admin) {
+		return h`<div class="page-enter stack">${masthead({
+			eyebrow: "MCP",
+			title: "Connect a server",
+			description: "Only an admin can add servers to this agent.",
+			back: backLink(base(data) + "/mcp", "MCP servers"),
+		})}${data.error ? alert("destructive", data.error) : ""}${alert("info", "Ask an admin of this server to add it.")}</div>`;
+	}
+
 	return h`<div class="page-enter stack">${masthead({
 		eyebrow: "MCP",
 		title: "Connect a server",
@@ -190,19 +215,28 @@ function mcpCustom(data: ServerPageData): Markup {
 	const title = entry ? "Add " + entry.name : "Add a custom server";
 	const keyOpen = auth === "token";
 
+	if (!data.viewer.admin) {
+		return h`<div class="page-enter stack">${masthead({
+			eyebrow: "MCP",
+			title,
+			description: "Only an admin can add servers to this agent.",
+			back: backLink(base(data) + "/mcp", "MCP servers"),
+		})}${data.error ? alert("destructive", data.error) : ""}${alert("info", "Ask an admin of this server to add it.")}</div>`;
+	}
+
 	return h`<div class="page-enter stack">${masthead({
 		eyebrow: "MCP",
 		title,
 		description: entry?.description ?? "Point the agent at any remote MCP endpoint.",
 		back: backLink(base(data) + "/mcp/connect", "Connect a server"),
-	})}${data.error ? alert("destructive", data.error) : ""}<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark ${entry ? "mark-tone tone-" + entry.tone : "mark-mcp"}">${entry ? entry.name.charAt(0).toUpperCase() : brandIcon("mcp")}</span><div><div class="provider-name">${entry?.name ?? "Custom server"}</div><div class="provider-meta">${entry?.url ?? "A remote MCP endpoint"}</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/add" class="form-grid">${entry ? h`<input type="hidden" name="catalogueId" value="${entry.id}"><input type="hidden" name="description" value="${entry.description}">` : ""}<div class="field"><label class="label" for="mcpUrl">URL</label><input class="input" id="mcpUrl" name="url" type="url" placeholder="https://mcp.example.com/mcp" value="${entry?.url ?? ""}" required${entry ? raw(" readonly") : ""}></div><div class="form-grid two"><div class="field"><label class="label" for="mcpName">Name <span class="muted">Optional</span></label><input class="input" id="mcpName" name="name" placeholder="Docs search" value="${entry?.name ?? ""}" autocomplete="off"></div><div class="field"><label class="label" for="mcpSlug">Slug <span class="muted">Optional</span></label><input class="input" id="mcpSlug" name="slug" placeholder="docs_search" value="${entry?.id ?? ""}" autocomplete="off"><p class="hint">The prefix on this server's tools.</p></div></div><div class="field field-narrow"><label class="label" for="mcpAuth">Authentication</label><select class="select" id="mcpAuth" name="authentication">${mcpAuthOptions(auth)}</select></div><details class="disclosure"${keyOpen ? raw(" open") : ""}><summary>${icon("chevron-right")} API key</summary><div class="disclosure-body"><div class="field"><label class="label" for="mcpToken">API key</label><input class="input" id="mcpToken" name="token" type="password" autocomplete="off" placeholder="Paste the key"></div><div class="form-grid two"><div class="field"><label class="label" for="mcpHeader">Header name</label><input class="input" id="mcpHeader" name="header" value="Authorization" autocomplete="off"></div><div class="field"><label class="label" for="mcpSendAs">Send key as</label><select class="select" id="mcpSendAs" name="sendAs"><option value="bearer">Bearer token</option><option value="raw">Raw header value</option></select></div></div></div></details><details class="disclosure"><summary>${icon("chevron-right")} OAuth</summary><div class="disclosure-body"><div class="field"><label class="label" for="mcpScope">Scopes <span class="muted">Optional</span></label><input class="input" id="mcpScope" name="scope" placeholder="Server default" value="${entry?.scope ?? ""}"><p class="hint">Leave empty to request the server's default scopes.</p></div></div></details><div class="field field-narrow"><label class="label" for="mcpElicitation">Approvals</label><select class="select" id="mcpElicitation" name="elicitation"><option value="chat">In this chat</option><option value="browser">Browser</option><option value="agent">Agent</option><option value="off">Off</option></select></div><label class="check"><input type="hidden" name="enabled" value="off"><input type="checkbox" name="enabled" value="on" checked> Enabled for the agent</label><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add server</button><a class="btn btn-ghost" href="${base(data)}/mcp/connect">Cancel</a></div></form></div></section></div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark ${entry ? "mark-tone tone-" + entry.tone : "mark-mcp"}">${entry ? entry.name.charAt(0).toUpperCase() : brandIcon("mcp")}</span><div><div class="provider-name">${entry?.name ?? "Custom server"}</div><div class="provider-meta">${entry?.url ?? "A remote MCP endpoint"}</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/add" class="form-grid">${entry ? h`<input type="hidden" name="catalogueId" value="${entry.id}"><input type="hidden" name="description" value="${entry.description}">` : ""}<div class="field"><label class="label" for="mcpUrl">URL</label><input class="input" id="mcpUrl" name="url" type="url" placeholder="https://mcp.example.com/mcp" value="${entry?.url ?? ""}" required${entry ? raw(" readonly") : ""}></div><div class="form-grid two"><div class="field"><label class="label" for="mcpName">Name <span class="muted">Optional</span></label><input class="input" id="mcpName" name="name" placeholder="Docs search" value="${entry?.name ?? ""}" autocomplete="off"></div><div class="field"><label class="label" for="mcpSlug">Slug <span class="muted">Optional</span></label><input class="input" id="mcpSlug" name="slug" placeholder="docs_search" value="${entry?.id ?? ""}" autocomplete="off"><p class="hint">The prefix on this server's tools.</p></div></div><div class="field"><span class="label">Who is this for?</span><label class="check"><input type="radio" name="linkScope" value="shared" checked><span><strong>Shared</strong> — one sign-in is used for everyone. Access rules like <span class="mono">linear_*</span> decide who may use it.</span></label><label class="check"><input type="radio" name="linkScope" value="personal"><span><strong>Personal</strong> — each member connects their own account, and the agent uses the account of the person who asked. A server that needs no sign-in is better shared.</span></label></div><div class="field field-narrow"><label class="label" for="mcpAuth">Authentication</label><select class="select" id="mcpAuth" name="authentication">${mcpAuthOptions(auth)}</select></div><details class="disclosure"${keyOpen ? raw(" open") : ""}><summary>${icon("chevron-right")} API key</summary><div class="disclosure-body"><div class="field"><label class="label" for="mcpToken">API key</label><input class="input" id="mcpToken" name="token" type="password" autocomplete="off" placeholder="Paste the key"></div><p class="hint">For a personal server this key only checks that the server answers; each member connects their own later.</p><div class="form-grid two"><div class="field"><label class="label" for="mcpHeader">Header name</label><input class="input" id="mcpHeader" name="header" value="Authorization" autocomplete="off"></div><div class="field"><label class="label" for="mcpSendAs">Send key as</label><select class="select" id="mcpSendAs" name="sendAs"><option value="bearer">Bearer token</option><option value="raw">Raw header value</option></select></div></div></div></details><details class="disclosure"><summary>${icon("chevron-right")} OAuth</summary><div class="disclosure-body"><div class="field"><label class="label" for="mcpOauthScope">OAuth scopes <span class="muted">Optional</span></label><input class="input" id="mcpOauthScope" name="oauthScope" placeholder="Server default" value="${entry?.scope ?? ""}"><p class="hint">Leave empty to request the server's default scopes.</p></div></div></details><div class="field field-narrow"><label class="label" for="mcpElicitation">Approvals</label><select class="select" id="mcpElicitation" name="elicitation"><option value="chat">In this chat</option><option value="browser">Browser</option><option value="agent">Agent</option><option value="off">Off</option></select></div><label class="check"><input type="hidden" name="enabled" value="off"><input type="checkbox" name="enabled" value="on" checked> Enabled for the agent</label><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add server</button><a class="btn btn-ghost" href="${base(data)}/mcp/connect">Cancel</a></div></form></div></section></div>`;
 }
 
-function toolRows(link: PublicLink, tools: PublicLink["tools"]): Markup {
+function toolRows(link: PublicLink, tools: PublicLink["tools"], emptyDescription: string): Markup {
 	const items = tools ?? [];
 
 	if (items.length === 0) {
-		return h`<div class="panel-body">${emptyState({ icon: "plug", title: "No tools listed", description: "Run Test server to ask it what it offers." })}</div>`;
+		return h`<div class="panel-body">${emptyState({ icon: "plug", title: "No tools listed", description: emptyDescription })}</div>`;
 	}
 
 	return h`<div class="rows">${items.map(
@@ -211,18 +245,8 @@ function toolRows(link: PublicLink, tools: PublicLink["tools"]): Markup {
 	)}</div>`;
 }
 
-function mcpDetail(data: ServerPageData): Markup {
-	const detail = data.mcpDetail;
-
-	if (!detail) {
-		return h`${emptyState({ icon: "plug", title: "Server not found", description: "It may have been removed." })}`;
-	}
-
-	const link = detail.link;
-	const probe = detail.probe;
-	const enabled = link.enabled !== false;
-	const host = enabled ? data.mcp.find((entry) => entry.name === link.name) : undefined;
-	const tools = probe.ok ? probe.tools : link.tools;
+/** The shared sign-in form: one credential the whole server uses. */
+function sharedSignInPanel(data: ServerPageData, link: PublicLink): Markup {
 	const credential = link.credential ?? "none";
 	const usesOAuth = link.auth === "oauth" || credential === "oauth";
 	const usesToken = link.auth === "token" || credential === "token";
@@ -237,14 +261,84 @@ function mcpDetail(data: ServerPageData): Markup {
 			? h`<div class="stack-sm"><p class="hint">${credential === "token" ? h`The API key travels in <span class="mono">${link.header ?? "Authorization"}</span>.` : "No API key is stored."}</p>${keyForm}${credential === "token" ? disconnect : ""}</div>`
 			: h`<p class="hint">This server does not use credentials.</p>`;
 
+	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Sign-in</div><div class="panel-desc">One sign-in, used for everyone who may call this server.</div></div><span class="badge">${mcpAuthLabel(link)}</span></div><div class="panel-body">${credentials}</div></section>`;
+}
+
+/** A personal server's panel: connect or forget the viewer's own account. */
+function personalAccountPanel(data: ServerPageData, link: PublicLink): Markup {
+	const connected = link.credential !== "none";
+	const needsAuth = link.auth !== "none";
+	const connectAction = base(data) + "/mcp/personal/connect";
+	const disconnectAction = base(data) + "/mcp/personal/disconnect";
+	const hidden = h`<input type="hidden" name="id" value="${link.id}">`;
+	const oauth = h`<form method="post" action="${connectAction}">${hidden}<button class="btn btn-primary btn-sm" type="submit">${icon("external")} Connect with OAuth</button></form>`;
+	const tokenField = h`<div class="field"><label class="label" for="personalToken">API key</label><input class="input" id="personalToken" name="token" type="password" autocomplete="off" placeholder="Paste your key" required></div>`;
+	const tokenForm = (label: string, open: boolean): Markup =>
+		h`<details class="disclosure"${open ? raw(" open") : ""}><summary>${icon("chevron-right")} ${label}</summary><div class="disclosure-body"><form method="post" action="${connectAction}" class="form-grid">${hidden}${tokenField}<button class="btn btn-outline btn-sm" type="submit">Save key</button></form></div></details>`;
+	const disconnect = h`<form method="post" action="${disconnectAction}">${hidden}<button class="btn-link danger" type="submit">Disconnect</button></form>`;
+
+	let body: Markup;
+
+	if (connected) {
+		body = h`<div class="stack-sm"><p class="hint">Connected with ${link.credential === "oauth" ? "OAuth" : "an API key"}. Calls use your account when you are the one asking.</p><div class="form-actions">${disconnect}</div>${link.credential === "token" ? tokenForm("Replace API key", false) : ""}</div>`;
+	} else {
+		const start = link.auth === "token" || !needsAuth ? "" : oauth;
+		const hint = needsAuth
+			? "Each member connects their own account. Calls to this server use the account of the person who asked."
+			: "This server lists no sign-in. If it asks for a key, add yours below.";
+
+		body = h`<div class="stack-sm"><p class="hint">${hint}</p><div class="form-actions">${start}</div>${tokenForm(link.auth === "token" ? "Add your API key" : "Use an API key", link.auth === "token")}</div>`;
+	}
+
+	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Your account</div><div class="panel-desc">This server is personal, so your own sign-in is what it uses when you ask.</div></div>${connected ? badge("Connected", "success", true) : badge("Not connected", "warning")}</div><div class="panel-body">${body}</div></section>`;
+}
+
+function serverSettingsPanel(data: ServerPageData, link: PublicLink): Markup {
+	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Server</div><div class="panel-desc">The name and description shown in the console.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/update" class="form-grid"><input type="hidden" name="id" value="${link.id}"><div class="field"><label class="label" for="mcpName">Name</label><input class="input" id="mcpName" name="name" value="${link.title ?? humanize(link.name)}" autocomplete="off"></div><div class="field"><label class="label" for="mcpDescription">Description</label><input class="input" id="mcpDescription" name="description" value="${link.description ?? ""}" autocomplete="off"></div><div class="field"><label class="label" for="mcpElicitation">Approvals</label><select class="select" id="mcpElicitation" name="elicitation">${option("chat", "In this chat", link.elicitation === "chat" || !link.elicitation)}${option("browser", "Browser", link.elicitation === "browser")}${option("agent", "Agent", link.elicitation === "agent")}${option("off", "Off", link.elicitation === "off")}</select></div><label class="check"><input type="hidden" name="enabled" value="off"><input type="checkbox" name="enabled" value="on"${link.enabled !== false ? raw(" checked") : ""}> Enabled for the agent</label><div class="form-actions"><button class="btn btn-primary" type="submit">Save changes</button></div></form></div></section>`;
+}
+
+function connectionPanel(link: PublicLink, host: McpStatusEntry | undefined): Markup {
+	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Connection</div><div class="panel-desc">Stable identifiers for this server.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("globe")}</span><div class="row-main"><div class="row-title">URL</div><div class="row-sub"><span class="mono">${link.url}</span></div></div></div><div class="row"><span class="mark">${icon("code")}</span><div class="row-main"><div class="row-title">Tool prefix</div><div class="row-sub"><span class="mono">${link.name}_</span></div></div></div><div class="row"><span class="mark">${icon("shield")}</span><div class="row-main"><div class="row-title">Scope</div><div class="row-sub">${link.scope === "personal" ? "Personal: each member connects their own account." : "Shared: one sign-in is used for everyone."}</div></div></div>${link.oauthScope ? h`<div class="row"><span class="mark">${icon("key")}</span><div class="row-main"><div class="row-title">OAuth scopes</div><div class="row-sub"><span class="mono">${link.oauthScope}</span></div></div></div>` : ""}<div class="row"><span class="mark">${icon("clock")}</span><div class="row-main"><div class="row-title">Last checked</div><div class="row-sub">${link.checkedAt ? new Date(link.checkedAt).toISOString() : "Never"}</div></div></div>${host ? h`<div class="row"><span class="mark">${icon("plug")}</span><div class="row-main"><div class="row-title">Agent</div><div class="row-sub">${host.error ?? "Loaded by the embedded host."}</div></div>${mcpStatusBadge(host.status)}</div>` : ""}</div></section>`;
+}
+
+function mcpDetail(data: ServerPageData): Markup {
+	const detail = data.mcpDetail;
+
+	if (!detail) {
+		return h`${emptyState({ icon: "plug", title: "Server not found", description: "It may have been removed." })}`;
+	}
+
+	const link = detail.link;
+	const probe = detail.probe;
+	const admin = data.viewer.admin;
+	const personal = link.scope === "personal";
+	const enabled = link.enabled !== false;
+	const host = enabled ? data.mcp.find((entry) => entry.name === link.name) : undefined;
+	const tools = probe.ok ? probe.tools : link.tools;
+	const test =
+		admin && !personal
+			? h`<form class="inline" method="post" action="${base(data)}/mcp/test"><input type="hidden" name="id" value="${link.id}"><button class="btn btn-outline" type="submit">${icon("refresh")} Test server</button></form>`
+			: h``;
+	const signIn = personal
+		? personalAccountPanel(data, link)
+		: admin
+			? sharedSignInPanel(data, link)
+			: h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Sign-in</div><div class="panel-desc">This server is shared: an admin signs in once for everyone.</div></div><span class="badge">${mcpAuthLabel(link)}</span></div><div class="panel-body"><p class="hint">${link.credential === "none" ? "It is not signed in yet. An admin can connect it from this page." : "It is connected, and calls use the shared sign-in."}</p></div></section>`;
+	const server = admin
+		? serverSettingsPanel(data, link)
+		: h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Server</div><div class="panel-desc">How this server appears in the console.</div></div></div><div class="rows"><div class="row"><div class="row-main"><div class="row-title">Name</div><div class="row-sub">${link.title ?? humanize(link.name)}</div></div></div><div class="row"><div class="row-main"><div class="row-title">Description</div><div class="row-sub">${link.description ?? "No description."}</div></div></div><div class="row"><div class="row-main"><div class="row-title">Approvals</div><div class="row-sub">${humanize(link.elicitation ?? "chat")}</div></div></div></div></section>`;
+	const remove = admin
+		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Remove</div><div class="panel-desc">Deleting revokes the credentials and removes the tools immediately.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/remove"><input type="hidden" name="id" value="${link.id}"><button class="btn btn-danger" type="submit">${icon("trash")} Delete server</button></form></div></section>`
+		: "";
+
 	return h`<div class="page-enter stack">${masthead({
 		eyebrow: "MCP",
 		title: link.title ?? humanize(link.name),
 		description: link.description ?? link.url,
-		meta: h`${enabled ? badge("Enabled", "success") : badge("Disabled")}${badge(mcpAuthLabel(link), "outline")}${host ? mcpStatusBadge(host.status) : ""}`,
+		meta: h`${enabled ? badge("Enabled", "success") : badge("Disabled")}${scopeBadge(link)}${badge(mcpAuthLabel(link), "outline")}${host ? mcpStatusBadge(host.status) : ""}`,
 		back: backLink(base(data) + "/mcp", "MCP servers"),
-		actions: h`<form class="inline" method="post" action="${base(data)}/mcp/test"><input type="hidden" name="id" value="${link.id}"><button class="btn btn-outline" type="submit">${icon("refresh")} Test server</button></form>`,
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${probe.ok ? "" : alert("destructive", probe.error ?? "The server did not answer. Showing the last tools it listed.")}<section class="panel"><div class="panel-head"><div><div class="panel-title">Tools</div><div class="panel-desc">What this server exposes to the agent.</div></div><span class="badge">${tools?.length ?? 0}</span></div>${toolRows(link, tools)}</section><div class="split"><section class="panel"><div class="panel-head"><div><div class="panel-title">Server</div><div class="panel-desc">The name and description shown in the console.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/update" class="form-grid"><input type="hidden" name="id" value="${link.id}"><div class="field"><label class="label" for="mcpName">Name</label><input class="input" id="mcpName" name="name" value="${link.title ?? humanize(link.name)}" autocomplete="off"></div><div class="field"><label class="label" for="mcpDescription">Description</label><input class="input" id="mcpDescription" name="description" value="${link.description ?? ""}" autocomplete="off"></div><div class="field"><label class="label" for="mcpElicitation">Approvals</label><select class="select" id="mcpElicitation" name="elicitation">${option("chat", "In this chat", link.elicitation === "chat" || !link.elicitation)}${option("browser", "Browser", link.elicitation === "browser")}${option("agent", "Agent", link.elicitation === "agent")}${option("off", "Off", link.elicitation === "off")}</select></div><label class="check"><input type="hidden" name="enabled" value="off"><input type="checkbox" name="enabled" value="on"${enabled ? raw(" checked") : ""}> Enabled for the agent</label><div class="form-actions"><button class="btn btn-primary" type="submit">Save changes</button></div></form></div></section><section class="panel"><div class="panel-head"><div><div class="panel-title">Sign-in</div><div class="panel-desc">How calls to this server are authenticated.</div></div><span class="badge">${mcpAuthLabel(link)}</span></div><div class="panel-body">${credentials}</div></section></div><section class="panel"><div class="panel-head"><div><div class="panel-title">Connection</div><div class="panel-desc">Stable identifiers for this server.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("globe")}</span><div class="row-main"><div class="row-title">URL</div><div class="row-sub"><span class="mono">${link.url}</span></div></div></div><div class="row"><span class="mark">${icon("code")}</span><div class="row-main"><div class="row-title">Tool prefix</div><div class="row-sub"><span class="mono">${link.name}_</span></div></div></div>${link.scope ? h`<div class="row"><span class="mark">${icon("shield")}</span><div class="row-main"><div class="row-title">Scopes</div><div class="row-sub"><span class="mono">${link.scope}</span></div></div></div>` : ""}<div class="row"><span class="mark">${icon("clock")}</span><div class="row-main"><div class="row-title">Last checked</div><div class="row-sub">${link.checkedAt ? new Date(link.checkedAt).toISOString() : "Never"}</div></div></div>${host ? h`<div class="row"><span class="mark">${icon("plug")}</span><div class="row-main"><div class="row-title">Agent</div><div class="row-sub">${host.error ?? "Loaded by the embedded host."}</div></div>${mcpStatusBadge(host.status)}</div>` : ""}</div></section><section class="panel"><div class="panel-head"><div><div class="panel-title">Remove</div><div class="panel-desc">Deleting revokes the credentials and removes the tools immediately.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/remove"><input type="hidden" name="id" value="${link.id}"><button class="btn btn-danger" type="submit">${icon("trash")} Delete server</button></form></div></section></div>`;
+		actions: test,
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${probe.ok ? "" : alert("destructive", probe.error ?? "The server did not answer. Showing the last tools it listed.")}${signIn}<section class="panel"><div class="panel-head"><div><div class="panel-title">Tools</div><div class="panel-desc">What this server exposes to the agent.</div></div><span class="badge">${tools?.length ?? 0}</span></div>${toolRows(link, tools, personal ? "Tools appear once a member connects an account." : admin ? "Run Test server to ask it what it offers." : "No tools are listed yet.")}</section><div class="split">${server}${connectionPanel(link, host)}</div>${remove}</div>`;
 }
 
 export function mcp(data: ServerPageData): Markup {
@@ -257,28 +351,41 @@ export function mcp(data: ServerPageData): Markup {
 	return mcpList(data);
 }
 
+/** A loader runs before the page is built, so the viewer arrives on the scope. */
+function viewerIdOf(scope: SectionScope): string | undefined {
+	const viewer = (scope as SectionScope & { readonly viewer?: { readonly userId?: string } }).viewer;
+
+	return typeof viewer?.userId === "string" ? viewer.userId : undefined;
+}
+
 export async function prepare({ target, options }: SectionRequest): Promise<void> {
 	if (!options.mcpView) await target.wake().catch(() => undefined);
 }
 
-export async function load({ target, url, options }: SectionScope): Promise<SectionData> {
-	const links = await target.links();
+export async function load(scope: SectionScope): Promise<SectionData> {
+	const { target, url, options } = scope;
+	const links = await target.links(viewerIdOf(scope));
 
 	if (!options.mcpId) return { links };
 	const link = links.find((entry) => entry.id === options.mcpId);
 
 	if (!link) return { links, missing: true };
-	let mcpDetail: { link: PublicLink; probe: ProbeResult } | undefined;
 
-	if (url.searchParams.get("tested") === "1") {
-		mcpDetail = { link, probe: { ok: true, tools: link.tools ?? [] } };
-	} else {
-		mcpDetail = await target.linkProbe(options.mcpId).catch(() => undefined);
+	// A personal link has no shared credential to probe with: show the tools a
+	// member's account has already taught it.
+	if (link.scope === "personal") {
+		return { links, mcpDetail: { link, probe: { ok: true, tools: link.tools ?? [] } } };
 	}
 
-	if (!mcpDetail) return { links, missing: true };
+	if (url.searchParams.get("tested") === "1") {
+		return { links, mcpDetail: { link, probe: { ok: true, tools: link.tools ?? [] } } };
+	}
 
-	return { links, mcpDetail };
+	const probed = await target.linkProbe(options.mcpId).catch(() => undefined);
+
+	if (!probed) return { links, missing: true };
+
+	return { links, mcpDetail: { link: { ...probed.link, credential: link.credential }, probe: probed.probe } };
 }
 
 export function mcpDetailPath(id: string, linkId: string): string {
@@ -303,18 +410,30 @@ function checked(fields: Record<string, string>, name: string): boolean {
 	return field(fields, name) === "on" || field(fields, name) === "true";
 }
 
-async function addMcpLink({ env, id, origin, fields }: ActionInput): Promise<Done> {
+async function addMcpLink({ env, id, origin, user, fields }: ActionInput): Promise<Done> {
 	const entry = catalogueEntry(field(fields, "catalogueId") || undefined);
 	const authentication = field(fields, "authentication");
 	const token = field(fields, "token").trim();
 	const sendAs = field(fields, "sendAs");
-	const link: LinkInput = {
-		url: entry?.url ?? field(fields, "url"),
+	const url = (entry?.url ?? field(fields, "url")).trim();
+
+	if (!url) throw botError("Enter the address of the MCP server.");
+	const scope = field(fields, "linkScope") === "personal" ? "personal" : "shared";
+	const auth = authentication ? mcpAuthOf(authentication) : entry?.auth;
+
+	if (scope === "personal" && auth === "none") {
+		throw botError("A server that needs no sign-in should be shared, because a personal server still needs a credential from each member.");
+	}
+
+	const input: Mutable<LinkInput> = {
+		url,
+		scope,
+		ownerUserId: user.id,
 		token: token || undefined,
-		auth: authentication ? mcpAuthOf(authentication) : entry?.auth,
+		auth,
 		header: field(fields, "header").trim() || undefined,
 		prefix: token ? (sendAs === "raw" ? "" : "Bearer ") : undefined,
-		scope: field(fields, "scope").trim() || entry?.scope,
+		oauthScope: field(fields, "oauthScope").trim() || entry?.scope,
 		enabled: "enabled" in fields ? checked(fields, "enabled") : true,
 		catalogueId: entry?.id,
 		source: entry ? "catalogue" : "manual",
@@ -323,7 +442,6 @@ async function addMcpLink({ env, id, origin, fields }: ActionInput): Promise<Don
 	const slug = field(fields, "slug").trim() || entry?.id || "";
 	const title = field(fields, "name").trim() || entry?.name;
 	const description = field(fields, "description").trim() || entry?.description;
-	const input: Mutable<LinkInput> = { ...link };
 
 	if (slug) input.name = slug;
 	if (title) input.title = title;
@@ -354,7 +472,7 @@ function updateMcpLink({ env, id, origin, fields }: ActionInput): Promise<Done> 
 function updateMcpToken({ env, id, origin, fields }: ActionInput): Promise<Done> {
 	const token = field(fields, "token").trim();
 
-	if (!token) throw new Error("Enter the API key this server asks for.");
+	if (!token) throw botError("Enter the API key this server asks for.");
 
 	const input: LinkUpdate = {
 		token,
@@ -386,6 +504,26 @@ export const actions: ActionMap = {
 		await fromWorker(env, origin).server(id).testLink(linkId);
 
 		return { ok: "The MCP server answered.", redirect: mcpDetailPath(id, linkId) + "?tested=1" };
+	},
+	"mcp/personal/connect": async ({ env, id, origin, user, fields }) => {
+		const linkId = field(fields, "id");
+
+		if (!linkId) throw botError("Choose an MCP server to connect.");
+		const token = field(fields, "token").trim();
+		const { signIn } = await fromWorker(env, origin).server(id).connectPersonal(linkId, user.id, token || undefined);
+
+		if (signIn) return { external: signIn };
+
+		return { ok: "Your account is connected.", redirect: mcpDetailPath(id, linkId) };
+	},
+	"mcp/personal/disconnect": async ({ env, id, origin, user, fields }) => {
+		const linkId = field(fields, "id");
+
+		if (!linkId) throw botError("Choose an MCP server to disconnect.");
+
+		await fromWorker(env, origin).server(id).disconnectPersonal(linkId, user.id);
+
+		return { ok: "Your account was disconnected.", redirect: mcpDetailPath(id, linkId) };
 	},
 	"links/test": async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).testLink(field(fields, "id"));
@@ -420,4 +558,4 @@ export const actions: ActionMap = {
 };
 
 /** Personal actions a non-admin member may run. Each handler checks the poster owns what it changes. */
-export const memberActions: ReadonlySet<string> = new Set<string>();
+export const memberActions: ReadonlySet<string> = new Set<string>(["mcp/personal/connect", "mcp/personal/disconnect"]);

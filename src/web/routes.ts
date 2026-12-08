@@ -317,7 +317,7 @@ async function serverSettings(
 	// connect and custom pages do not need the host.
 	await PREPARERS[section]?.({ target, url, options });
 	const status = target.status(user.id);
-	const scope: SectionScope = { target, status, url, options };
+	const scope: SectionScope = { target, status, url, options, viewer: { userId: user.id } };
 	const attemptID = url.searchParams.get("oauth");
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.

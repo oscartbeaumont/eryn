@@ -115,7 +115,7 @@ function initial(value: string): string {
 }
 
 function siteUser(email: string): Markup {
-	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
+	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item" href="/console/account">${icon("users")} Account</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
 }
 
 function headLink(input: { href: string; label: string; icon: IconName }): Markup {
@@ -279,7 +279,7 @@ export function dashboardPage(input: {
 		eyebrow: "Console",
 		title: "Servers",
 		description: "Each server is one agent with its own workspace, inference, and connections.",
-		actions: h`<a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
+		actions: h`<a class="btn btn-outline" href="/console/account">${icon("users")} Account</a><a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
 	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count, hint: count === 1 ? "One agent" : "Across your account" })}${statTile({ label: "Running", value: running, hint: running ? "Hosts warm" : "All idle" })}${statTile({ label: "Conversations", value: conversations, hint: "Where the agent can talk" })}${statTile({ label: "Connections", value: connections, hint: "Discord, iMessage, MCP" })}</div>` : ""}${card({
 		title: "Your servers",
 		description: count === 0 ? "Nothing here yet." : count === 1 ? "One agent ready for work." : count + " agents ready for work.",

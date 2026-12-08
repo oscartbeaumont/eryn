@@ -164,6 +164,8 @@ export interface SectionRequest {
 
 /** What a section may read, and the request it renders. */
 export interface SectionScope extends SectionRequest {
+	/** The console user viewing the page, so personal records can be shown as theirs. */
+	readonly viewer: { readonly userId: string };
 	/** The shared status, loaded once and awaited by the sections that need it. */
 	readonly status: Promise<ServerStatus>;
 }
