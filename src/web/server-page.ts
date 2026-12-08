@@ -136,41 +136,40 @@ export function serverPage(data: ServerPageData): Response {
 		].join(""),
 	);
 
+	const consoleConnected = data.providers.find((provider) => provider.integrationID === "opencode");
+	const otherProviders = data.providers.filter((provider) => provider.integrationID !== "opencode");
+	const providerRows = otherProviders.length
+		? '<ul class="items">' +
+			otherProviders
+				.map(
+					(provider) =>
+						"<li><code>" +
+						escapeHtml(provider.integrationID) +
+						'</code><span class="pill">' +
+						escapeHtml(provider.method) +
+						'</span><form method="post" action="' +
+						base +
+						'/inference/disconnect" class="inline"><input type="hidden" name="integrationID" value="' +
+						escapeHtml(provider.integrationID) +
+						'"><button class="ghost" type="submit">Remove</button></form></li>',
+				)
+				.join("") +
+			"</ul>"
+		: "";
+
+	const consoleCard = consoleConnected
+		? '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:1rem"><div><strong>OpenCode Console</strong><p class="faint" style="margin:.2rem 0 0">Inference and remote MCP servers from your Console account.</p></div><form method="post" action="' +
+			base +
+			'/inference/disconnect" class="inline"><input type="hidden" name="integrationID" value="opencode"><button class="ghost" type="submit">Disconnect</button></form></div>'
+		: '<form method="post" action="' +
+			base +
+			'/inference/oauth/start"><input type="hidden" name="integrationID" value="opencode"><input type="hidden" name="methodID" value="device"><button type="submit">Connect with OpenCode Console</button></form><p class="faint" style="margin:.6rem 0 0">Signs in with Console, then loads its inference providers and remote MCP servers.</p>';
+
 	const inference = section(
 		"Inference",
 		[
-			data.providers.length
-				? '<ul class="items">' +
-					data.providers
-						.map(
-							(provider) =>
-								"<li><code>" +
-								escapeHtml(provider.integrationID) +
-								'</code><span class="pill">' +
-								escapeHtml(provider.method) +
-								'</span><form method="post" action="' +
-								base +
-								'/inference/disconnect" class="inline"><input type="hidden" name="integrationID" value="' +
-								escapeHtml(provider.integrationID) +
-								'"><button class="ghost" type="submit">Remove</button></form></li>',
-						)
-						.join("") +
-					"</ul>"
-				: '<p class="muted">No inference providers connected.</p>',
-			'<form method="post" action="' + base + '/inference/oauth/start">',
-			'<label for="oauthIntegration">Integration id (OAuth)</label>',
-			'<input id="oauthIntegration" name="integrationID" placeholder="opencode" required>',
-			'<label for="oauthMethod">Method id</label>',
-			'<input id="oauthMethod" name="methodID" placeholder="oauth">',
-			'<button type="submit">Connect with OAuth</button>',
-			"</form>",
-			'<form method="post" action="' + base + '/inference/connect">',
-			'<label for="integrationID">Integration id</label>',
-			'<input id="integrationID" name="integrationID" placeholder="opencode" required>',
-			'<label for="key">API key</label>',
-			'<input id="key" name="key" type="password" required autocomplete="off">',
-			'<button type="submit">Connect</button>',
-			"</form>",
+			consoleCard,
+			providerRows,
 			'<form method="post" action="' + base + '/inference/model">',
 			'<label for="model">Model</label>',
 			data.models.length
@@ -184,6 +183,21 @@ export function serverPage(data: ServerPageData): Response {
 				: '<input id="model" name="model" value="' + escapeHtml(data.model) + '" required>',
 			'<button type="submit">Save model</button>',
 			"</form>",
+			'<details style="margin-top:1rem"><summary class="faint">Connect another provider</summary>',
+			'<form method="post" action="' + base + '/inference/oauth/start">',
+			'<label for="oauthIntegration">Integration id (OAuth)</label>',
+			'<input id="oauthIntegration" name="integrationID" placeholder="opencode" required>',
+			'<label for="oauthMethod">Method id</label>',
+			'<input id="oauthMethod" name="methodID" placeholder="oauth">',
+			'<button class="ghost" type="submit">Connect with OAuth</button>',
+			"</form>",
+			'<form method="post" action="' + base + '/inference/connect">',
+			'<label for="integrationID">Integration id</label>',
+			'<input id="integrationID" name="integrationID" placeholder="opencode" required>',
+			'<label for="key">API key</label>',
+			'<input id="key" name="key" type="password" required autocomplete="off">',
+			'<button class="ghost" type="submit">Connect with a key</button>',
+			"</form></details>",
 		].join(""),
 	);
 
@@ -316,25 +330,40 @@ export function serverPage(data: ServerPageData): Response {
 			"</ul>"
 		: '<p class="muted">No automations. Ask Eryn to schedule something in a conversation.</p>';
 
+	const oauthConsole = data.oauth?.integrationID === "opencode";
+	const oauthCheckUrl = data.oauth
+		? base +
+			"/inference/oauth/check?integrationID=" +
+			encodeURIComponent(data.oauth.integrationID) +
+			"&attemptID=" +
+			encodeURIComponent(data.oauth.attemptID)
+		: undefined;
 	const oauthCard = data.oauth
 		? section(
-				"Finish provider sign-in",
+				oauthConsole ? "Connect OpenCode Console" : "Finish provider sign-in",
 				[
 					'<p class="muted">' + escapeHtml(data.oauth.instructions) + "</p>",
-					'<p><a href="' +
+					'<p><a class="button" href="' +
 						escapeHtml(data.oauth.url) +
-						'" target="_blank" rel="noreferrer">Open the provider sign-in page</a></p>',
+						'" target="_blank" rel="noreferrer">' +
+						(oauthConsole ? "Open OpenCode Console" : "Open the provider sign-in page") +
+						"</a></p>",
+					data.oauth.mode === "auto" ? '<p class="faint">This page checks automatically.</p>' : "",
+					'<p class="faint"><a href="' +
+						escapeHtml(oauthCheckUrl ?? "#") +
+						'">Check now</a></p>',
+					'<details><summary class="faint">Have a code?</summary>',
 					'<form method="post" action="' + base + '/inference/oauth/complete">',
 					'<input type="hidden" name="integrationID" value="' + escapeHtml(data.oauth.integrationID) + '">',
 					'<input type="hidden" name="attemptID" value="' + escapeHtml(data.oauth.attemptID) + '">',
-					'<label for="oauthCode">Code (if the provider shows one)</label>',
+					'<label for="oauthCode">Code</label>',
 					'<input id="oauthCode" name="code" autocomplete="one-time-code">',
 					'<button type="submit">Finish sign-in</button>',
-					"</form>",
-					'<form method="post" action="' + base + '/inference/oauth/check" class="inline">',
+					"</form></details>",
+					'<form method="post" action="' + base + '/inference/oauth/cancel" class="inline">',
 					'<input type="hidden" name="integrationID" value="' + escapeHtml(data.oauth.integrationID) + '">',
 					'<input type="hidden" name="attemptID" value="' + escapeHtml(data.oauth.attemptID) + '">',
-					'<button class="ghost" type="submit">Check status</button>',
+					'<button class="ghost" type="submit">Cancel</button>',
 					"</form>",
 				].join(""),
 			)
@@ -477,5 +506,12 @@ export function serverPage(data: ServerPageData): Response {
 		'<footer class="wrap">Eryn</footer>',
 	].join("");
 
-	return html(page({ title: data.name, body }));
+	return html(
+		page({
+			title: data.name,
+			body,
+			refresh: data.oauth ? 5 : undefined,
+			refreshUrl: data.oauth ? oauthCheckUrl : undefined,
+		}),
+	);
 }

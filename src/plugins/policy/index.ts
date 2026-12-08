@@ -29,8 +29,8 @@ export interface PolicyPluginOptions {
 	readonly contextFor: (sessionID: string) => Promise<PolicyContext | undefined>;
 	/** Grants written by `always` in this session. */
 	readonly grantFor: (sessionID: string) => SessionGrants | undefined;
-	/** Linked MCP server names, so a tool can be matched to its server. */
-	readonly mcpServers: readonly string[];
+	/** Current MCP server names, so a tool can be matched to its server. */
+	readonly mcpServers: () => Promise<readonly string[]>;
 }
 
 export function policyPlugin(options: PolicyPluginOptions) {
@@ -54,7 +54,7 @@ export function policyPlugin(options: PolicyPluginOptions) {
 					const grant = options.grantFor(event.sessionID);
 					const permissions = withSessionGrant(context.permissions, grant, event.action);
 					const decision = toolDecision(permissions, event.action, {
-						mcpServers: options.mcpServers,
+						mcpServers: await options.mcpServers(),
 						currentChannel: context.channel,
 						requestedChannel: requested,
 					});

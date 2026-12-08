@@ -10,12 +10,10 @@ import { Schema } from "effect";
 
 // --- Identity -----------------------------------------------------------------
 
-/** A user account. The id never changes; email is what the app displays. */
+/** A user account. The email is the login identity and the id never changes. */
 export const UserSchema = Schema.Struct({
 	id: Schema.String,
 	email: Schema.String,
-	/** The Console account this user signs in with, when it has one. */
-	consoleId: Schema.optional(Schema.String),
 	createdAt: Schema.Finite,
 	updatedAt: Schema.Finite,
 });
@@ -43,27 +41,6 @@ export const LoginCodeSchema = Schema.Struct({
 });
 
 export type LoginCode = typeof LoginCodeSchema.Type;
-
-/** The public Console client registered for this deployment. */
-export const ConsoleClientSchema = Schema.Struct({
-	clientId: Schema.String,
-	createdAt: Schema.Finite,
-});
-
-export type ConsoleClient = typeof ConsoleClientSchema.Type;
-
-/** A Console device login that has started but not finished. */
-export const ConsoleLoginSchema = Schema.Struct({
-	deviceCode: Schema.String,
-	userCode: Schema.String,
-	verificationUrl: Schema.String,
-	interval: Schema.Finite,
-	origin: Schema.String,
-	createdAt: Schema.Finite,
-	expiresAt: Schema.Finite,
-});
-
-export type ConsoleLogin = typeof ConsoleLoginSchema.Type;
 
 /** One Eryn server: the unit a person configures and an agent runs in. */
 export const ServerRefSchema = Schema.Struct({

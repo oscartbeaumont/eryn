@@ -19,8 +19,9 @@ DISCORD_CLIENT_SECRET=
 # Optional. Signs browser sessions. Derived from ENCRYPTION_KEY when unset.
 SESSION_SECRET=
 
-# Optional. Resend API key for email login codes. Without one, no email is
-# sent; OpenCode Console sign-in still works.
+# Optional. Resend fallback for email login codes. The deployed Worker uses the
+# Cloudflare Email Service EMAIL binding instead; local dev without that binding
+# uses this key. Without either, no email is sent.
 RESEND_API_KEY=
 
 # Optional. The From address for login emails.

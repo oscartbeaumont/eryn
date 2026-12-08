@@ -6,8 +6,6 @@
  * a redirect to the page that shows the result.
  */
 
-import { CONSOLE_WAIT_PATH } from "../auth/console.ts";
-
 const CSS = `
 :root { color-scheme: dark; --bg:#08080a; --panel:#0d0d10; --line:#222227; --ink:#f4f4f5; --muted:#a1a1aa; --faint:#71717a; --accent:#f4f4f5; }
 * { box-sizing: border-box; }
@@ -54,6 +52,8 @@ export interface PageOptions {
 	readonly body: string;
 	/** Re-request the page after this many seconds. */
 	readonly refresh?: number;
+	/** Where the refresh goes; the current URL when omitted. */
+	readonly refreshUrl?: string;
 }
 
 export function page(options: PageOptions): string {
@@ -67,7 +67,14 @@ export function page(options: PageOptions): string {
 		'<meta name="theme-color" content="#08080a">',
 		'<link rel="icon" href="/favicon.ico">',
 		"<title>" + escapeHtml(options.title) + " · Eryn</title>",
-		...(options.refresh ? ['<meta http-equiv="refresh" content="' + options.refresh + '">'] : []),
+		...(options.refresh
+			? [
+					'<meta http-equiv="refresh" content="' +
+						options.refresh +
+						(options.refreshUrl ? ";url=" + escapeHtml(options.refreshUrl) : "") +
+						'">',
+				]
+			: []),
 		"<style>" + CSS + "</style>",
 		"</head>",
 		"<body>",
@@ -118,13 +125,10 @@ export function loginPage(input: { error?: string; sent?: boolean; email?: strin
 		topBar({}),
 		'<main class="wrap" style="padding-top:2.5rem;max-width:28rem">',
 		"<h1>Sign in</h1>",
-		'<p class="lead">Use your OpenCode Console account, or a six-digit code sent to your email. No password.</p>',
+		'<p class="lead">We send a six-digit code to your email. No password.</p>',
 		errorBox(input.error),
-		'<div class="card">',
-		'<a class="button" href="/login/console">Continue with OpenCode Console</a>',
-		'<p class="faint" style="margin:.6rem 0 0">Console sign-in uses its OAuth server. It is not affiliated with your email-code account.</p>',
-		'<p class="faint" style="margin:1.1rem 0 0">Or use an email code.</p>',
 		input.sent ? okBox("A code is on its way.") : "",
+		'<div class="card">',
 		input.sent
 			? [
 					'<form method="post" action="/verify">',
@@ -148,41 +152,6 @@ export function loginPage(input: { error?: string; sent?: boolean; email?: strin
 	].join("");
 
 	return html(page({ title: "Sign in", body }));
-}
-
-export interface ConsoleWaitOptions {
-	readonly userCode: string;
-	readonly verificationUrl: string;
-	readonly expiresAt: number;
-	readonly interval: number;
-}
-
-/** The device-flow page: show the code, then refresh until it is approved. */
-export function consoleWaitPage(input: ConsoleWaitOptions): Response {
-	const minutes = Math.max(1, Math.ceil((input.expiresAt - Date.now()) / 60_000));
-	const body = [
-		topBar({}),
-		'<main class="wrap" style="padding-top:2.5rem;max-width:28rem">',
-		"<h1>Approve in OpenCode Console</h1>",
-		'<p class="lead">Open Console and approve the code below. Only approve a sign-in you started.</p>',
-		'<div class="card">',
-		'<label>Code</label>',
-		'<p class="mono" style="font-size:1.6rem;letter-spacing:.2em;margin:.2rem 0 1rem">' +
-			escapeHtml(input.userCode) +
-			"</p>",
-		'<a class="button" href="' +
-			escapeHtml(input.verificationUrl) +
-			'" target="_blank" rel="noreferrer">Open OpenCode Console</a>',
-		'<p class="faint" style="margin:.9rem 0 0">This page checks automatically. The code expires in about ' +
-			minutes +
-			" minute" +
-			(minutes === 1 ? "" : "s") +
-			".</p>",
-		'<p class="faint"><a href="' + CONSOLE_WAIT_PATH + '">Check now</a> · <a href="/login">Cancel</a></p>',
-		"</div></main>",
-	].join("");
-
-	return html(page({ title: "Approve sign-in", body, refresh: input.interval }));
 }
 
 export interface ServerSummary {

@@ -3,18 +3,13 @@
 import { Schema } from "effect";
 
 import { capture } from "../analytics.ts";
-import { CONSOLE_START_PATH, CONSOLE_WAIT_PATH } from "../auth/console.ts";
 import { log } from "../config.ts";
 import { PermissionOverridesSchema } from "../core/policy.ts";
 import type { PermissionOverrides, RoleMapping } from "../core/policy.ts";
 import { DISCORD_CALLBACK_PATH, authorizeUrl, exchange, readState } from "../discord/oauth.ts";
 import { describeError } from "../errors.ts";
 import {
-	clearConsoleAttemptCookie,
 	clearSessionCookie,
-	CONSOLE_ATTEMPT_COOKIE,
-	consoleAttemptCookie,
-	cookie,
 	currentUser,
 	fromWorker,
 	field,
@@ -27,7 +22,7 @@ import {
 } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
 import type { LinkInput } from "../server/do.ts";
-import { consoleWaitPage, dashboardPage, loginPage } from "./pages.ts";
+import { dashboardPage, loginPage } from "./pages.ts";
 import { serverPage } from "./server-page.ts";
 
 interface ServerQuery {
@@ -84,8 +79,6 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	const url = new URL(request.url);
 	const path = url.pathname;
 
-	if (path === CONSOLE_START_PATH && request.method === "GET") return await startConsoleLogin(request, env);
-	if (path === CONSOLE_WAIT_PATH && request.method === "GET") return await waitForConsoleLogin(request, env);
 	if (path === "/login" && request.method === "GET") return loginPage({});
 	if (path === "/login" && request.method === "POST") return await sendCode(request, env);
 	if (path === "/verify" && request.method === "GET") {
@@ -105,6 +98,16 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 		if (!id) return redirect("/app");
 
 		if (parts.length === 1 && request.method === "GET") return await serverSettings(request, env, id);
+
+		if (
+			parts.length === 4 &&
+			parts[1] === "inference" &&
+			parts[2] === "oauth" &&
+			parts[3] === "check" &&
+			request.method === "GET"
+		) {
+			return await oauthCheck(request, env, id);
+		}
 
 		if (parts.length > 1 && request.method === "POST") {
 			return await serverAction(request, env, id, parts.slice(1).join("/"));
@@ -144,58 +147,6 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 		return new Response(null, { status: 303, headers });
 	} catch (error) {
 		return loginPage({ sent: true, error: describeError(error) });
-	}
-}
-
-/** Ask Console for a device code, then show the page that waits for approval. */
-async function startConsoleLogin(request: Request, env: Env): Promise<Response> {
-	const url = new URL(request.url);
-
-	try {
-		const started = await fromWorker(env).control().startConsoleLogin(url.origin);
-		const headers = new Headers({ location: CONSOLE_WAIT_PATH });
-
-		headers.append("set-cookie", consoleAttemptCookie(started.attempt, url.protocol === "https:"));
-
-		return new Response(null, { status: 303, headers });
-	} catch (error) {
-		return loginPage({ error: describeError(error) });
-	}
-}
-
-/** Poll once for approval, refreshing the waiting page until it arrives. */
-async function waitForConsoleLogin(request: Request, env: Env): Promise<Response> {
-	const url = new URL(request.url);
-	const attempt = cookie(request, CONSOLE_ATTEMPT_COOKIE);
-
-	if (!attempt) return loginPage({ error: "That sign-in could not be verified. Start again." });
-
-	try {
-		const result = await fromWorker(env).control().pollConsoleLogin(
-			attempt,
-			url.origin,
-			request.headers.get("user-agent") ?? undefined,
-		);
-
-		if (result.status === "complete") {
-			const headers = new Headers({ location: "/app" });
-
-			headers.append("set-cookie", sessionCookie(result.session, url.protocol === "https:"));
-			headers.append("set-cookie", clearConsoleAttemptCookie());
-
-			return new Response(null, { status: 303, headers });
-		}
-
-		if (result.status === "failed") return loginPage({ error: result.message });
-
-		return consoleWaitPage({
-			userCode: result.userCode,
-			verificationUrl: result.verificationUrl,
-			expiresAt: result.expiresAt,
-			interval: result.interval,
-		});
-	} catch (error) {
-		return loginPage({ error: describeError(error) });
 	}
 }
 
@@ -306,6 +257,39 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 		return redirect(serverUrl(state.serverId, { ok: "Discord server connected." }));
 	} catch (error) {
 		return redirect(serverUrl(state.serverId, { error: describeError(error) }));
+	}
+}
+
+/** Poll a pending provider sign-in and send the browser back to settings. */
+async function oauthCheck(request: Request, env: Env, id: string): Promise<Response> {
+	const url = new URL(request.url);
+	const user = await currentUser(env, request);
+
+	if (!user) return redirect("/login");
+	if (!(await ownsServer(env, user.id, id))) return new Response("Not found", { status: 404 });
+	const integrationID = url.searchParams.get("integrationID");
+	const attemptID = url.searchParams.get("attemptID");
+
+	if (!integrationID || !attemptID) return redirect(serverUrl(id, { error: "That sign-in is no longer available." }));
+
+	try {
+		const status = await fromWorker(env, url.origin).server(id).oauthStatus(integrationID, attemptID);
+
+		if (status.status === "complete") {
+			return redirect(
+				serverUrl(id, {
+					ok: integrationID === "opencode" ? "OpenCode Console connected." : "Provider connected.",
+				}),
+			);
+		}
+
+		if (status.status === "failed") {
+			return redirect(serverUrl(id, { error: status.message ?? "The provider sign-in failed." }));
+		}
+
+		return redirect(serverUrl(id, { oauth: attemptID }));
+	} catch (error) {
+		return redirect(serverUrl(id, { error: describeError(error) }));
 	}
 }
 

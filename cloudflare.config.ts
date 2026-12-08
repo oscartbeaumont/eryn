@@ -70,6 +70,10 @@ export default defineConfig({
 			// Configure an R2 lifecycle rule on this bucket to bound retention.
 			ARTIFACTS: bindings.r2({ name: "eryn-artifacts" }),
 
+			// Transactional email for login codes. The EMAIL_FROM domain must be
+			// onboarded under Email Service > Email Sending.
+			EMAIL: bindings.sendEmail(),
+
 			// Discord. One application for the whole deployment; each Eryn server
 			// binds to one guild. Required to run the Discord provider; an
 			// iMessage-only deployment can set a placeholder value.

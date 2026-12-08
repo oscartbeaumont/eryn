@@ -60,6 +60,17 @@ interface McpConfigEntry {
 	headers?: { Authorization: string };
 }
 
+interface McpCache {
+	readonly at: number;
+	readonly names: string[];
+}
+
+/** The host is created after the plugins, so a closure reaches it here. */
+interface HostState {
+	host?: HostInterface;
+	cache?: McpCache;
+}
+
 /** Provider ids an integration also exposes models under. */
 const INTEGRATION_PROVIDERS = {
 	opencode: ["opencode-go"],
@@ -122,6 +133,21 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 
 	if (!token) throw new Error("SESSION_SECRET and ENCRYPTION_KEY are not configured.");
 
+	const current: HostState = {};
+	const linkedMcpNames = config.links.map((link) => link.name);
+	// Console can add MCP servers after the host starts, so ask the host for the
+	// current list rather than freezing the linked names at build time.
+	const mcpServers = async (): Promise<readonly string[]> => {
+		if (current.cache && Date.now() - current.cache.at < 5_000) return current.cache.names;
+
+		const listed = await current.host?.mcp.list().catch(() => undefined);
+		const names = [...new Set([...linkedMcpNames, ...(listed?.data.map((entry) => entry.name) ?? [])])];
+
+		current.cache = { at: Date.now(), names };
+
+		return names;
+	};
+
 	const plugins = [
 		workspacePlugin({ storage, serverRoot: SERVER_ROOT, rootForSession, activeSkills }),
 		commandShellPlugin(storage, rootForSession),
@@ -137,7 +163,7 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 			serverId,
 			contextFor: options.contextFor,
 			grantFor: options.grantFor,
-			mcpServers: config.links.map((link) => link.name),
+			mcpServers,
 		}),
 		sessionPlugin(new URL(origin).hostname),
 		agentInstructionsPlugin(
@@ -182,7 +208,7 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 	if (custom) plugins.push(custom);
 
 	const connected = catalogueProviderIds(config.connections);
-	const host = await createHost({
+	const built = await createHost({
 		storage,
 		models: {
 			snapshot: false,
@@ -196,10 +222,11 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 		plugins,
 	});
 
-	await connectCredentials(host, config.connections);
-	await connectInternalMcp(host);
+	current.host = built;
+	await connectCredentials(built, config.connections);
+	await connectInternalMcp(built);
 
-	return host;
+	return built;
 }
 
 /** Connect the messaging MCP server before the agent needs its first event. */

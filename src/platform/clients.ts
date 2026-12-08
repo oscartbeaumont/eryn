@@ -53,9 +53,6 @@ export interface BrowserUser {
 
 const COOKIE = "eryn_session";
 
-/** The short-lived cookie that ties a Console device login to its tab. */
-export const CONSOLE_ATTEMPT_COOKIE = "eryn_console_attempt";
-
 /** One cookie's value, or undefined when the request does not carry it. */
 export function cookie(request: Request, name: string): string | undefined {
 	const header = request.headers.get("cookie") ?? "";
@@ -88,22 +85,6 @@ export function sessionCookie(id: string, secure: boolean): string {
 
 export function clearSessionCookie(): string {
 	return COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
-}
-
-/** The Console attempt cookie lives only as long as the device login. */
-export function consoleAttemptCookie(attempt: string, secure: boolean): string {
-	return [
-		CONSOLE_ATTEMPT_COOKIE + "=" + attempt,
-		"Path=/",
-		"HttpOnly",
-		"SameSite=Lax",
-		"Max-Age=600",
-		...(secure ? ["Secure"] : []),
-	].join("; ");
-}
-
-export function clearConsoleAttemptCookie(): string {
-	return CONSOLE_ATTEMPT_COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
 }
 
 export async function currentUser(env: Env, request: Request): Promise<BrowserUser | undefined> {

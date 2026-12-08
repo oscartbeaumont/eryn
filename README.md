@@ -217,35 +217,32 @@ restarts, deploys, and eviction.
 
 ## The web app
 
-Sign in with OpenCode Console or an email code; no password. A login creates a
-browser session in `Control`, signed by `SESSION_SECRET` (or a key derived from
-`ENCRYPTION_KEY`).
-
-Console sign-in uses Console's OAuth device flow. It is not OIDC, and Console
-accounts are separate from email-code accounts: the Console email is never used
-to find or merge an existing Eryn account. Eryn shows a code, Console approves
-it, and the grant is revoked as soon as Eryn has read the identity.
+Sign in with an email code; no password. A login creates a browser session in
+`Control`, signed by `SESSION_SECRET` (or a key derived from
+`ENCRYPTION_KEY`). Login codes are sent through Cloudflare Email Service by
+default, with Resend as a fallback.
 
 From `/app` you can:
 
 - Create servers and open their settings.
 - Bind a Discord guild and attach channels.
 - Enter SendBlue keys and attach phone numbers.
-- Connect inference providers with an API key and pick a model.
+- Use **Connect with OpenCode Console** to load inference and remote MCP
+  servers, or add a provider key and pick a model manually.
 - Add MCP servers.
 - Add, disable, and remove custom plugins.
 - Reset a server's files.
-
-Email codes use Resend when `RESEND_API_KEY` is set. Without it no email is
-sent, so use Console sign-in or configure Resend. Console sign-in needs no email
-provider.
 
 ## Inference
 
 Inference is configured per server, from the browser. The server stores the
 credential sealed with `ENCRYPTION_KEY` and replays it into the embedded
-OpenCode host. Connect with a key, or start a device-code OAuth flow and paste
-the code the provider shows. The model field is populated from the host's
+OpenCode host.
+
+**Connect with OpenCode Console** runs Console's device flow, then lets the
+host load the providers, models, and remote MCP servers attached to that Console
+account. Connecting another provider by key is still available under
+**Connect another provider**. The model field is populated from the host's
 catalogue once a provider is connected.
 
 BYOK is the default. A deployment that wants to provide a free key can add one
@@ -258,6 +255,10 @@ bearer token in the server settings. Eryn probes the server first; a Bearer
 challenge starts OAuth discovery, dynamic client registration, PKCE, a browser
 callback, and token refresh. A linked server can be tested or removed from the
 same page. The agent sees its tools like any other.
+
+Connecting OpenCode Console also loads the remote MCP servers configured there.
+They appear in the same list with their connection status, and the agent's
+permission policy applies to their tools like any other MCP server.
 
 ## Custom plugins
 
@@ -286,7 +287,7 @@ and the next host build picks it up.
 The deploy button forks the repository, creates the Worker and four Durable
 Objects, and publishes the result.
 
-Two secrets are enough to start:
+These secrets are enough to start:
 
 | Secret           | Value                                                   |
 | ---------------- | ------------------------------------------------------- |
@@ -294,8 +295,10 @@ Two secrets are enough to start:
 | `DISCORD_BOT_TOKEN` | The bot token from the Discord portal. Set a placeholder for iMessage-only. |
 | `DISCORD_CLIENT_SECRET` | The OAuth2 client secret from the Discord portal, for **Connect Discord**. |
 
-Set `RESEND_API_KEY` to receive login codes by email. Without it, the code is
-logged and sign-in is only usable from the deployment's own console.
+For login emails, onboard the `EMAIL_FROM` domain under **Compute & AI** >
+**Email Service** > **Email Sending** and add its DNS records. The Worker uses
+the `EMAIL` binding, so no API key is needed. A fork can instead set
+`RESEND_API_KEY` to use Resend. Without either, no login email is sent.
 
 ### Discord
 
@@ -327,8 +330,9 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
 | `DISCORD_BOT_TOKEN`  | secret | Required for Discord. An iMessage-only deployment can set a placeholder. |
 | `DISCORD_CLIENT_SECRET` | secret | Required to connect a Discord server from the web app |
 | `SESSION_SECRET`     | secret | Optional. Signs browser sessions and MCP bearers; derived from `ENCRYPTION_KEY` |
-| `RESEND_API_KEY`     | secret | Optional. Sends login codes                                   |
-| `EMAIL_FROM`         | var    | From address for login emails                                  |
+| `EMAIL`              | binding | Sends login codes through Cloudflare Email Service           |
+| `RESEND_API_KEY`     | secret | Optional. Resend fallback when the `EMAIL` binding is absent  |
+| `EMAIL_FROM`         | var    | From address for login emails; must be on an onboarded sending domain |
 | `POSTHOG_KEY`        | secret | Optional. Coarse product analytics; unset disables them        |
 | `PUBLIC_ORIGIN`      | var    | Origin for links and the MCP endpoint; learned from requests when unset |
 | `ERYN_DOMAIN`        | build  | Custom domain attached by `cf deploy`                           |

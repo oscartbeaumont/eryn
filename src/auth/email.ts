@@ -1,9 +1,9 @@
 /**
  * Sending the login code.
  *
- * Resend is the default adapter because it has a usable free tier. Without it
- * no email is sent: the code is never logged, so a deployment that has not
- * configured Resend relies on Console sign-in.
+ * The hosted deployment uses Cloudflare Email Service through the EMAIL
+ * binding. A fork without that binding can still use Resend; without either,
+ * no email is sent and the code is never logged.
  */
 
 import { log, optional } from "../config.ts";
@@ -11,6 +11,20 @@ import { log, optional } from "../config.ts";
 export interface Mailer {
 	/** Whether a real message was sent, rather than logged. */
 	send(input: { to: string; code: string }): Promise<{ sent: boolean; error?: string }>;
+}
+
+interface Sender {
+	readonly email: string;
+	readonly name?: string;
+}
+
+/** Split `Name <address>` into the shape both providers accept. */
+function parseSender(value: string): Sender {
+	const match = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(value);
+
+	if (!match?.[2]) return { email: value.trim() };
+
+	return { email: match[2].trim(), name: match[1]?.trim() || undefined };
 }
 
 async function postResend(apiKey: string, from: string, to: string, code: string): Promise<Response> {
@@ -34,13 +48,29 @@ async function postResend(apiKey: string, from: string, to: string, code: string
 export function mailer(env: Env): Mailer {
 	const apiKey = optional(env, "RESEND_API_KEY");
 	const from = (env.EMAIL_FROM as string | undefined) ?? "Eryn <login@eryn.otbeaumont.me>";
+	const sender = parseSender(from);
 
 	return {
 		async send({ to, code }) {
+			const subject = `Your Eryn login code: ${code}`;
+			const text = `Your Eryn login code is ${code}. It expires in 10 minutes.`;
+			const html = `<p>Your Eryn login code is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p>`;
+
+			if (env.EMAIL) {
+				try {
+					const from = sender.name ? { email: sender.email, name: sender.name } : sender.email;
+
+					await env.EMAIL.send({ from, to, subject, text, html });
+
+					return { sent: true };
+				} catch (error) {
+					log("auth", "Cloudflare Email refused the login email: " + String(error).slice(0, 200));
+					if (!apiKey) return { sent: false, error: "The login email could not be sent." };
+				}
+			}
+
 			if (!apiKey) {
-				// Never log the code: Worker logs are widely readable, and the code
-				// alone is an account.
-				log("auth", "RESEND_API_KEY is unset, so no sign-in code was sent");
+				log("auth", "No email provider is configured, so no sign-in code was sent");
 
 				return { sent: false };
 			}
