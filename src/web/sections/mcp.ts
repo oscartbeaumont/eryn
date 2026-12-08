@@ -418,3 +418,6 @@ export const actions: ActionMap = {
 		return { ok: "MCP servers refreshed. Console additions are picked up after this reload." };
 	},
 };
+
+/** Personal actions a non-admin member may run. Each handler checks the poster owns what it changes. */
+export const memberActions: ReadonlySet<string> = new Set<string>();

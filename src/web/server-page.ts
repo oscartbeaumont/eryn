@@ -15,6 +15,7 @@ import { connections } from "./sections/connections.ts";
 import { inference } from "./sections/inference.ts";
 import { mcp } from "./sections/mcp.ts";
 import { overview } from "./sections/overview.ts";
+import { plugins } from "./sections/plugins.ts";
 import { settings } from "./sections/settings.ts";
 import { base, humanize } from "./sections/shared.ts";
 import type { ServerPageData } from "./sections/shared.ts";
@@ -28,6 +29,7 @@ const RENDERERS: Record<ServerSection, (data: ServerPageData) => Markup> = {
 	automations,
 	inference,
 	mcp,
+	plugins,
 	configuration,
 	settings,
 };

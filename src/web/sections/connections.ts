@@ -232,3 +232,6 @@ export const actions: ActionMap = {
 	},
 	"connections/discord": async ({ env, id, origin, user }) => ({ external: await authorizeUrl(env, origin, id, user.id) }),
 };
+
+/** Personal actions a non-admin member may run. Each handler checks the poster owns what it changes. */
+export const memberActions: ReadonlySet<string> = new Set<string>();

@@ -3,13 +3,14 @@
  * that build a row or a badge, and the shapes actions and loaders use.
  */
 
-import type { ServerPolicy } from "../../core/policy.ts";
+import type { AccessPolicy } from "../../core/policy.ts";
+import type { PluginStatus } from "../../plugins/remote/index.ts";
 import type { PublicLink } from "../../core/schema.ts";
 import type { ProbeResult } from "../../mcp/probe.ts";
 import type { BrowserUser } from "../../platform/clients.ts";
 import type { Client } from "../../platform/rpc.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
-import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, Server, ServerStatus } from "../../server/do.ts";
+import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
 import { badge, card, emptyState, pageHeader, statTile } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
@@ -40,7 +41,11 @@ export interface ServerPageData {
 	readonly mcpDetail?: { readonly link: PublicLink; readonly probe: ProbeResult };
 	readonly mcpCatalogue?: string;
 	readonly mcpQuery?: string;
-	readonly policy: ServerPolicy;
+	readonly policy: AccessPolicy;
+	/** Who is looking: their console user and what they may do here. Non-admins get a reduced console. */
+	readonly viewer: ServerAccess & { readonly userId: string };
+	/** The config's plugins with install and runtime state. */
+	readonly plugins: readonly PluginStatus[];
 	/** Channels and roles for each Discord connection, keyed by connection id. */
 	readonly discordDirectories: Readonly<Record<string, DiscordDirectory>>;
 	readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
@@ -173,6 +178,7 @@ export interface SectionData {
 	readonly discordDirectories?: Readonly<Record<string, DiscordDirectory>>;
 	readonly connection?: ConnectionView;
 	readonly mcpDetail?: { readonly link: PublicLink; readonly probe: ProbeResult };
+	readonly plugins?: readonly PluginStatus[];
 	/** The page names a record that is not there. */
 	readonly missing?: boolean;
 }
@@ -192,6 +198,8 @@ export interface ActionInput {
 	readonly env: Env;
 	readonly id: string;
 	readonly user: BrowserUser;
+	/** What the poster may do here; member-only actions must check ownership with it. */
+	readonly access: ServerAccess;
 	readonly origin: string;
 	readonly fields: Record<string, string>;
 }

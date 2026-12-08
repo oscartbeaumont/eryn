@@ -225,9 +225,9 @@ export function evaluate(
 	resources: ReadonlyArray<string> = ["*"],
 ): Effect {
 	const rules: Rule[] = [{ action: "*", resource: "*", effect: "deny" }, ...layers.flat()];
-	const policy = PermissionPolicy.fromRules(rules as never);
+	const policy = PermissionPolicy.fromRules(rules);
 
-	return PermissionPolicy.evaluateAll(policy, action, resources.length ? resources : ["*"]) as Effect;
+	return PermissionPolicy.evaluateAll(policy, action, resources.length ? resources : ["*"]);
 }
 
 /** The stricter of two effects. Deny beats ask beats allow. */

@@ -18,12 +18,13 @@ export { alert, badge, emptyState, escapeHtml };
 /** The settings sections, and where each one lives under a server. */
 export const SERVER_SECTIONS = [
 	{ id: "overview", label: "Overview", icon: "servers" },
-	{ id: "connections", label: "Connections", icon: "link" },
+	{ id: "connections", label: "Channels", icon: "link" },
 	{ id: "access", label: "Access", icon: "shield" },
-	{ id: "automations", label: "Automations", icon: "clock" },
-	{ id: "inference", label: "Inference", icon: "sparkles" },
+	{ id: "inference", label: "Models", icon: "sparkles" },
 	{ id: "mcp", label: "MCP servers", icon: "plug" },
-	{ id: "configuration", label: "Configuration", icon: "code" },
+	{ id: "plugins", label: "Plugins", icon: "puzzle" },
+	{ id: "configuration", label: "Config", icon: "code" },
+	{ id: "automations", label: "Automations", icon: "clock" },
 	{ id: "settings", label: "Settings", icon: "settings" },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName }>;
 

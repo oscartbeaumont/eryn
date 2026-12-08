@@ -21,10 +21,11 @@ import type { ServerSection } from "./pages.ts";
 import { actions as accessActions, load as loadAccess } from "./sections/access.ts";
 import { actions as automationActions, load as loadAutomations } from "./sections/automations.ts";
 import { actions as configurationActions, load as loadConfiguration } from "./sections/configuration.ts";
-import { actions as connectionActions, load as loadConnections } from "./sections/connections.ts";
+import { actions as connectionActions, load as loadConnections, memberActions as connectionMemberActions } from "./sections/connections.ts";
 import { actions as inferenceActions, load as loadInference } from "./sections/inference.ts";
-import { actions as mcpActions, load as loadMcp, mcpDetailPath, prepare as prepareMcp } from "./sections/mcp.ts";
+import { actions as mcpActions, load as loadMcp, mcpDetailPath, memberActions as mcpMemberActions, prepare as prepareMcp } from "./sections/mcp.ts";
 import { load as loadOverview } from "./sections/overview.ts";
+import { actions as pluginActions, load as loadPlugins } from "./sections/plugins.ts";
 import { actions as settingsActions, load as loadSettings } from "./sections/settings.ts";
 import type {
 	ActionInput,
@@ -36,6 +37,7 @@ import type {
 	ServerQuery,
 	ServerSectionOptions,
 } from "./sections/shared.ts";
+import { handleAccount } from "./account.ts";
 import { serverPage } from "./server-page.ts";
 
 function redirect(location: string): Response {
@@ -91,6 +93,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	if ((path === "/console" || path === "/console/") && request.method === "GET") {
 		return await dashboard(request, env);
 	}
+	if (path === "/console/account" || path.startsWith("/console/account/")) return await handleAccount(request, env, url);
 	if (path === "/console/new" && request.method === "GET") return await newServer(request, env);
 	if (path === "/console/servers" && request.method === "POST") return await createServer(request, env, ctx);
 
@@ -112,7 +115,6 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 				return redirect(serverHref(id, "connections") + url.search);
 			}
 
-			if (section === "plugins") return redirect(serverHref(id, "configuration") + url.search);
 		}
 
 		if (parts.length === 3 && parts[1] === "connections" && request.method === "GET") {
@@ -284,6 +286,7 @@ const LOADERS: Record<ServerSection, (scope: SectionScope) => Promise<SectionDat
 	automations: loadAutomations,
 	inference: loadInference,
 	mcp: loadMcp,
+	plugins: loadPlugins,
 	configuration: loadConfiguration,
 	settings: loadSettings,
 };
@@ -303,9 +306,11 @@ async function serverSettings(
 
 	if (!user) return redirect("/login");
 
-	if (!(await belongsToServer(env, user.id, id))) return new Response("Not found", { status: 404 });
 	const url = new URL(request.url);
 	const target = fromWorker(env, url.origin).server(id);
+	const access = await target.access(user.id);
+
+	if (!access.member) return new Response("Not found", { status: 404 });
 
 	// The MCP list and detail pages are about what the host has loaded. Start it
 	// on purpose so Console's remote servers are visible in a quiet server; the
@@ -343,6 +348,8 @@ async function serverSettings(
 		mcpCatalogue: options.mcpCatalogue,
 		mcpQuery: url.searchParams.get("q") ?? undefined,
 		policy: current.policy,
+		viewer: { userId: user.id, ...access },
+		plugins: sectionData.plugins ?? [],
 		discordDirectories: sectionData.discordDirectories ?? {},
 		models: sectionData.models ?? [],
 		automations: sectionData.automations ?? [],
@@ -450,7 +457,11 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 }
 
 /** Every settings form, by its path under `/console/servers/<id>/`. */
+/** Actions a non-admin member may run; each section exports its own. */
+const MEMBER_ACTIONS: ReadonlySet<string> = new Set([...connectionMemberActions, ...mcpMemberActions]);
+
 const ACTIONS: ActionMap = {
+	...pluginActions,
 	...accessActions,
 	...automationActions,
 	...configurationActions,
@@ -470,6 +481,7 @@ function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("inference/")) return "inference";
 	if (action.startsWith("links/") || action.startsWith("mcp/")) return "mcp";
 	if (action.startsWith("configuration/")) return "configuration";
+	if (action.startsWith("plugins/")) return "plugins";
 	if (action.startsWith("connections/")) return "connections";
 	if (action.startsWith("access/")) return "access";
 	if (action.startsWith("automations/")) return "automations";
@@ -488,8 +500,12 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 
 	if (!user) return redirect("/login");
 
-	// A mutation needs admin; membership alone only opens the read-only views.
-	if (!(await serverAccess(env, user.id, id)).admin) return new Response("Not found", { status: 404 });
+	// A mutation needs admin. A member may only run the personal actions a
+	// section lists in `memberActions`, and those handlers check ownership.
+	const access = await serverAccess(env, user.id, id);
+
+	if (!access.member) return new Response("Not found", { status: 404 });
+	if (!access.admin && !MEMBER_ACTIONS.has(action)) return new Response("Not found", { status: 404 });
 	const run = actionFor(action);
 
 	if (!run) return new Response("Not found", { status: 404 });
@@ -497,7 +513,7 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 	const fields = await formFields(request);
 
 	try {
-		const done = await run({ env, id, user, origin: new URL(request.url).origin, fields });
+		const done = await run({ env, id, user, access, origin: new URL(request.url).origin, fields });
 
 		if (done.external) return redirect(done.external);
 
