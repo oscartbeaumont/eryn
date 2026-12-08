@@ -59,8 +59,9 @@ export function mailer(env: Env): Mailer {
 			if (env.EMAIL) {
 				try {
 					const from = sender.name ? { email: sender.email, name: sender.name } : sender.email;
+					const result = await env.EMAIL.send({ from, to, subject, text, html });
 
-					await env.EMAIL.send({ from, to, subject, text, html });
+					log("auth", "Cloudflare Email accepted the login email: " + (result.messageId ?? "no message id"));
 
 					return { sent: true };
 				} catch (error) {

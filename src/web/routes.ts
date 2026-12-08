@@ -122,7 +122,11 @@ async function sendCode(request: Request, env: Env): Promise<Response> {
 	const email = field(await formFields(request), "email");
 
 	try {
-		await fromWorker(env).control().requestCode(email);
+		const result = await fromWorker(env).control().requestCode(email);
+
+		if (!result.sent) {
+			return loginPage({ error: result.error ?? "The login email could not be sent. Try again." });
+		}
 	} catch (error) {
 		return loginPage({ error: describeError(error) });
 	}
