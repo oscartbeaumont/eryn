@@ -91,6 +91,8 @@ export type Author = typeof AuthorSchema.Type;
  */
 export const ChannelBindingSchema = Schema.Struct({
 	provider: ProviderKindSchema,
+	/** The messaging connection that owns this conversation, when known. */
+	connectionId: Schema.optional(Schema.String),
 	externalId: Schema.String,
 	name: Schema.optional(Schema.String),
 	/** How the binding was made. */
@@ -105,6 +107,10 @@ export type ChannelBinding = typeof ChannelBindingSchema.Type;
 export const InboundMessageSchema = Schema.Struct({
 	id: Schema.String,
 	provider: ProviderKindSchema,
+	/** The messaging connection that received this message. */
+	connectionId: Schema.optional(Schema.String),
+	/** The Discord guild, for routing a message that predates connection ids. */
+	guildId: Schema.optional(Schema.String),
 	/** The binding's external id: channel, thread, or phone number. */
 	channel: Schema.String,
 	/** The thread inside the channel, when the surface has threads. */
@@ -147,6 +153,37 @@ export const SendBlueConfigSchema = Schema.Struct({
 export const MessagingConfigSchema = Schema.Union([DiscordConfigSchema, SendBlueConfigSchema]);
 
 export type MessagingConfig = typeof MessagingConfigSchema.Type;
+
+/** One Discord guild connected to a server. A server may have many. */
+export const DiscordConnectionSchema = Schema.Struct({
+	kind: Schema.Literal("discord"),
+	id: Schema.String,
+	name: Schema.String,
+	guildId: Schema.String,
+	guildName: Schema.optional(Schema.String),
+	/** The Discord user who authorized the bot for this guild. */
+	ownerDiscordId: Schema.String,
+	createdAt: Schema.Finite,
+	updatedAt: Schema.Finite,
+});
+
+/** One SendBlue account/number connected to a server. A server may have many. */
+export const SendBlueConnectionSchema = Schema.Struct({
+	kind: Schema.Literal("imessage"),
+	id: Schema.String,
+	name: Schema.String,
+	apiKeyId: Schema.String,
+	apiSecret: Schema.String,
+	fromNumber: Schema.String,
+	ownerNumber: Schema.optional(Schema.String),
+	webhookToken: Schema.String,
+	createdAt: Schema.Finite,
+	updatedAt: Schema.Finite,
+});
+
+export const MessagingConnectionSchema = Schema.Union([DiscordConnectionSchema, SendBlueConnectionSchema]);
+
+export type MessagingConnection = typeof MessagingConnectionSchema.Type;
 
 // --- Server settings ----------------------------------------------------------
 

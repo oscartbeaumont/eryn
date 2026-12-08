@@ -24,7 +24,6 @@ import { recordStore } from "../core/store.ts";
 import type { RecordStore } from "../core/store.ts";
 import { discordRest } from "../discord/api.ts";
 import { botError, describeError } from "../errors.ts";
-import type { MessagingStatus } from "../hub/do.ts";
 import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, testLink } from "../mcp/links.ts";
 import type { LinkStore } from "../mcp/links.ts";
 import { MCP_TRIGGER_PATH } from "../mcp/paths.ts";
@@ -60,11 +59,40 @@ const AWAKE_MS = 2 * 60_000;
 /** How long after its last call a server with a live host counts as busy. */
 const BUSY_MS = 5 * 60_000;
 
+/** A connection as the console lists it: messaging or MCP trigger. */
+export interface ConnectionView {
+	readonly id: string;
+	readonly kind: ProviderKind | "mcp";
+	readonly name: string;
+	readonly createdAt: number;
+	readonly summary: string;
+	readonly discord?: { readonly guildId: string; readonly guildName?: string };
+	readonly imessage?: {
+		readonly fromNumber: string;
+		readonly ownerNumber?: string;
+		readonly webhookUrl?: string;
+	};
+	readonly trigger?: PublicTrigger;
+}
+
+/** A server as the console's list shows it, without starting its host. */
+export interface ServerBrief {
+	readonly id: string;
+	readonly name: string;
+	readonly model: string;
+	readonly ready: boolean;
+	readonly conversations: number;
+	readonly connections: number;
+	readonly discord: number;
+	readonly imessage: number;
+	readonly mcp: number;
+}
+
 export interface ServerStatus {
 	readonly server: ServerSettings;
 	readonly ready: boolean;
 	readonly providers: ReadonlyArray<{ readonly integrationID: string; readonly method: string }>;
-	readonly messaging: MessagingStatus & { readonly webhookUrl?: string };
+	readonly connections: readonly ConnectionView[];
 	readonly mcp: ReadonlyArray<{ readonly name: string; readonly status: string; readonly error?: string }>;
 	readonly policy: ServerPolicy;
 }
@@ -93,10 +121,19 @@ export interface PolicyInput {
 }
 
 export interface SendBlueInput {
+	readonly name?: string;
 	readonly apiKeyId: string;
 	readonly apiSecret: string;
 	readonly fromNumber: string;
-	readonly ownerNumber: string;
+	readonly ownerNumber?: string;
+}
+
+export interface SendBlueUpdateInput {
+	readonly name?: string;
+	readonly apiKeyId?: string;
+	readonly apiSecret?: string;
+	readonly fromNumber?: string;
+	readonly ownerNumber?: string;
 }
 
 /** The bound guild's channels and roles, for the settings page's pickers. */
@@ -261,11 +298,11 @@ export class Server extends RpcObject {
 	}
 
 	async status(): Promise<ServerStatus> {
-		const [settings, connections, conversations, messaging, policy] = await Promise.all([
+		const [settings, connections, conversations, messagingConnections, policy] = await Promise.all([
 			this.settings(),
 			this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
 			this.hub().channels(),
-			this.hub().messagingStatus(),
+			this.connectionViews(),
 			this.policy(),
 		]);
 
@@ -289,18 +326,35 @@ export class Server extends RpcObject {
 			}
 		}
 
-		const secret = await this.webhookSecret();
-
 		return {
 			server: settings,
 			ready: this.agent.hasHost(),
 			providers: connections.map((entry) => ({ integrationID: entry.integrationID, method: entry.method })),
-			messaging: {
-				...messaging,
-				webhookUrl: secret && this.origin ? this.origin + "/webhooks/sendblue/" + this.serverId + "?token=" + secret : undefined,
-			},
+			connections: messagingConnections,
 			mcp,
 			policy,
+		};
+	}
+
+	/** A cheap server summary for the console list; never starts the host. */
+	async summary(): Promise<ServerBrief> {
+		const [settings, channels, connections, triggers] = await Promise.all([
+			this.settings(),
+			this.hub().channels(),
+			this.hub().publicConnections(),
+			this.store.listPlain(KEYS.trigger, McpTriggerSchema),
+		]);
+
+		return {
+			id: settings.id,
+			name: settings.name,
+			model: settings.model,
+			ready: this.agent.hasHost(),
+			conversations: channels.length,
+			connections: connections.length + triggers.length,
+			discord: connections.filter((connection) => connection.kind === "discord").length,
+			imessage: connections.filter((connection) => connection.kind === "imessage").length,
+			mcp: triggers.length,
 		};
 	}
 
@@ -613,6 +667,27 @@ export class Server extends RpcObject {
 		return await this.publicTrigger(record, conversation.name);
 	}
 
+	async renameTrigger(id: string, name: string): Promise<void> {
+		const trigger = await this.store.plain(KEYS.trigger + id, McpTriggerSchema);
+		const trimmed = name.trim().slice(0, 80);
+
+		if (!trigger) throw botError("That trigger does not exist.");
+		if (!trimmed) throw botError("Give the trigger a name.");
+		await this.store.putPlain(KEYS.trigger + id, McpTriggerSchema, { ...trigger, name: trimmed });
+	}
+
+	async updateTrigger(id: string, name: string, channelId: string): Promise<void> {
+		const trigger = await this.store.plain(KEYS.trigger + id, McpTriggerSchema);
+		const trimmed = name.trim().slice(0, 80);
+
+		if (!trigger) throw botError("That trigger does not exist.");
+		if (!trimmed) throw botError("Give the trigger a name.");
+		const conversation = (await this.conversations()).find((entry) => entry.channelId === channelId);
+
+		if (!conversation) throw botError("Choose a conversation that is still attached.");
+		await this.store.putPlain(KEYS.trigger + id, McpTriggerSchema, { ...trigger, name: trimmed, channelId });
+	}
+
 	async removeTrigger(id: string): Promise<void> {
 		await this.store.remove(KEYS.trigger + id);
 		this.track("trigger_removed");
@@ -690,6 +765,7 @@ export class Server extends RpcObject {
 			...byChannel.get(binding.externalId),
 			channelId: binding.externalId,
 			provider: binding.provider,
+			connectionId: binding.connectionId,
 			name: binding.name,
 		}));
 	}
@@ -698,12 +774,17 @@ export class Server extends RpcObject {
 		return await this.store.plain(KEYS.project + channelId, ProjectSchema);
 	}
 
-	async attach(provider: ProviderKind, channelId: string, name?: string): Promise<void> {
-		const binding = await this.hub().bind(provider, channelId, name);
+	async attach(connectionId: string, channelId: string, name?: string): Promise<void> {
+		const binding = await this.hub().bind(connectionId, channelId, name);
 
-		await this.agent.attachChannel({ channelId, provider, name: binding.name });
+		await this.agent.attachChannel({
+			channelId,
+			provider: binding.provider,
+			connectionId: binding.connectionId,
+			name: binding.name,
+		});
 		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
-		this.track("channel_attached", { provider });
+		this.track("channel_attached", { provider: binding.provider });
 	}
 
 	async detach(channelId: string): Promise<void> {
@@ -787,11 +868,11 @@ export class Server extends RpcObject {
 	}
 
 	/** A SendBlue `receive` webhook, already routed to this server by the Worker. */
-	async sendblueWebhook(token: string, payload: unknown): Promise<void> {
-		const secret = await this.webhookSecret();
+	async sendblueWebhook(connectionId: string | undefined, token: string, payload: unknown): Promise<void> {
+		const secret = connectionId ? await this.hub().webhookToken(connectionId) : await this.webhookSecret();
 
 		if (!secret || !sameSecret(secret, token)) throw botError("Bad webhook token.");
-		const message = parseWebhook(payload);
+		const message = parseWebhook(payload, connectionId ?? "legacy-imessage");
 
 		// SendBlue retries a slow webhook, so the turn runs after the answer.
 		if (message) {
@@ -813,45 +894,147 @@ export class Server extends RpcObject {
 		return await this.agent.submitForm(approvalId, values, userId);
 	}
 
-	// --- Messaging configuration ---------------------------------------------
+	// --- Connections ---------------------------------------------------------
 
-	/** The SendBlue webhook secret, which only this object holds. */
+	/** The SendBlue webhook secret the legacy one-per-kind config used. */
 	private async webhookSecret(): Promise<string | undefined> {
 		return await this.ctx.storage.get<string>("sendblue:webhook-secret");
 	}
 
-	async setImessage(input: SendBlueInput): Promise<void> {
-		// Keep the existing secret: rotating it would break the webhook already
-		// registered with SendBlue, and the agent would silently stop receiving.
-		const secret = (await this.webhookSecret()) ?? newId("whk", 24);
+	/** Every connection the console lists, messaging and MCP triggers together. */
+	async connectionViews(): Promise<ConnectionView[]> {
+		const [connections, triggers, legacySecret] = await Promise.all([
+			this.hub().publicConnections(),
+			this.triggers(),
+			this.webhookSecret(),
+		]);
+		const origin = this.origin ?? configuredOrigin(this.env);
+		const messaging: ConnectionView[] = connections.map((connection) => {
+			if (connection.kind === "discord") {
+				return {
+					id: connection.id,
+					kind: "discord",
+					name: connection.name,
+					createdAt: connection.createdAt,
+					summary: connection.discord?.guildName ?? connection.discord?.guildId ?? "Discord",
+					discord: connection.discord,
+				};
+			}
 
-		await this.hub().setMessaging({ kind: "imessage", ...input });
-		await this.ctx.storage.put("sendblue:webhook-secret", secret);
+			const token = connection.imessage?.webhookToken;
+			const webhookUrl =
+				origin && token
+					? origin + "/webhooks/sendblue/" + this.serverId + "/" + connection.id + "?token=" + token
+					: origin && connection.id === "legacy-imessage" && legacySecret
+						? origin + "/webhooks/sendblue/" + this.serverId + "?token=" + legacySecret
+						: undefined;
+
+			return {
+				id: connection.id,
+				kind: "imessage",
+				name: connection.name,
+				createdAt: connection.createdAt,
+				summary: connection.imessage?.fromNumber ?? "iMessage",
+				imessage: {
+					fromNumber: connection.imessage?.fromNumber ?? "",
+					ownerNumber: connection.imessage?.ownerNumber,
+					webhookUrl,
+				},
+			};
+		});
+		const mcp: ConnectionView[] = triggers.map((trigger) => ({
+			id: trigger.id,
+			kind: "mcp",
+			name: trigger.name,
+			createdAt: trigger.createdAt,
+			summary: trigger.channelName ?? trigger.channelId,
+			trigger,
+		}));
+
+		return [...messaging, ...mcp].sort((left, right) => left.createdAt - right.createdAt);
+	}
+
+	async connectionView(id: string): Promise<ConnectionView | undefined> {
+		return (await this.connectionViews()).find((connection) => connection.id === id);
+	}
+
+	/** Add a new SendBlue account/number as its own connection. */
+	async addImessageConnection(input: SendBlueInput): Promise<ConnectionView> {
+		if (!input.apiKeyId.trim() || !input.apiSecret.trim() || !input.fromNumber.trim()) {
+			throw botError("SendBlue needs an API key id, secret, and number.");
+		}
+		const connection = await this.hub().addImessageConnection(input);
+
 		this.track("imessage_connected");
+
+		return await this.requireConnectionView(connection.id);
+	}
+
+	async updateImessageConnection(id: string, input: SendBlueUpdateInput): Promise<ConnectionView> {
+		await this.hub().updateImessageConnection(id, input);
+
+		return await this.requireConnectionView(id);
+	}
+
+	async renameConnection(id: string, name: string): Promise<ConnectionView> {
+		if (id.startsWith("trg_")) await this.renameTrigger(id, name);
+		else await this.hub().renameConnection(id, name);
+
+		return await this.requireConnectionView(id);
 	}
 
 	/**
-	 * Bind a Discord guild. The Worker calls this only after Discord's OAuth
-	 * flow proved `ownerDiscordId` may manage `guildId`, so that person becomes
-	 * the owner.
+	 * Bind a Discord guild as a new connection. The Worker calls this only after
+	 * Discord's OAuth flow proved `ownerDiscordId` may manage `guildId`.
 	 */
 	async connectDiscord(guildId: string, guildName: string | undefined, ownerDiscordId: string): Promise<void> {
-		const previous = (await this.hub().messagingStatus()).discord?.guildId;
+		const connection = await this.hub().addDiscordConnection(guildId, guildName, ownerDiscordId);
 
-		await fromObject(this.env).gateway().register(guildId, this.serverId, previous);
-		await this.hub().setMessaging({ kind: "discord", guildId, guildName });
-
+		await fromObject(this.env).gateway().register(guildId, this.serverId, connection.id);
 		const policy = await this.policy();
 
-		await this.hub().setPolicy({ ...policy, ownerDiscordId, updatedAt: Date.now() });
+		if (!policy.ownerDiscordId) {
+			await this.hub().setPolicy({ ...policy, ownerDiscordId, updatedAt: Date.now() });
+		}
 		this.track("discord_connected");
 	}
 
-	/** The bound guild's channels and roles, or nothing when no guild is bound. */
-	async discordDirectory(): Promise<DiscordDirectory> {
-		const guildId = (await this.hub().messagingStatus()).discord?.guildId;
+	/** Remove a connection, its conversations, and any triggers that pointed at them. */
+	async removeConnection(id: string): Promise<void> {
+		if (id.startsWith("trg_")) {
+			await this.removeTrigger(id);
+			this.track("connection_removed", { provider: "mcp" });
 
-		if (!guildId) return { channels: [], roles: [] };
+			return;
+		}
+
+		const removed = await this.hub().removeConnection(id);
+		const triggers = await this.store.listPlain(KEYS.trigger, McpTriggerSchema);
+
+		for (const channel of removed.channels) {
+			const project = await this.project(channel);
+
+			await this.store.remove(KEYS.project + channel);
+			if (project) await this.agent.detach(project).catch(() => undefined);
+			for (const trigger of triggers.filter((entry) => entry.channelId === channel)) {
+				await this.store.remove(KEYS.trigger + trigger.id);
+			}
+		}
+
+		if (removed.guildId) await fromObject(this.env).gateway().unregister(removed.guildId);
+		if (id === "legacy-imessage") await this.ctx.storage.delete("sendblue:webhook-secret");
+		this.track("connection_removed", { provider: removed.kind });
+	}
+
+	private async requireConnectionView(id: string): Promise<ConnectionView> {
+		const connection = await this.connectionView(id);
+
+		if (!connection) throw botError("That connection does not exist.");
+
+		return connection;
+	}
+
+	private async discordDirectoryFor(guildId: string): Promise<DiscordDirectory> {
 		const rest = discordRest(optional(this.env, "DISCORD_BOT_TOKEN") ?? "");
 
 		try {
@@ -866,6 +1049,29 @@ export class Server extends RpcObject {
 		} catch (error) {
 			throw botError("Discord could not be reached: " + describeError(error));
 		}
+	}
+
+	/** Channels and roles for every Discord connection, keyed by connection id. */
+	async discordDirectories(): Promise<Record<string, DiscordDirectory>> {
+		const connections = (await this.hub().publicConnections()).filter(
+			(connection) => connection.kind === "discord" && connection.discord,
+		);
+		const entries = await Promise.all(
+			connections.map(async (connection) => {
+				try {
+					return [
+						connection.id,
+						await this.discordDirectoryFor(connection.discord?.guildId ?? ""),
+					] as const;
+				} catch (error) {
+					log("server", "could not read Discord directory for " + connection.id + ": " + describeError(error));
+
+					return [connection.id, { channels: [], roles: [] }] as const;
+				}
+			}),
+		);
+
+		return Object.fromEntries(entries);
 	}
 
 	// --- Access policy --------------------------------------------------------

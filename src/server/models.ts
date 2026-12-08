@@ -20,6 +20,8 @@ export type Project = typeof ProjectSchema.Type;
 /** A bound conversation joined with its project, as the agent works with it. */
 export interface Conversation extends Project {
 	readonly provider: ProviderKind;
+	/** The messaging connection that owns this conversation, when known. */
+	readonly connectionId?: string;
 	readonly name?: string;
 }
 

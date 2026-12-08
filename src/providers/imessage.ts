@@ -131,7 +131,7 @@ export function imessageProvider(credentials: SendBlueCredentials): MessagingPro
  * A SendBlue `receive` webhook as an inbound message, or undefined when it is
  * not one Eryn should see (an echo of its own send, or an empty message).
  */
-export function parseWebhook(payload: unknown): InboundMessage | undefined {
+export function parseWebhook(payload: unknown, connectionId?: string): InboundMessage | undefined {
 	const body = toJsonObject(payload as never);
 
 	if (!body || body.is_outbound === true) return undefined;
@@ -145,6 +145,7 @@ export function parseWebhook(payload: unknown): InboundMessage | undefined {
 	return {
 		id: typeof body.message_handle === "string" ? body.message_handle : newId("msg"),
 		provider: "imessage",
+		connectionId,
 		// A group is a different send endpoint, so keep the distinction.
 		channel: group ? GROUP_PREFIX + group : from,
 		author: { id: from || "unknown", name: from || "unknown" },

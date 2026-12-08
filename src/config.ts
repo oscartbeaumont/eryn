@@ -77,8 +77,10 @@ export const KEYS = {
 	channel: "channel:",
 	/** A conversation's OpenCode session and message watch, in the Server. */
 	project: "project:",
-	/** One messaging provider connection, sealed. */
+	/** One messaging provider connection, sealed (the legacy one-per-kind shape). */
 	messaging: "messaging:",
+	/** One named messaging connection, sealed. A server may have many. */
+	messagingConnection: "messaging:connection:",
 	/** Which channel an OpenCode session belongs to, so a tool can default. */
 	channelSession: "hub:session:",
 	/** The server's Discord role policy, plain. */
@@ -109,6 +111,8 @@ export const KEYS = {
 	ownerIndex: "control:owner:",
 	/** A guild bound to an Eryn server in the gateway. */
 	guildIndex: "gateway:guild:",
+	/** The messaging connection a guild is bound to. */
+	guildConnection: "gateway:connection:",
 } as const;
 
 /**

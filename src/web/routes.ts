@@ -21,7 +21,7 @@ import {
 } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
 import type { LinkInput } from "../server/do.ts";
-import { dashboardPage, isServerSection, loginPage, serverHref } from "./pages.ts";
+import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
 import { serverPage } from "./server-page.ts";
 
@@ -100,6 +100,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	if ((path === "/console" || path === "/console/") && request.method === "GET") {
 		return await dashboard(request, env);
 	}
+	if (path === "/console/new" && request.method === "GET") return await newServer(request, env);
 	if (path === "/console/servers" && request.method === "POST") return await createServer(request, env, ctx);
 
 	if (path.startsWith("/console/servers/")) {
@@ -121,6 +122,19 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			}
 
 			if (section === "plugins") return redirect(serverHref(id, "configuration") + url.search);
+		}
+
+		if (parts.length === 3 && parts[1] === "connections" && request.method === "GET") {
+			const sub = decodeURIComponent(parts[2] ?? "");
+
+			if (sub === "new") {
+				return await serverSettings(request, env, id, "connections", {
+					connectionNew: true,
+					connectionType: url.searchParams.get("type") ?? undefined,
+				});
+			}
+
+			return await serverSettings(request, env, id, "connections", { connectionId: sub });
 		}
 
 		if (parts.length === 2 && request.method === "GET" && section && isServerSection(section)) {
@@ -196,8 +210,30 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
+	const servers = await ownedServers(env, user.id);
+	const summaries = await Promise.all(
+		servers.map(async (server) => {
+			const brief = await fromWorker(env, new URL(request.url).origin)
+				.server(server.id)
+				.summary()
+				.catch(() => undefined);
 
-	return dashboardPage({ email: user.email, servers: await ownedServers(env, user.id) });
+			return brief ?? { id: server.id, name: server.name };
+		}),
+	);
+
+	return dashboardPage({ email: user.email, servers: summaries });
+}
+
+async function newServer(request: Request, env: Env): Promise<Response> {
+	const user = await currentUser(env, request);
+
+	if (!user) return redirect("/login");
+
+	return newServerPage({
+		email: user.email,
+		error: new URL(request.url).searchParams.get("error") ?? undefined,
+	});
 }
 
 async function createServer(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -211,7 +247,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 		.catch(() => undefined);
 
 	if (!created) {
-		return dashboardPage({ email: user.email, servers: await ownedServers(env, user.id), error: "The server could not be created." });
+		return redirect("/console/new?error=" + encodeURIComponent("The server could not be created."));
 	}
 
 	ctx.waitUntil(capture(env, "server_created", {}, { serverId: created.id }));
@@ -223,11 +259,18 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 	return redirect(serverUrl(created.id));
 }
 
+interface ServerSectionOptions {
+	readonly connectionId?: string;
+	readonly connectionNew?: boolean;
+	readonly connectionType?: string;
+}
+
 async function serverSettings(
 	request: Request,
 	env: Env,
 	id: string,
 	section: ServerSection,
+	options: ServerSectionOptions = {},
 ): Promise<Response> {
 	const user = await currentUser(env, request);
 
@@ -246,21 +289,24 @@ async function serverSettings(
 	const wantsConfiguration = section === "overview" || section === "configuration";
 	const wantsAutomations = section === "overview" || section === "automations";
 	const wantsModels = section === "inference";
-	const wantsDirectory = section === "connections" || section === "access";
-	const wantsTriggers = section === "overview" || section === "connections";
+	const wantsDirectories = section === "connections" || section === "access";
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.
-	const [status, conversations, links, configuration, automations, models, directory, triggers, oauth] = await Promise.all([
+	const [status, conversations, links, configuration, automations, models, directories, oauth] = await Promise.all([
 		target.status(),
 		wantsConversations ? target.conversations() : [],
 		wantsLinks ? target.links() : [],
 		wantsConfiguration ? target.configuration() : { raw: "", plugins: [] },
 		wantsAutomations ? target.automations().catch(() => []) : [],
 		wantsModels ? target.models().catch(() => []) : [],
-		wantsDirectory ? target.discordDirectory().catch(() => ({ channels: [], roles: [] })) : { channels: [], roles: [] },
-		wantsTriggers ? target.triggers().catch(() => []) : [],
+		wantsDirectories ? target.discordDirectories().catch(() => ({})) : {},
 		attemptID ? target.oauthAttempt(attemptID) : undefined,
 	]);
+	const connection = options.connectionId
+		? status.connections.find((entry) => entry.id === options.connectionId)
+		: undefined;
+
+	if (options.connectionId && !connection) return new Response("Not found", { status: 404 });
 
 	return serverPage({
 		email: user.email,
@@ -269,16 +315,18 @@ async function serverSettings(
 		model: status.server.model,
 		ready: status.ready,
 		conversations,
-		messaging: status.messaging,
+		connections: status.connections,
+		connection,
+		connectionNew: options.connectionNew === true,
+		connectionType: options.connectionType,
 		providers: status.providers,
 		links,
 		mcp: status.mcp,
 		policy: status.policy,
-		discord: directory,
+		discordDirectories: directories,
 		models,
 		automations,
 		configuration,
-		triggers,
 		oauth,
 		section,
 		error: url.searchParams.get("error") ?? undefined,
@@ -462,15 +510,25 @@ const ACTIONS = {
 		return { ok: "Trigger created." };
 	},
 	"connections/trigger/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).removeTrigger(field(fields, "id"));
+		await fromWorker(env, origin).server(id).removeConnection(field(fields, "id"));
 
 		return { ok: "Trigger removed." };
 	},
-	"connections/attach": async ({ env, id, origin, fields }) => {
-		const provider = field(fields, "provider");
+	"connections/trigger/update": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).updateTrigger(
+			field(fields, "id"),
+			field(fields, "name"),
+			field(fields, "channelId"),
+		);
 
-		if (provider !== "discord" && provider !== "imessage") throw new Error("Choose Discord or iMessage.");
-		await fromWorker(env, origin).server(id).attach(provider, field(fields, "channelId"), field(fields, "name") || undefined);
+		return { ok: "Trigger updated." };
+	},
+	"connections/attach": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).attach(
+			field(fields, "connectionId"),
+			field(fields, "channelId"),
+			field(fields, "name") || undefined,
+		);
 
 		return { ok: "Conversation connected." };
 	},
@@ -478,6 +536,38 @@ const ACTIONS = {
 		await fromWorker(env, origin).server(id).detach(field(fields, "channelId"));
 
 		return { ok: "Conversation disconnected." };
+	},
+	"connections/rename": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).renameConnection(field(fields, "id"), field(fields, "name"));
+
+		return { ok: "Connection renamed." };
+	},
+	"connections/remove": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).removeConnection(field(fields, "id"));
+
+		return { ok: "Connection removed." };
+	},
+	"connections/imessage/add": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).addImessageConnection({
+			name: field(fields, "name") || undefined,
+			apiKeyId: field(fields, "apiKeyId"),
+			apiSecret: field(fields, "apiSecret"),
+			fromNumber: field(fields, "fromNumber"),
+			ownerNumber: field(fields, "ownerNumber") || undefined,
+		});
+
+		return { ok: "iMessage connected." };
+	},
+	"connections/imessage/update": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).updateImessageConnection(field(fields, "id"), {
+			name: field(fields, "name") || undefined,
+			apiKeyId: field(fields, "apiKeyId") || undefined,
+			apiSecret: field(fields, "apiSecret") || undefined,
+			fromNumber: field(fields, "fromNumber") || undefined,
+			ownerNumber: field(fields, "ownerNumber") || undefined,
+		});
+
+		return { ok: "iMessage settings saved." };
 	},
 	"access/save": async ({ env, id, origin, fields }) => {
 		const target = fromWorker(env, origin).server(id);
@@ -508,16 +598,6 @@ const ACTIONS = {
 		return { ok: "Access saved." };
 	},
 	"connections/discord": async ({ env, id, origin, user }) => ({ external: await authorizeUrl(env, origin, id, user.id) }),
-	"connections/imessage": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).setImessage({
-			apiKeyId: field(fields, "apiKeyId"),
-			apiSecret: field(fields, "apiSecret"),
-			fromNumber: field(fields, "fromNumber"),
-			ownerNumber: field(fields, "ownerNumber"),
-		});
-
-		return { ok: "SendBlue keys saved." };
-	},
 	"automations/toggle": async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).automationAction(field(fields, "automationID"), field(fields, "action") === "resume" ? "resume" : "pause");
 

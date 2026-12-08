@@ -8,9 +8,10 @@
 import type { ServerPolicy } from "../core/policy.ts";
 import type { PublicLink } from "../core/schema.ts";
 import type { ServerConfiguration } from "../server/configuration.ts";
-import type { Automation, DiscordDirectory } from "../server/do.ts";
-import type { Conversation, PendingOAuth, PublicTrigger } from "../server/models.ts";
+import type { Automation, ConnectionView, DiscordDirectory } from "../server/do.ts";
+import type { Conversation, PendingOAuth } from "../server/models.ts";
 import { icon } from "./icons.ts";
+import type { IconName } from "./icons.ts";
 import { h } from "./markup.ts";
 import type { Markup } from "./markup.ts";
 import { alert, appShell, badge, emptyState, option, sectionLabel, serverHref } from "./pages.ts";
@@ -23,22 +24,21 @@ export interface ServerPageData {
 	readonly model: string;
 	readonly ready: boolean;
 	readonly conversations: readonly Conversation[];
-	readonly messaging: {
-		readonly discord?: { readonly guildId: string; readonly guildName?: string };
-		readonly imessage?: { readonly fromNumber: string };
-		readonly webhookUrl?: string;
-	};
+	readonly connections: readonly ConnectionView[];
+	/** The connection whose detail page is open. */
+	readonly connection?: ConnectionView;
+	readonly connectionNew?: boolean;
+	readonly connectionType?: string;
 	readonly providers: ReadonlyArray<{ readonly integrationID: string; readonly method: string }>;
 	readonly links: readonly PublicLink[];
 	readonly mcp: ReadonlyArray<{ readonly name: string; readonly status: string; readonly error?: string }>;
 	readonly policy: ServerPolicy;
-	/** The bound guild's channels and roles; empty until Discord is connected. */
-	readonly discord: DiscordDirectory;
+	/** Channels and roles for each Discord connection, keyed by connection id. */
+	readonly discordDirectories: Readonly<Record<string, DiscordDirectory>>;
 	readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 	readonly automations: readonly Automation[];
 	readonly oauth?: PendingOAuth;
 	readonly configuration: ServerConfiguration;
-	readonly triggers: readonly PublicTrigger[];
 	readonly section: ServerSection;
 	readonly error?: string;
 	readonly ok?: string;
@@ -82,11 +82,11 @@ function providerName(provider: string): string {
 }
 
 function providerMark(provider: string): Markup {
-	return h`<span class="mark mark-${provider}">${icon(provider === "discord" ? "discord" : "imessage")}</span>`;
+	return h`<span class="mark mark-${provider}">${icon(provider === "discord" ? "discord" : provider === "imessage" ? "imessage" : "bolt")}</span>`;
 }
 
 function providerBadge(provider: string): Markup {
-	return provider === "discord" ? badge("Discord", "info") : badge("iMessage", "ok");
+	return provider === "discord" ? badge("Discord", "info") : provider === "imessage" ? badge("iMessage", "ok") : badge("MCP", "solid");
 }
 
 function statusBadge(status: string): Markup {
@@ -137,14 +137,12 @@ function automationsRows(data: ServerPageData, limit = Number.POSITIVE_INFINITY)
 }
 
 function overview(data: ServerPageData): Markup {
-	const guild = data.messaging.discord;
-	const imessage = data.messaging.imessage;
 	const inference = data.providers.length > 0 || data.ready;
 	const steps = [
 		{
-			done: Boolean(guild || imessage),
+			done: data.connections.length > 0,
 			title: "Connect a surface",
-			description: "Discord, iMessage, or an MCP trigger is how people and agents reach it.",
+			description: "Discord, iMessage, or an MCP URL is how people and agents reach it.",
 			href: serverHref(data.id, "connections"),
 			action: "Connect",
 		},
@@ -183,7 +181,7 @@ function overview(data: ServerPageData): Markup {
 		title: "Agent",
 		description: "Inference, tools, and the model behind this server.",
 		flush: true,
-		body: h`<div class="rows"><a class="row row-link" href="${serverHref(data.id, "inference")}"><span class="mark mark-model">${icon("sparkles")}</span><span class="row-main"><span class="row-title">Model</span><span class="row-sub">${data.model ? codeChip(data.model) : "Not chosen yet"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "inference")}"><span class="mark">${icon("key")}</span><span class="row-main"><span class="row-title">Inference</span><span class="row-sub">${data.providers.length ? data.providers.length + " provider" + (data.providers.length === 1 ? "" : "s") + " connected" : data.ready ? "Using the deployment's provider" : "No provider connected"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "mcp")}"><span class="mark">${icon("plug")}</span><span class="row-main"><span class="row-title">MCP servers</span><span class="row-sub">${data.links.length} linked · ${data.mcp.length} in the agent</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "connections")}"><span class="mark">${icon("link")}</span><span class="row-main"><span class="row-title">Connections</span><span class="row-sub">${data.conversations.length} conversation${data.conversations.length === 1 ? "" : "s"} · ${data.triggers.length} trigger${data.triggers.length === 1 ? "" : "s"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "configuration")}"><span class="mark">${icon("code")}</span><span class="row-main"><span class="row-title">Configuration</span><span class="row-sub">${data.configuration.plugins.length} plugin${data.configuration.plugins.length === 1 ? "" : "s"} · OpenCode config</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
+		body: h`<div class="rows"><a class="row row-link" href="${serverHref(data.id, "inference")}"><span class="mark mark-model">${icon("sparkles")}</span><span class="row-main"><span class="row-title">Model</span><span class="row-sub">${data.model ? codeChip(data.model) : "Not chosen yet"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "inference")}"><span class="mark">${icon("key")}</span><span class="row-main"><span class="row-title">Inference</span><span class="row-sub">${data.providers.length ? data.providers.length + " provider" + (data.providers.length === 1 ? "" : "s") + " connected" : data.ready ? "Using the deployment's provider" : "No provider connected"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "mcp")}"><span class="mark">${icon("plug")}</span><span class="row-main"><span class="row-title">MCP servers</span><span class="row-sub">${data.links.length} linked · ${data.mcp.length} in the agent</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "connections")}"><span class="mark">${icon("link")}</span><span class="row-main"><span class="row-title">Connections</span><span class="row-sub">${data.connections.length} connection${data.connections.length === 1 ? "" : "s"} · ${data.conversations.length} conversation${data.conversations.length === 1 ? "" : "s"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "configuration")}"><span class="mark">${icon("code")}</span><span class="row-main"><span class="row-title">Configuration</span><span class="row-sub">${data.configuration.plugins.length} plugin${data.configuration.plugins.length === 1 ? "" : "s"} · OpenCode config</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
 	});
 
 	const automations = data.automations.length
@@ -196,60 +194,138 @@ function overview(data: ServerPageData): Markup {
 		description: "One agent, its workspace, and every conversation it can reach.",
 		meta: data.model ? codeChip(data.model) : badge("No model", "warn"),
 		actions: h`<a class="btn btn-outline" href="${serverHref(data.id, "connections")}">${icon("link")} Connections</a><a class="btn btn-primary" href="${serverHref(data.id, "inference")}">${icon("sparkles")} Inference</a>`,
-	})}${data.error ? alert("error", data.error) : ""}${data.ok ? alert("ok", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across Discord and iMessage" : "None attached")}${stat("MCP servers", data.links.length, data.mcp.length + " in the agent")}${stat("Triggers", data.triggers.length, data.triggers.length ? "MCP prompt URLs" : "None created")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}<div class="stack">${agent}${automations}</div></div></div>`;
+	})}${data.error ? alert("error", data.error) : ""}${data.ok ? alert("ok", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Connections", data.connections.length, data.connections.length ? "Discord, iMessage, MCP" : "None connected")}${stat("MCP servers", data.links.length, data.mcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}<div class="stack">${agent}${automations}</div></div></div>`;
 
 	return content;
 }
 
-function connections(data: ServerPageData): Markup {
-	const guild = data.messaging.discord;
-	const configured = data.messaging.imessage !== undefined;
-	const discordChannels = guild && data.discord.channels.length;
+function connectionKindBadge(kind: ConnectionView["kind"]): Markup {
+	if (kind === "discord") return badge("Discord", "info");
+	if (kind === "imessage") return badge("iMessage", "ok");
 
-	const discordPanel = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-discord">${icon("discord")}</span><div><div class="provider-name">Discord</div><div class="provider-meta">${guild ? "Connected to " + (guild.guildName ?? guild.guildId) : "No server connected"}</div></div></div>${guild ? badge("Connected", "ok", true) : badge("Not connected")}</div><div class="panel-body stack-sm">${guild ? h`<p class="hint">Add the bot to a Discord server you manage. Only servers you can manage are listed. <a href="/install?guild=${guild.guildId}">Grant missing permissions</a>.</p>` : h`<p class="hint">Add Eryn to a Discord server you manage. Discord shows only the servers you can manage.</p>`}<form method="post" action="${base(data)}/connections/discord"><button class="btn ${guild ? "btn-outline" : "btn-primary"} btn-block" type="submit">${guild ? "Connect a different server" : "Connect Discord"}</button></form>${discordChannels ? h`<form method="post" action="${base(data)}/connections/attach" class="form-grid"><input type="hidden" name="provider" value="discord"><div class="field"><label class="label" for="discordChannel">Connect a channel</label><select class="select" id="discordChannel" name="channelId" required>${data.discord.channels.map((channel) => option(channel.id, "#" + (channel.name ?? channel.id)))}</select></div><div class="field"><label class="label" for="discordChannelName">Name</label><input class="input" id="discordChannelName" name="name" placeholder="Optional"></div><button class="btn btn-outline btn-block" type="submit">Connect channel</button></form>` : guild ? h`<p class="hint">No text channels are visible. Grant the bot permission to view channels.</p>` : ""}</div></section>`;
+	return badge("MCP", "solid");
+}
 
-	const imessagePanel = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-imessage">${icon("imessage")}</span><div><div class="provider-name">iMessage</div><div class="provider-meta">${configured ? "Sending from " + data.messaging.imessage?.fromNumber : "SendBlue is not configured"}</div></div></div>${configured ? badge("Configured", "ok", true) : badge("Not configured")}</div><div class="panel-body stack-sm">${configured ? alert("ok", "iMessage is ready. New senders are blocked until you grant a role in Access.") : ""}<form method="post" action="${base(data)}/connections/imessage" class="form-grid"><div class="field"><label class="label" for="apiKeyId">SendBlue API key id</label><input class="input" id="apiKeyId" name="apiKeyId" required autocomplete="off"></div><div class="field"><label class="label" for="apiSecret">SendBlue API secret</label><input class="input" id="apiSecret" name="apiSecret" type="password" required autocomplete="off"></div><div class="form-grid two"><div class="field"><label class="label" for="fromNumber">SendBlue number</label><input class="input" id="fromNumber" name="fromNumber" placeholder="+15551234567" required></div><div class="field"><label class="label" for="ownerNumber">Owner number</label><input class="input" id="ownerNumber" name="ownerNumber" placeholder="+15557654321" required></div></div><p class="hint">Only the owner number acts with owner permissions.</p><button class="btn btn-outline btn-block" type="submit">Save SendBlue keys</button></form>${data.messaging.webhookUrl ? h`<div class="field"><div class="label">Webhook URL</div><span class="code-block">${data.messaging.webhookUrl}</span><p class="hint">Paste this into SendBlue's receive webhook.</p></div>` : ""}<details class="disclosure"><summary>${icon("chevron-right")} Connect a phone number</summary><div class="disclosure-body"><form method="post" action="${base(data)}/connections/attach" class="form-grid"><input type="hidden" name="provider" value="imessage"><div class="field"><label class="label" for="phone">Number</label><input class="input" id="phone" name="channelId" placeholder="+15557654321" required></div><div class="field"><label class="label" for="phoneName">Name</label><input class="input" id="phoneName" name="name" placeholder="Optional"></div><button class="btn btn-outline btn-sm" type="submit">Connect conversation</button></form></div></details></div></section>`;
+function connectionKindIcon(kind: ConnectionView["kind"]): IconName {
+	return kind === "discord" ? "discord" : kind === "imessage" ? "imessage" : "bolt";
+}
 
-	const triggerRows = data.triggers.length
-		? h`<div class="rows">${data.triggers.map(
-				(trigger) =>
-					h`<div class="row"><span class="mark">${icon("bolt")}</span><div class="row-main"><div class="row-title"><span class="truncate">${trigger.name}</span><span class="badge">${trigger.channelName ?? trigger.channelId}</span></div><div class="row-sub">Created ${new Date(trigger.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</div><details class="disclosure trigger-url"><summary>${icon("chevron-right")} MCP URL</summary><div class="disclosure-body"><label class="sr-only" for="trigger-${trigger.id}">MCP URL for ${trigger.name}</label><input class="input mono" id="trigger-${trigger.id}" value="${trigger.url}" readonly spellcheck="false"><p class="hint">A bearer URL: anyone with it can prompt this conversation. Treat it like a password.</p></div></details></div><div class="row-actions"><form method="post" action="${base(data)}/connections/trigger/remove"><input type="hidden" name="id" value="${trigger.id}"><button class="btn-link danger" type="submit">Remove</button></form></div></div>`,
+function connectionList(data: ServerPageData): Markup {
+	const rows = data.connections.length
+		? h`<div class="rows">${data.connections.map(
+				(connection) =>
+					h`<a class="row row-link" href="${base(data)}/connections/${encodeURIComponent(connection.id)}"><span class="mark mark-${connection.kind}">${icon(connectionKindIcon(connection.kind))}</span><span class="row-main"><span class="row-title"><span class="truncate">${connection.name}</span>${connectionKindBadge(connection.kind)}</span><span class="row-sub">${connection.summary}</span></span>${icon("arrow-right", "row-arrow")}</a>`,
 			)}</div>`
 		: h`<div class="panel-body">${emptyState({
-				icon: "bolt",
-				title: "No prompt triggers",
-				description: "Create an MCP URL for another agent, a script, or a teammate. It prompts one conversation and returns the reply.",
+				icon: "link",
+				title: "No connections yet",
+				description: "Add a Discord guild, an iMessage number, or an MCP URL to give the agent somewhere to talk.",
+				action: h`<a class="btn btn-primary btn-sm" href="${base(data)}/connections/new">${icon("plus")} Add connection</a>`,
 			})}</div>`;
-
-	const triggerCreate =
-		data.conversations.length === 0
-			? h`<div class="panel-body">${emptyState({
-					icon: "message",
-					title: "Attach a conversation first",
-					description: "A trigger targets an existing Discord or iMessage conversation. Attach one, then create its URL here.",
-				})}</div>`
-			: h`<div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/add" class="form-grid"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" placeholder="Laptop" required maxlength="80" autocomplete="off"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) =>
-				option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider)),
-			)}</select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create trigger</button><span class="hint">The URL is shown once created.</span></div></form></div>`;
 
 	return h`<div class="page-enter stack">${masthead({
 		eyebrow: "Server",
 		title: "Connections",
-		description: "Every surface and external agent that can reach this server.",
-	})}${data.error ? alert("error", data.error) : ""}${data.ok ? alert("ok", data.ok) : ""}<div class="grid-2">${discordPanel}${imessagePanel}</div><section class="panel"><div class="panel-head"><div><div class="panel-title">Conversations</div><div class="panel-desc">Each channel or number gets its own project and session.</div></div><span class="badge">${data.conversations.length}</span></div>${conversationRows(data, (conversation) =>
-		h`<form method="post" action="${base(data)}/connections/detach"><input type="hidden" name="channelId" value="${conversation.channelId}"><button class="btn-link danger" type="submit">Disconnect</button></form>`,
-	)}</section><section class="panel"><div class="panel-head"><div><div class="panel-title">MCP triggers</div><div class="panel-desc">Bearer URLs that let another agent prompt one conversation.</div></div><span class="badge">${data.triggers.length}</span></div>${triggerRows}${triggerCreate}</section>${alert(
-		"warn",
-		"Anyone with a trigger URL can prompt its conversation with owner-level tools. Treat the URL like a password. Messaging tools such as send_message are blocked for trigger turns; the caller receives the agent's final text instead.",
-	)}</div>`;
+		description: "Every surface and external agent connected to this server.",
+		actions: h`<a class="btn btn-primary" href="${base(data)}/connections/new">${icon("plus")} Add connection</a>`,
+	})}${data.error ? alert("error", data.error) : ""}${data.ok ? alert("ok", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">All connections</div><div class="panel-desc">Open one to configure its surface, credentials, or target conversation.</div></div><span class="badge">${data.connections.length}</span></div>${rows}</section></div>`;
+}
+
+function connectionTypeCard(input: { href: string; icon: IconName; name: string; description: string }): Markup {
+	return h`<a class="type-card" href="${input.href}"><span class="mark">${icon(input.icon)}</span><span class="type-card-main"><span class="type-card-title">${input.name}</span><span class="type-card-desc">${input.description}</span></span>${icon("arrow-right", "row-arrow")}</a>`;
+}
+
+function connectionNew(data: ServerPageData): Markup {
+	const type = data.connectionType;
+	const back = h`<a class="btn btn-ghost" href="${base(data)}/connections">${icon("arrow-right", "flip")} All connections</a>`;
+	let body: Markup;
+
+	if (type === "discord") {
+		body = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-discord">${icon("discord")}</span><div><div class="provider-name">Discord</div><div class="provider-meta">Add a guild you manage</div></div></div></div><div class="panel-body stack-sm"><p class="hint">Discord shows only the servers you can manage. You can connect more than one guild, each as its own connection.</p><form method="post" action="${base(data)}/connections/discord"><button class="btn btn-primary btn-block" type="submit">Connect Discord</button></form></div></section>`;
+	} else if (type === "imessage") {
+		body = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-imessage">${icon("imessage")}</span><div><div class="provider-name">iMessage</div><div class="provider-meta">A SendBlue account and number</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/imessage/add" class="form-grid"><div class="field"><label class="label" for="imessageName">Name</label><input class="input" id="imessageName" name="name" placeholder="Personal iMessage" autocomplete="off"></div><div class="field"><label class="label" for="apiKeyId">SendBlue API key id</label><input class="input" id="apiKeyId" name="apiKeyId" required autocomplete="off"></div><div class="field"><label class="label" for="apiSecret">SendBlue API secret</label><input class="input" id="apiSecret" name="apiSecret" type="password" required autocomplete="off"></div><div class="form-grid two"><div class="field"><label class="label" for="fromNumber">SendBlue number</label><input class="input" id="fromNumber" name="fromNumber" placeholder="+15551234567" required></div><div class="field"><label class="label" for="ownerNumber">Owner number</label><input class="input" id="ownerNumber" name="ownerNumber" placeholder="+15557654321"></div></div><p class="hint">The webhook URL is shown after the connection is created.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add iMessage</button></div></form></div></section>`;
+	} else if (type === "mcp") {
+		body = data.conversations.length === 0
+			? h`<section class="panel"><div class="panel-body">${emptyState({ icon: "message", title: "Attach a conversation first", description: "An MCP URL targets an existing conversation. Add a Discord channel or iMessage number first." })}</div></section>`
+			: h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${icon("bolt")}</span><div><div class="provider-name">MCP URL</div><div class="provider-meta">A bearer URL for another agent</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/add" class="form-grid"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" placeholder="Laptop" required maxlength="80" autocomplete="off"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider)))}</select></div></div><p class="hint">Anyone with the URL can prompt this conversation. Treat it like a password.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create MCP URL</button></div></form></div></section>`;
+	} else {
+		body = h`<div class="type-grid">${connectionTypeCard({ href: base(data) + "/connections/new?type=discord", icon: "discord", name: "Discord", description: "Connect a guild the bot can see." })}${connectionTypeCard({ href: base(data) + "/connections/new?type=imessage", icon: "imessage", name: "iMessage", description: "Connect a SendBlue account and number." })}${connectionTypeCard({ href: base(data) + "/connections/new?type=mcp", icon: "bolt", name: "MCP URL", description: "Let another agent prompt a conversation." })}</div>`;
+	}
+
+	return h`<div class="page-enter stack">${masthead({
+		eyebrow: "Connections",
+		title: type === "discord" ? "Add Discord" : type === "imessage" ? "Add iMessage" : type === "mcp" ? "Add MCP URL" : "Add connection",
+		description: type ? "Configure the new connection before it starts receiving." : "Choose what to connect to this server.",
+		actions: back,
+	})}${data.error ? alert("error", data.error) : ""}${body}</div>`;
+}
+
+function connectionDetail(data: ServerPageData): Markup {
+	const connection = data.connection;
+
+	if (!connection) return h`${emptyState({ icon: "link", title: "Connection not found", description: "It may have been removed." })}`;
+	const back = h`<a class="btn btn-ghost" href="${base(data)}/connections">${icon("arrow-right", "flip")} All connections</a>`;
+	const namePanel = connection.id.startsWith("legacy-")
+		? h``
+		: panel({
+				title: "Name",
+				description: "How this connection is labelled in the console.",
+				body: h`<form method="post" action="${base(data)}/connections/rename" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field field-narrow"><label class="label" for="connectionName">Name</label><input class="input" id="connectionName" name="name" value="${connection.name}" required maxlength="80"></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save name</button></div></form>`,
+			});
+	let details: Markup;
+	let removeLabel = "Remove connection";
+
+	if (connection.kind === "discord") {
+		const directory = data.discordDirectories[connection.id] ?? { channels: [], roles: [] };
+		const channels = data.conversations.filter(
+			(conversation) =>
+				conversation.provider === "discord" &&
+				(conversation.connectionId === connection.id ||
+					(!conversation.connectionId && connection.id === "legacy-discord")),
+		);
+		const channelRows = channels.length
+			? h`<div class="rows">${channels.map((conversation) =>
+					h`<div class="row">${providerMark("discord")}<div class="row-main"><div class="row-title"><span class="truncate">${conversation.name ?? conversation.channelId}</span>${providerBadge("discord")}</div><div class="row-sub"><span class="mono">${conversation.channelId}</span>${conversation.sessionID ? " · session ready" : ""}</div></div><div class="row-actions"><form method="post" action="${base(data)}/connections/detach"><input type="hidden" name="channelId" value="${conversation.channelId}"><button class="btn-link danger" type="submit">Disconnect</button></form></div></div>`,
+				)}</div>`
+			: h`<div class="panel-body">${emptyState({ icon: "message", title: "No channels attached", description: "Connect a text channel to give the agent a conversation in this guild." })}</div>`;
+		const attach = directory.channels.length
+			? h`<div class="panel-body"><form method="post" action="${base(data)}/connections/attach" class="form-grid"><input type="hidden" name="connectionId" value="${connection.id}"><div class="form-grid two"><div class="field"><label class="label" for="discordChannel">Channel</label><select class="select" id="discordChannel" name="channelId" required>${directory.channels.map((channel) => option(channel.id, "#" + (channel.name ?? channel.id)))}</select></div><div class="field"><label class="label" for="discordChannelName">Name</label><input class="input" id="discordChannelName" name="name" placeholder="Optional"></div></div><div class="form-actions"><button class="btn btn-outline" type="submit">Connect channel</button></div></form></div>`
+			: h`<div class="panel-body"><p class="hint">No text channels are visible. Grant the bot permission to view channels.</p></div>`;
+		details = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-discord">${icon("discord")}</span><div><div class="provider-name">${connection.discord?.guildName ?? connection.discord?.guildId ?? "Discord"}</div><div class="provider-meta">Guild ${connection.discord?.guildId ?? ""}</div></div></div><a class="btn btn-outline btn-sm" href="/install?guild=${connection.discord?.guildId ?? ""}">Grant permissions</a></div><div class="panel-body stack-sm"><p class="hint">Reconnect to choose a different guild or refresh this connection's owner.</p><form method="post" action="${base(data)}/connections/discord"><button class="btn btn-outline" type="submit">Reconnect Discord</button></form></div></section><section class="panel"><div class="panel-head"><div><div class="panel-title">Channels</div><div class="panel-desc">Each channel becomes its own conversation and OpenCode project.</div></div><span class="badge">${channels.length}</span></div>${channelRows}${attach}</section>`;
+	} else if (connection.kind === "imessage") {
+		details = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-imessage">${icon("imessage")}</span><div><div class="provider-name">${connection.imessage?.fromNumber}</div><div class="provider-meta">SendBlue account</div></div></div><span class="badge">${connection.imessage?.ownerNumber ? "Owner set" : "No owner"}</span></div><div class="panel-body"><form method="post" action="${base(data)}/connections/imessage/update" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field"><label class="label" for="apiKeyId">SendBlue API key id</label><input class="input" id="apiKeyId" name="apiKeyId" placeholder="Leave blank to keep the current key" autocomplete="off"></div><div class="field"><label class="label" for="apiSecret">SendBlue API secret</label><input class="input" id="apiSecret" name="apiSecret" type="password" placeholder="Leave blank to keep the current secret" autocomplete="off"></div><div class="form-grid two"><div class="field"><label class="label" for="fromNumber">SendBlue number</label><input class="input" id="fromNumber" name="fromNumber" value="${connection.imessage?.fromNumber ?? ""}" required></div><div class="field"><label class="label" for="ownerNumber">Owner number</label><input class="input" id="ownerNumber" name="ownerNumber" value="${connection.imessage?.ownerNumber ?? ""}" placeholder="+15557654321"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save settings</button></div></form>${connection.imessage?.webhookUrl ? h`<div class="field" style="margin-top:14px"><div class="label">Webhook URL</div><span class="code-block">${connection.imessage.webhookUrl}</span><p class="hint">Paste this into SendBlue's receive webhook.</p></div>` : ""}</div></section>`;
+	} else {
+		const trigger = connection.trigger;
+		details = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${icon("bolt")}</span><div><div class="provider-name">MCP URL</div><div class="provider-meta">Prompts ${trigger?.channelName ?? trigger?.channelId ?? ""}</div></div></div><span class="badge">Trigger</span></div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/update" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" value="${connection.name}" required maxlength="80"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider), conversation.channelId === trigger?.channelId))}</select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save trigger</button></div></form><div class="field" style="margin-top:14px"><div class="label">MCP URL</div><label class="sr-only" for="triggerUrl">MCP URL</label><input class="input mono" id="triggerUrl" value="${trigger?.url ?? ""}" readonly spellcheck="false"><p class="hint">A bearer URL: anyone with it can prompt this conversation. Treat it like a password.</p></div></div></section>`;
+		removeLabel = "Remove MCP URL";
+	}
+
+	const remove = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Remove</div><div class="panel-desc">${connection.kind === "discord" ? "Detaches every channel in this guild and unroutes its messages." : connection.kind === "imessage" ? "Stops this number from reaching the agent. The SendBlue account is not changed." : "Revokes the URL immediately."}</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/remove"><input type="hidden" name="id" value="${connection.id}"><button class="btn btn-danger" type="submit">${icon("trash")} ${removeLabel}</button></form></div></section>`;
+
+	return h`<div class="page-enter stack">${masthead({
+		eyebrow: "Connection",
+		title: connection.name,
+		description: connection.summary,
+		meta: connectionKindBadge(connection.kind),
+		actions: back,
+	})}${data.error ? alert("error", data.error) : ""}${data.ok ? alert("ok", data.ok) : ""}${namePanel}${details}${remove}</div>`;
+}
+
+function connections(data: ServerPageData): Markup {
+	if (data.connectionNew) return connectionNew(data);
+	if (data.connection) return connectionDetail(data);
+
+	return connectionList(data);
 }
 
 function access(data: ServerPageData): Markup {
 	const profiles = data.policy.profiles;
+	const directoryRoles = Object.values(data.discordDirectories).flatMap((directory) => directory.roles);
+	const uniqueRoles = [...new Map(directoryRoles.map((role) => [role.id, role])).values()];
 	const allRoles = [
-		...data.discord.roles,
+		...uniqueRoles,
 		...data.policy.roles
-			.filter((role) => !data.discord.roles.some((discord) => discord.id === role.roleId))
+			.filter((role) => !uniqueRoles.some((discord) => discord.id === role.roleId))
 			.map((role) => ({ id: role.roleId, name: role.roleName })),
 	];
 
@@ -282,7 +358,7 @@ function access(data: ServerPageData): Markup {
 		eyebrow: "Server",
 		title: "Access",
 		description: "Who may talk to this agent, and what they may ask it to do.",
-	})}${data.error ? alert("error", data.error) : ""}${data.ok ? alert("ok", data.ok) : ""}${alert("info", "Whoever connected Discord, and the iMessage owner number, always have full access. Everyone else starts blocked until you map a role to a profile.")}<form method="post" action="${base(data)}/access/save" class="stack"><section class="panel"><div class="panel-head"><div><div class="panel-title">Default access</div><div class="panel-desc">Applied to anyone whose roles are not mapped below.</div></div></div><div class="panel-body"><div class="field field-narrow"><label class="label" for="defaultProfile">Default profile</label><select class="select" id="defaultProfile" name="defaultProfile">${profiles.map((profile) => option(profile.id, profile.name, data.policy.defaultProfileId === profile.id))}</select></div></div></section><section class="panel"><div class="panel-head"><div><div class="panel-title">Discord roles</div><div class="panel-desc">One profile per role. Overrides refine it for that role only.</div></div><span class="badge">${allRoles.length}</span></div><div>${roleRows}</div></section><section class="panel"><div class="panel-head"><div><div class="panel-title">Conversation overrides</div><div class="panel-desc">Sparse JSON applied after the role merge for one conversation.</div></div><span class="badge">${data.conversations.length}</span></div><div class="panel-body">${channelRows}</div></section><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("check")} Save access</button><span class="hint">Changes apply to the next message.</span></div></form></div>`;
+	})}${data.error ? alert("error", data.error) : ""}${data.ok ? alert("ok", data.ok) : ""}${alert("info", "Whoever connected each Discord guild, and each iMessage connection's owner number, always have full access. Everyone else starts blocked until you map a role to a profile.")}<form method="post" action="${base(data)}/access/save" class="stack"><section class="panel"><div class="panel-head"><div><div class="panel-title">Default access</div><div class="panel-desc">Applied to anyone whose roles are not mapped below.</div></div></div><div class="panel-body"><div class="field field-narrow"><label class="label" for="defaultProfile">Default profile</label><select class="select" id="defaultProfile" name="defaultProfile">${profiles.map((profile) => option(profile.id, profile.name, data.policy.defaultProfileId === profile.id))}</select></div></div></section><section class="panel"><div class="panel-head"><div><div class="panel-title">Discord roles</div><div class="panel-desc">One profile per role. Overrides refine it for that role only.</div></div><span class="badge">${allRoles.length}</span></div><div>${roleRows}</div></section><section class="panel"><div class="panel-head"><div><div class="panel-title">Conversation overrides</div><div class="panel-desc">Sparse JSON applied after the role merge for one conversation.</div></div><span class="badge">${data.conversations.length}</span></div><div class="panel-body">${channelRows}</div></section><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("check")} Save access</button><span class="hint">Changes apply to the next message.</span></div></form></div>`;
 }
 
 function automations(data: ServerPageData): Markup {

@@ -141,11 +141,7 @@ function initial(value: string): string {
 }
 
 function siteUser(email: string): Markup {
-	return h`<details class="user-menu"><summary class="user-trigger"><span class="account-avatar" aria-hidden="true">${initial(email)}</span><span class="site-email truncate" title="${email}">${email}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
-}
-
-function siteNavLink(input: { href: string; label: string; active?: boolean }): Markup {
-	return h`<a class="site-nav-link" href="${input.href}"${input.active ? raw(' aria-current="page"') : ""}>${input.label}</a>`;
+	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
 }
 
 function headLink(input: { href: string; label: string; icon: IconName }): Markup {
@@ -177,8 +173,7 @@ export interface AppShellInput {
 export function appShell(input: AppShellInput): Response {
 	const { server } = input;
 	const current = input.section ?? "overview";
-	const primary = [siteNavLink({ href: "/console", label: "Servers", active: true })];
-	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<nav class="site-nav" aria-label="Primary">${primary}</nav><div class="site-head-end"><div class="head-links">${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}${headLink({ href: "/", label: "Website", icon: "globe" })}</div>${siteUser(input.email)}</div></div></header>`;
+	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<div class="site-head-end"><div class="head-links">${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}${headLink({ href: "/", label: "Website", icon: "globe" })}</div>${siteUser(input.email)}</div></div></header>`;
 	const serverHeader = server
 		? h`<div class="server-head"><div class="server-head-inner"><a class="server-back" href="/console">${icon("arrow-right", "flip")} All servers</a><div class="server-title-row"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><div class="server-identity"><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><div class="server-meta"><span class="mono">${server.id}</span></div></div></div><nav class="server-tabs" aria-label="Server sections">${SERVER_SECTIONS.map((entry) =>
 				serverTab({ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }),
@@ -260,6 +255,26 @@ export function loginPage(input: {
 export interface ServerSummary {
 	readonly id: string;
 	readonly name: string;
+	readonly model?: string;
+	readonly ready?: boolean;
+	readonly conversations?: number;
+	readonly connections?: number;
+	readonly discord?: number;
+	readonly imessage?: number;
+	readonly mcp?: number;
+}
+
+function dashboardStat(label: string, value: string | number, hint?: string): Markup {
+	return h`<div class="stat"><div class="stat-label">${label}</div><div class="stat-value">${value}</div>${hint ? h`<div class="stat-hint truncate">${hint}</div>` : ""}</div>`;
+}
+
+function serverSummary(server: ServerSummary): string {
+	const parts = [
+		server.conversations === undefined ? undefined : server.conversations + " conversation" + (server.conversations === 1 ? "" : "s"),
+		server.connections === undefined ? undefined : server.connections + " connection" + (server.connections === 1 ? "" : "s"),
+	].filter((part): part is string => part !== undefined);
+
+	return parts.join(" · ");
 }
 
 export function dashboardPage(input: {
@@ -268,14 +283,35 @@ export function dashboardPage(input: {
 	readonly error?: string;
 }): Response {
 	const count = input.servers.length;
+	const running = input.servers.filter((server) => server.ready).length;
+	const conversations = input.servers.reduce((total, server) => total + (server.conversations ?? 0), 0);
+	const connections = input.servers.reduce((total, server) => total + (server.connections ?? 0), 0);
 	const serverRows = count
-		? input.servers.map(
-				(server) =>
-					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span></span><span class="row-sub"><span class="mono">${server.id}</span></span></span>${icon("arrow-right", "row-arrow")}</a>`,
-			)
-		: h`<div class="panel-body">${emptyState({ icon: "servers", title: "No servers yet", description: "A server is one agent, its files, and the conversations it can reach. Create the first one to get started." })}</div>`;
+		? input.servers.map((server) => {
+				const summary = serverSummary(server);
+				const kinds = [
+					server.discord ? server.discord + " Discord" : undefined,
+					server.imessage ? server.imessage + " iMessage" : undefined,
+					server.mcp ? server.mcp + " MCP" : undefined,
+				].filter((part): part is string => part !== undefined);
 
-	const content = h`<div class="page-enter stack"><header class="masthead"><div class="masthead-main"><div class="eyebrow">Console</div><h1>Servers</h1><p class="lede">Each server is one agent with its own workspace, inference, and set of conversations.</p></div></header>${input.error ? alert("error", input.error) : ""}<div class="split"><section class="panel"><div class="panel-head"><div><div class="panel-title">Your servers</div><div class="panel-desc">${count === 0 ? "Nothing here yet." : count === 1 ? "One agent ready for work." : count + " agents ready for work."}</div></div><span class="badge">${count}</span></div><div class="rows">${serverRows}</div></section><div class="stack"><section class="panel"><div class="panel-head"><div><div class="panel-title">New server</div><div class="panel-desc">Give it a name. You can connect Discord, iMessage, and inference next.</div></div></div><div class="panel-body"><form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off"></div><button class="btn btn-primary btn-block" type="submit">${icon("plus")} Create server</button></form></div></section></div></div></div>`;
+				return h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${server.ready ? badge("Running", "ok", true) : badge("Idle")}</span><span class="row-sub">${summary || "No conversations or connections yet"}${kinds.length ? " · " + kinds.join(", ") : ""}</span></span><span class="row-actions"><span class="code-chip">${server.model ?? "No model"}</span></span>${icon("arrow-right", "row-arrow")}</a>`;
+			})
+		: h`<div class="panel-body">${emptyState({
+				icon: "servers",
+				title: "No servers yet",
+				description: "A server is one agent, its files, and the connections it can reach. Create the first one to get started.",
+				action: h`<a class="btn btn-primary btn-sm" href="/console/new">${icon("plus")} Create server</a>`,
+			})}</div>`;
+
+	const content = h`<div class="page-enter stack"><header class="masthead"><div class="masthead-main"><div class="eyebrow">Console</div><h1>Servers</h1><p class="lede">Each server is one agent with its own workspace, inference, and connections.</p></div><div class="masthead-actions"><a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a></div></header>${input.error ? alert("error", input.error) : ""}${count ? h`<div class="stats">${dashboardStat("Servers", count, count === 1 ? "One agent" : "Across your account")}${dashboardStat("Running", running, running ? "Hosts warm" : "All idle")}${dashboardStat("Conversations", conversations, "Where the agent can talk")}${dashboardStat("Connections", connections, "Discord, iMessage, MCP")}</div>` : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Your servers</div><div class="panel-desc">${count === 0 ? "Nothing here yet." : count === 1 ? "One agent ready for work." : count + " agents ready for work."}</div></div><span class="badge">${count}</span></div><div class="rows">${serverRows}</div></section></div>`;
 
 	return appShell({ title: "Servers", email: input.email, content });
+}
+
+/** The create-server form, away from the dashboard list. */
+export function newServerPage(input: { readonly email: string; readonly error?: string }): Response {
+	const content = h`<div class="page-enter stack"><header class="masthead"><div class="masthead-main"><div class="eyebrow">Console</div><h1>New server</h1><p class="lede">A server is one agent, its workspace, and every connection it can reach. Name it now; configure the rest from its console.</p></div><div class="masthead-actions"><a class="btn btn-ghost" href="/console">${icon("arrow-right", "flip")} All servers</a></div></header>${input.error ? alert("error", input.error) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Server details</div><div class="panel-desc">You can rename it later.</div></div></div><div class="panel-body"><form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form></div></section></div>`;
+
+	return appShell({ title: "New server", email: input.email, content });
 }

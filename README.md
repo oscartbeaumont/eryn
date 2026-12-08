@@ -42,7 +42,7 @@ Four Durable Objects, each with one job:
 | --------- | ---------------------------------------------------------------------- |
 | `Control` | Users, email login codes, browser sessions, the server registry        |
 | `Server`  | One Eryn server: settings, inference, MCP links, config, files, OpenCode |
-| `Hub`     | Messaging configuration, the access policy, channel bindings, the event log, every surface action |
+| `Hub`     | Messaging connections, the access policy, channel bindings, the event log, every surface action |
 | `Gateway` | The singleton Discord gateway socket, routed by guild, and the Discord permission cache |
 
 The split is deliberate. `Server` never calls back into itself through the
@@ -111,11 +111,12 @@ there.
 
 ### iMessage
 
-iMessage uses [SendBlue](https://sendblue.com). There is no socket: SendBlue
-POSTs an inbound message to `/webhooks/sendblue/<serverId>?token=...`; the
-Server checks the token and the provider normalises the payload. Eryn sends
-through SendBlue's REST API with the server's own keys. A server can be
-iMessage-only; no Discord token is required.
+iMessage uses [SendBlue](https://sendblue.com). There is no socket: each
+connection gets its own webhook at
+`/webhooks/sendblue/<serverId>/<connectionId>?token=...`; the Server checks
+the token and the provider normalises the payload. Eryn sends through SendBlue's
+REST API with that connection's keys. A server can have many SendBlue accounts
+and numbers, and can be iMessage-only; no Discord token is required.
 
 ## MCP events, not a custom subscription system
 
@@ -224,11 +225,11 @@ default, with Resend as a fallback.
 
 From `/console` you can:
 
-- Create servers and open their settings.
-- Bind a Discord guild, attach channels, and enter SendBlue keys under
-  **Connections**.
-- Create prompt triggers: MCP URLs another agent can use to prompt a
-  conversation, also under **Connections**.
+- Create servers from **New server** and open their settings.
+- Add many **Connections**: Discord guilds, SendBlue accounts and numbers, and
+  MCP prompt URLs. Each connection has its own configuration page.
+- Attach Discord channels to a guild connection; each channel becomes its own
+  conversation and OpenCode project.
 - Use **Connect with OpenCode Console** to load inference and remote MCP
   servers, or add a provider key and pick a model manually.
 - Add MCP servers.
@@ -332,13 +333,15 @@ the `EMAIL` binding, so no API key is needed. A fork can instead set
 Create an application in the [Discord developer portal](https://discord.com/developers/applications),
 copy its bot token and OAuth2 client secret, and enable **Message Content
 Intent**. Under OAuth2, add `https://<your domain>/discord/callback` as a
-redirect. Then open the web app and use **Connect Discord** on a server.
+redirect. Then open a server's **Connections** page and use **Add connection**
+> **Discord**. Connect as many guilds as you need.
 
 ### iMessage
 
-Create a SendBlue account, copy the API key id and secret, and copy the webhook
-URL shown in the server settings into SendBlue's `receive` webhook. The URL
-contains a per-server secret.
+Create a SendBlue account, copy the API key id and secret, then add it as an
+iMessage connection under **Connections**. Open the new connection and copy its
+webhook URL into SendBlue's `receive` webhook. Each connection has its own URL
+and secret.
 
 ### Without the button
 

@@ -478,6 +478,7 @@ img { display: block; max-width: 100%; }
 .mark svg { width: 15px; height: 15px; }
 .mark-discord { color: #93a6ff; border-color: rgba(147, 166, 255, 0.2); background: rgba(147, 166, 255, 0.07); }
 .mark-imessage { color: #6ee7a8; border-color: rgba(110, 231, 168, 0.2); background: rgba(110, 231, 168, 0.07); }
+.mark-mcp { color: #d8c7ff; border-color: rgba(216, 199, 255, 0.2); background: rgba(216, 199, 255, 0.07); }
 .mark-model { color: #d8c7ff; border-color: rgba(216, 199, 255, 0.2); background: rgba(216, 199, 255, 0.07); }
 
 /* --------------------------------------------------------------------------
@@ -758,6 +759,25 @@ code { font-family: var(--font-mono); font-size: 11px; }
 .provider-name { font-size: 12.5px; font-weight: 600; }
 .provider-meta { margin-top: 2px; font-size: 11px; color: var(--muted); }
 
+.type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.type-card {
+	display: flex;
+	align-items: flex-start;
+	gap: 11px;
+	padding: 15px;
+	border: 1px solid var(--line);
+	border-radius: 11px;
+	background: var(--panel);
+	box-shadow: var(--shadow);
+	transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+.type-card:hover { border-color: var(--line-strong); background: var(--panel-raised); }
+.type-card .mark { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+.type-card-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.type-card-title { font-size: 12.5px; font-weight: 600; }
+.type-card-desc { font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.type-card .row-arrow { margin-top: 9px; }
+
 .mapping { padding: 12px 16px; }
 .mapping + .mapping { border-top: 1px solid var(--line); }
 .mapping-top { display: flex; align-items: center; gap: 12px; }
@@ -917,7 +937,7 @@ code { font-family: var(--font-mono); font-size: 11px; }
 	.site-head-inner { gap: 10px; padding: 0 14px; }
 	.site-nav-link { padding: 0 8px; }
 	.server-head-inner { padding: 14px 14px 0; }
-	.grid-2, .form-grid.two { grid-template-columns: 1fr; }
+	.grid-2, .form-grid.two, .type-grid { grid-template-columns: 1fr; }
 	.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.content { padding: 20px 14px 56px; }
 	.row { align-items: flex-start; }

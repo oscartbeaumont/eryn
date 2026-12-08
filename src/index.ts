@@ -126,13 +126,21 @@ async function handleInteractions(request: Request, env: Env, ctx: ExecutionCont
 	return new Response(null, { status: 202 });
 }
 
-/** A SendBlue message webhook, forwarded to the server that owns the number. */
-async function handleSendBlue(request: Request, env: Env, serverId: string, token: string | null): Promise<Response> {
+/** A SendBlue message webhook, forwarded to the connection that owns the number. */
+async function handleSendBlue(
+	request: Request,
+	env: Env,
+	serverId: string,
+	connectionId: string | undefined,
+	token: string | null,
+): Promise<Response> {
 	if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
 	const payload: unknown = await request.json().catch(() => undefined);
 
 	try {
-		await fromWorker(env, new URL(request.url).origin).server(serverId).sendblueWebhook(token ?? "", payload);
+		await fromWorker(env, new URL(request.url).origin)
+			.server(serverId)
+			.sendblueWebhook(connectionId, token ?? "", payload);
 
 		return new Response(null, { status: 200 });
 	} catch {
@@ -305,9 +313,11 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	}
 
 	if (path.startsWith("/webhooks/sendblue/")) {
-		const serverId = decodeURIComponent(path.slice("/webhooks/sendblue/".length));
+		const parts = path.slice("/webhooks/sendblue/".length).split("/");
+		const serverId = decodeURIComponent(parts[0] ?? "");
+		const connectionId = parts[1] ? decodeURIComponent(parts[1]) : undefined;
 
-		return await handleSendBlue(request, env, serverId, url.searchParams.get("token"));
+		return await handleSendBlue(request, env, serverId, connectionId, url.searchParams.get("token"));
 	}
 
 	const file = await handleFileRequest(request, env);

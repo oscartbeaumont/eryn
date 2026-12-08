@@ -153,14 +153,20 @@ export class Gateway extends RpcObject {
 		await this.onInteraction(interaction);
 	}
 
-	/** Route a guild's messages to an Eryn server. A guild belongs to one server. */
-	async register(guildId: string, serverId: string, previousGuildId?: string): Promise<void> {
+	/** Route a guild's messages to one Eryn server connection. */
+	async register(guildId: string, serverId: string, connectionId: string): Promise<void> {
 		const owner = await this.ctx.storage.get<string>(KEYS.guildIndex + guildId);
 
 		if (owner && owner !== serverId) throw botError("That Discord server is already connected to another Eryn server.");
-		if (previousGuildId && previousGuildId !== guildId) await this.ctx.storage.delete(KEYS.guildIndex + previousGuildId);
 		await this.ctx.storage.put(KEYS.guildIndex + guildId, serverId);
+		await this.ctx.storage.put(KEYS.guildConnection + guildId, connectionId);
 		await this.ensureCommands();
+	}
+
+	/** Stop routing a guild after its connection is removed. */
+	async unregister(guildId: string): Promise<void> {
+		await this.ctx.storage.delete(KEYS.guildIndex + guildId);
+		await this.ctx.storage.delete(KEYS.guildConnection + guildId);
 	}
 
 	/**
@@ -279,6 +285,7 @@ export class Gateway extends RpcObject {
 		const serverId = await this.ctx.storage.get<string>(KEYS.guildIndex + message.guild_id);
 
 		if (!serverId) return;
+		const connectionId = await this.ctx.storage.get<string>(KEYS.guildConnection + message.guild_id);
 		const mentioned = (message.mentions ?? []).some((user) => user.id === this.botUserId);
 		const text = message.content ?? "";
 
@@ -287,6 +294,8 @@ export class Gateway extends RpcObject {
 		const outbound = InboundMessageSchema.make({
 			id: message.id,
 			provider: "discord",
+			connectionId,
+			guildId: message.guild_id,
 			channel: message.channel_id,
 			author: {
 				id: message.author?.id ?? "unknown",
