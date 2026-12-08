@@ -19,8 +19,8 @@ DISCORD_CLIENT_SECRET=
 # Optional. Signs browser sessions. Derived from ENCRYPTION_KEY when unset.
 SESSION_SECRET=
 
-# Optional. Resend API key for email login codes. Without one, a development
-# deployment logs the code to the console instead.
+# Optional. Resend API key for email login codes. Without one, no email is
+# sent; OpenCode Console sign-in still works.
 RESEND_API_KEY=
 
 # Optional. The From address for login emails.

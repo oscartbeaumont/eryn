@@ -1,9 +1,9 @@
 /**
  * Sending the login code.
  *
- * Resend is the default adapter because it has a usable free tier. A deployment
- * that has not configured it still works in development: the code is logged and
- * returned to the caller when the Worker knows it is running locally.
+ * Resend is the default adapter because it has a usable free tier. Without it
+ * no email is sent: the code is never logged, so a deployment that has not
+ * configured Resend relies on Console sign-in.
  */
 
 import { log, optional } from "../config.ts";

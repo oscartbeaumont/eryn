@@ -236,9 +236,9 @@ From `/app` you can:
 - Add, disable, and remove custom plugins.
 - Reset a server's files.
 
-Email codes use Resend when `RESEND_API_KEY` is set. Without it a development
-deployment logs the code to the console. Console sign-in needs no email
-provider, so a deployment can rely on it alone.
+Email codes use Resend when `RESEND_API_KEY` is set. Without it no email is
+sent, so use Console sign-in or configure Resend. Console sign-in needs no email
+provider.
 
 ## Inference
 
