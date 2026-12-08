@@ -81,15 +81,21 @@ export function codeChip(value: string): Markup {
 	return h`<span class="code-chip">${value}</span>`;
 }
 
+/** A back link that sits above a page title, never among the page actions. */
+export function backLink(href: string, label: string): Markup {
+	return h`<a class="page-back" href="${href}">${icon("arrow-right", "flip")} ${label}</a>`;
+}
+
 /** The standard page masthead: title, supporting copy, and actions on the right. */
 export function pageHeader(input: {
 	eyebrow?: string;
 	title: string;
 	description?: string;
+	back?: Markup;
 	actions?: Markup;
 	meta?: Markup;
 }): Markup {
-	return h`<header data-slot="page-header" class="page-header"><div class="page-header-body">${input.eyebrow ? h`<div class="eyebrow">${input.eyebrow}</div>` : ""}<h1 data-slot="page-title">${input.title}</h1>${input.description ? h`<p data-slot="page-description" class="lede">${input.description}</p>` : ""}${input.meta ? h`<div class="meta">${input.meta}</div>` : ""}</div>${input.actions ? h`<div data-slot="page-actions" class="page-actions">${input.actions}</div>` : ""}</header>`;
+	return h`<header data-slot="page-header" class="page-header"><div class="page-header-body">${input.back ?? ""}${input.eyebrow ? h`<div class="eyebrow">${input.eyebrow}</div>` : ""}<h1 data-slot="page-title">${input.title}</h1>${input.description ? h`<p data-slot="page-description" class="lede">${input.description}</p>` : ""}${input.meta ? h`<div class="meta">${input.meta}</div>` : ""}</div>${input.actions ? h`<div data-slot="page-actions" class="page-actions">${input.actions}</div>` : ""}</header>`;
 }
 
 /** A card: optional header/action, a body, and an optional footer. */

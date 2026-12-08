@@ -6,7 +6,7 @@
  * a redirect to the page that shows the result.
  */
 
-import { alert, badge, card, emptyState, pageHeader, statTile, tabs } from "./components.ts";
+import { alert, backLink, badge, card, emptyState, pageHeader, statTile, tabs } from "./components.ts";
 import { icon } from "./icons.ts";
 import type { IconName } from "./icons.ts";
 import { escapeHtml, h, raw } from "./markup.ts";
@@ -296,7 +296,7 @@ export function newServerPage(input: { readonly email: string; readonly error?: 
 		eyebrow: "Console",
 		title: "New server",
 		description: "A server is one agent, its workspace, and every connection it can reach. Name it now; configure the rest from its console.",
-		actions: h`<a class="btn btn-ghost" href="/console">${icon("arrow-right", "flip")} All servers</a>`,
+		back: backLink("/console", "All servers"),
 	})}${input.error ? alert("destructive", input.error) : ""}${card({
 		title: "Server details",
 		description: "You can rename it later.",

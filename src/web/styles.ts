@@ -258,7 +258,7 @@ img { display: block; max-width: 100%; }
 	margin: 0 auto;
 	padding: 18px 28px 0;
 }
-.server-back {
+.server-back, .page-back {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
@@ -269,8 +269,9 @@ img { display: block; max-width: 100%; }
 	font-weight: 500;
 	transition: color 140ms ease-out;
 }
-.server-back:hover { color: var(--ink); }
-.server-back svg { width: 13px; height: 13px; }
+.server-back:hover, .page-back:hover { color: var(--ink); }
+.server-back svg, .page-back svg { width: 13px; height: 13px; }
+.page-header-body > .page-back { display: flex; width: fit-content; margin-bottom: 9px; }
 .server-title-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .server-avatar {
 	display: grid;
