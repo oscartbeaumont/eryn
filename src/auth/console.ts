@@ -88,6 +88,7 @@ export function safeVerificationUrl(value: string): string | undefined {
 		const url = new URL(value, CONSOLE_ORIGIN + "/");
 
 		if (url.protocol !== "https:" || url.hostname !== "opencode.ai") return undefined;
+		if (!url.pathname.startsWith("/console/")) return undefined;
 
 		return url.toString();
 	} catch {
