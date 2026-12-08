@@ -3,17 +3,17 @@
 import { Schema } from "effect";
 
 import { capture } from "../analytics.ts";
-import { CONSOLE_CALLBACK_PATH, CONSOLE_ORIGIN, CONSOLE_START_PATH } from "../auth/console.ts";
+import { CONSOLE_START_PATH, CONSOLE_WAIT_PATH } from "../auth/console.ts";
 import { log } from "../config.ts";
 import { PermissionOverridesSchema } from "../core/policy.ts";
 import type { PermissionOverrides, RoleMapping } from "../core/policy.ts";
 import { DISCORD_CALLBACK_PATH, authorizeUrl, exchange, readState } from "../discord/oauth.ts";
 import { describeError } from "../errors.ts";
 import {
-	clearConsoleStateCookie,
+	clearConsoleAttemptCookie,
 	clearSessionCookie,
-	CONSOLE_STATE_COOKIE,
-	consoleStateCookie,
+	CONSOLE_ATTEMPT_COOKIE,
+	consoleAttemptCookie,
 	cookie,
 	currentUser,
 	fromWorker,
@@ -27,7 +27,7 @@ import {
 } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
 import type { LinkInput } from "../server/do.ts";
-import { dashboardPage, loginPage } from "./pages.ts";
+import { consoleWaitPage, dashboardPage, loginPage } from "./pages.ts";
 import { serverPage } from "./server-page.ts";
 
 interface ServerQuery {
@@ -85,7 +85,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	const path = url.pathname;
 
 	if (path === CONSOLE_START_PATH && request.method === "GET") return await startConsoleLogin(request, env);
-	if (path === CONSOLE_CALLBACK_PATH && request.method === "GET") return await consoleCallback(request, env);
+	if (path === CONSOLE_WAIT_PATH && request.method === "GET") return await waitForConsoleLogin(request, env);
 	if (path === "/login" && request.method === "GET") return loginPage({});
 	if (path === "/login" && request.method === "POST") return await sendCode(request, env);
 	if (path === "/verify" && request.method === "GET") {
@@ -147,15 +147,15 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 	}
 }
 
-/** Send the browser to Console's consent screen, with a state cookie to match it. */
+/** Ask Console for a device code, then show the page that waits for approval. */
 async function startConsoleLogin(request: Request, env: Env): Promise<Response> {
 	const url = new URL(request.url);
 
 	try {
-		const { url: target, state } = await fromWorker(env).control().startConsoleLogin(url.origin);
-		const headers = new Headers({ location: target });
+		const started = await fromWorker(env).control().startConsoleLogin(url.origin);
+		const headers = new Headers({ location: CONSOLE_WAIT_PATH });
 
-		headers.append("set-cookie", consoleStateCookie(state, url.protocol === "https:"));
+		headers.append("set-cookie", consoleAttemptCookie(started.attempt, url.protocol === "https:"));
 
 		return new Response(null, { status: 303, headers });
 	} catch (error) {
@@ -163,44 +163,37 @@ async function startConsoleLogin(request: Request, env: Env): Promise<Response> 
 	}
 }
 
-/** Back from Console with the code, or with a refusal. */
-async function consoleCallback(request: Request, env: Env): Promise<Response> {
+/** Poll once for approval, refreshing the waiting page until it arrives. */
+async function waitForConsoleLogin(request: Request, env: Env): Promise<Response> {
 	const url = new URL(request.url);
-	const state = url.searchParams.get("state");
-	const expected = cookie(request, CONSOLE_STATE_COOKIE);
+	const attempt = cookie(request, CONSOLE_ATTEMPT_COOKIE);
 
-	if (!state || !expected || state !== expected) {
-		return loginPage({ error: "That sign-in could not be verified. Start again." });
-	}
-
-	if (url.searchParams.get("error")) {
-		return loginPage({ error: "OpenCode Console sign-in was cancelled." });
-	}
-
-	// RFC 9207: when Console names the issuer, it must be the one we used.
-	const issuer = url.searchParams.get("iss");
-
-	if (issuer !== null && issuer !== CONSOLE_ORIGIN) {
-		return loginPage({ error: "OpenCode Console sign-in could not be verified." });
-	}
-
-	const code = url.searchParams.get("code");
-
-	if (!code) return loginPage({ error: "OpenCode Console did not return a sign-in code." });
+	if (!attempt) return loginPage({ error: "That sign-in could not be verified. Start again." });
 
 	try {
-		const { session } = await fromWorker(env).control().completeConsoleLogin(
-			state,
-			code,
+		const result = await fromWorker(env).control().pollConsoleLogin(
+			attempt,
 			url.origin,
 			request.headers.get("user-agent") ?? undefined,
 		);
-		const headers = new Headers({ location: "/app" });
 
-		headers.append("set-cookie", sessionCookie(session, url.protocol === "https:"));
-		headers.append("set-cookie", clearConsoleStateCookie());
+		if (result.status === "complete") {
+			const headers = new Headers({ location: "/app" });
 
-		return new Response(null, { status: 303, headers });
+			headers.append("set-cookie", sessionCookie(result.session, url.protocol === "https:"));
+			headers.append("set-cookie", clearConsoleAttemptCookie());
+
+			return new Response(null, { status: 303, headers });
+		}
+
+		if (result.status === "failed") return loginPage({ error: result.message });
+
+		return consoleWaitPage({
+			userCode: result.userCode,
+			verificationUrl: result.verificationUrl,
+			expiresAt: result.expiresAt,
+			interval: result.interval,
+		});
 	} catch (error) {
 		return loginPage({ error: describeError(error) });
 	}

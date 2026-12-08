@@ -44,18 +44,20 @@ export const LoginCodeSchema = Schema.Struct({
 
 export type LoginCode = typeof LoginCodeSchema.Type;
 
-/** The public Console client registered for one deployment origin. */
+/** The public Console client registered for this deployment. */
 export const ConsoleClientSchema = Schema.Struct({
 	clientId: Schema.String,
-	redirectUri: Schema.String,
 	createdAt: Schema.Finite,
 });
 
 export type ConsoleClient = typeof ConsoleClientSchema.Type;
 
-/** A Console sign-in that has started but not finished. */
+/** A Console device login that has started but not finished. */
 export const ConsoleLoginSchema = Schema.Struct({
-	verifier: Schema.String,
+	deviceCode: Schema.String,
+	userCode: Schema.String,
+	verificationUrl: Schema.String,
+	interval: Schema.Finite,
 	origin: Schema.String,
 	createdAt: Schema.Finite,
 	expiresAt: Schema.Finite,

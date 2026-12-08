@@ -221,10 +221,10 @@ Sign in with OpenCode Console or an email code; no password. A login creates a
 browser session in `Control`, signed by `SESSION_SECRET` (or a key derived from
 `ENCRYPTION_KEY`).
 
-Console sign-in uses Console's OAuth server with PKCE and dynamic client
-registration. It is not OIDC, and Console accounts are separate from email-code
-accounts: the Console email is never used to find or merge an existing Eryn
-account. The grant is revoked as soon as Eryn has read the identity.
+Console sign-in uses Console's OAuth device flow. It is not OIDC, and Console
+accounts are separate from email-code accounts: the Console email is never used
+to find or merge an existing Eryn account. Eryn shows a code, Console approves
+it, and the grant is revoked as soon as Eryn has read the identity.
 
 From `/app` you can:
 

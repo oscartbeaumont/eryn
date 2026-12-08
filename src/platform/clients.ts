@@ -53,8 +53,8 @@ export interface BrowserUser {
 
 const COOKIE = "eryn_session";
 
-/** The short-lived cookie that ties a Console callback to the tab that started it. */
-export const CONSOLE_STATE_COOKIE = "eryn_console_state";
+/** The short-lived cookie that ties a Console device login to its tab. */
+export const CONSOLE_ATTEMPT_COOKIE = "eryn_console_attempt";
 
 /** One cookie's value, or undefined when the request does not carry it. */
 export function cookie(request: Request, name: string): string | undefined {
@@ -90,10 +90,10 @@ export function clearSessionCookie(): string {
 	return COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
 }
 
-/** The Console state cookie lives only as long as the sign-in attempt. */
-export function consoleStateCookie(state: string, secure: boolean): string {
+/** The Console attempt cookie lives only as long as the device login. */
+export function consoleAttemptCookie(attempt: string, secure: boolean): string {
 	return [
-		CONSOLE_STATE_COOKIE + "=" + state,
+		CONSOLE_ATTEMPT_COOKIE + "=" + attempt,
 		"Path=/",
 		"HttpOnly",
 		"SameSite=Lax",
@@ -102,8 +102,8 @@ export function consoleStateCookie(state: string, secure: boolean): string {
 	].join("; ");
 }
 
-export function clearConsoleStateCookie(): string {
-	return CONSOLE_STATE_COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+export function clearConsoleAttemptCookie(): string {
+	return CONSOLE_ATTEMPT_COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
 }
 
 export async function currentUser(env: Env, request: Request): Promise<BrowserUser | undefined> {

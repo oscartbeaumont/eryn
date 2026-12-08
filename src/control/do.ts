@@ -8,12 +8,11 @@
 
 import { capture, pseudonym } from "../analytics.ts";
 import {
-	CONSOLE_CALLBACK_PATH,
-	consoleAuthorizeUrl,
 	consoleLoginAttempt,
-	exchangeConsoleCode,
-	pkceChallenge,
+	fetchConsoleIdentity,
+	pollConsoleDeviceToken,
 	registerConsoleClient,
+	requestConsoleDeviceCode,
 	revokeConsoleToken,
 } from "../auth/console.ts";
 import { codeHash, emailKey, loginCode, normaliseEmail } from "../auth/crypto.ts";
@@ -44,6 +43,26 @@ const CODE_COOLDOWN_MS = 60 * 1000;
 
 /** How long a Console sign-in may sit unfinished. */
 const CONSOLE_LOGIN_TTL_MS = 10 * 60 * 1000;
+
+interface StartedConsoleLogin {
+	readonly attempt: string;
+	readonly userCode: string;
+	readonly verificationUrl: string;
+	readonly expiresAt: number;
+	readonly interval: number;
+}
+
+/** What one poll of a started Console login found. */
+type ConsoleLoginPoll =
+	| {
+			readonly status: "pending";
+			readonly userCode: string;
+			readonly verificationUrl: string;
+			readonly expiresAt: number;
+			readonly interval: number;
+	  }
+	| { readonly status: "complete"; readonly session: string; readonly user: User }
+	| { readonly status: "failed"; readonly message: string };
 
 /** Compare two hex digests without leaking how much of a prefix matched. */
 function sameHash(left: string, right: string): boolean {
@@ -92,16 +111,14 @@ export class Control extends RpcObject {
 		return session.id;
 	}
 
-	/** The public Console client for this origin, registering one on first use. */
-	private async consoleClient(origin: string): Promise<ConsoleClient> {
-		const key = KEYS.consoleClient + origin;
-		const existing = await this.store.plain(key, ConsoleClientSchema);
+	/** The public Console client for this deployment, registered on first use. */
+	private async consoleClient(): Promise<ConsoleClient> {
+		const existing = await this.store.plain(KEYS.consoleClient, ConsoleClientSchema);
 
 		if (existing) return existing;
-		const registered = await registerConsoleClient(origin + CONSOLE_CALLBACK_PATH);
-		const client = { ...registered, createdAt: Date.now() };
+		const client = { clientId: await registerConsoleClient(), createdAt: Date.now() };
 
-		await this.store.putPlain(key, ConsoleClientSchema, client);
+		await this.store.putPlain(KEYS.consoleClient, ConsoleClientSchema, client);
 
 		return client;
 	}
@@ -205,87 +222,102 @@ export class Control extends RpcObject {
 		return { session, user };
 	}
 
-	/** Start a Console sign-in: register the client, then build the consent URL. */
-	async startConsoleLogin(origin: string): Promise<{ url: string; state: string }> {
-		const client = await this.consoleClient(origin);
-		const { verifier, state } = consoleLoginAttempt();
+	/** Start a Console device login: request a code for the person to approve. */
+	async startConsoleLogin(origin: string): Promise<StartedConsoleLogin> {
+		const client = await this.consoleClient();
+		const device = await requestConsoleDeviceCode(client.clientId);
+		const attempt = consoleLoginAttempt();
 		const now = Date.now();
+		const expiresAt = Math.min(device.expiresAt, now + CONSOLE_LOGIN_TTL_MS);
 
-		await this.store.putPlain(KEYS.consoleLogin + state, ConsoleLoginSchema, {
-			verifier,
+		await this.store.putPlain(KEYS.consoleLogin + attempt, ConsoleLoginSchema, {
+			deviceCode: device.deviceCode,
+			userCode: device.userCode,
+			verificationUrl: device.verificationUrl,
+			interval: device.interval,
 			origin,
 			createdAt: now,
-			expiresAt: now + CONSOLE_LOGIN_TTL_MS,
+			expiresAt,
 		});
 
 		return {
-			url: consoleAuthorizeUrl({
-				clientId: client.clientId,
-				redirectUri: client.redirectUri,
-				state,
-				challenge: await pkceChallenge(verifier),
-			}),
-			state,
+			attempt,
+			userCode: device.userCode,
+			verificationUrl: device.verificationUrl,
+			expiresAt,
+			interval: device.interval,
 		};
 	}
 
-	/** Finish a Console sign-in, then discard the grant. */
-	async completeConsoleLogin(
-		state: string,
-		code: string,
-		origin: string,
-		userAgent?: string,
-	): Promise<{ session: string; user: User }> {
-		const key = KEYS.consoleLogin + state;
+	/** Poll a started Console login once, and finish it when it is approved. */
+	async pollConsoleLogin(attempt: string, origin: string, userAgent?: string): Promise<ConsoleLoginPoll> {
+		const key = KEYS.consoleLogin + attempt;
 		const pending = await this.store.plain(key, ConsoleLoginSchema);
+
+		if (!pending || pending.expiresAt < Date.now() || pending.origin !== origin) {
+			if (pending) await this.store.remove(key);
+
+			return { status: "failed", message: "That sign-in has expired. Start again." };
+		}
+
+		const client = await this.store.plain(KEYS.consoleClient, ConsoleClientSchema);
+
+		if (!client) return { status: "failed", message: "OpenCode Console sign-in is not configured." };
+		const result = await pollConsoleDeviceToken(client.clientId, pending.deviceCode);
+
+		if (result.status === "pending") {
+			return {
+				status: "pending",
+				userCode: pending.userCode,
+				verificationUrl: pending.verificationUrl,
+				expiresAt: pending.expiresAt,
+				interval: pending.interval,
+			};
+		}
+
+		if (result.status === "failed") {
+			await this.store.remove(key);
+
+			return result;
+		}
 
 		await this.store.remove(key);
 
-		if (!pending || pending.expiresAt < Date.now() || pending.origin !== origin) {
-			throw botError("That sign-in has expired. Start again.");
+		try {
+			const identity = await fetchConsoleIdentity(result.accessToken);
+			const email = normaliseEmail(identity.email);
+
+			if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+				return { status: "failed", message: "OpenCode Console did not return an email address." };
+			}
+
+			const now = Date.now();
+			const userKey = KEYS.consoleUser + identity.id;
+			const existing = await this.store.plain(userKey, UserSchema);
+			const user: User = existing
+				? { ...existing, email, updatedAt: now, consoleId: identity.id }
+				: { id: newId("usr"), email, consoleId: identity.id, createdAt: now, updatedAt: now };
+
+			await this.store.putPlain(userKey, UserSchema, user);
+			if (!existing) await this.store.putPlain(KEYS.userId + user.id, UserSchema, user);
+
+			const session = await this.issueSession(user, userAgent);
+
+			this.ctx.waitUntil(
+				capture(
+					this.env,
+					"login_completed",
+					{ method: "console", new_user: existing === undefined },
+					{ userId: user.id },
+				),
+			);
+
+			return { status: "complete", session, user };
+		} finally {
+			// The grant can act as the user, so it is not kept once the identity is known.
+			await revokeConsoleToken(client.clientId, result.accessToken);
+			if (result.refreshToken) await revokeConsoleToken(client.clientId, result.refreshToken, "refresh_token");
 		}
-
-		const client = await this.store.plain(KEYS.consoleClient + origin, ConsoleClientSchema);
-
-		if (!client) throw botError("OpenCode Console sign-in is not configured.");
-		const { identity, accessToken } = await exchangeConsoleCode({
-			clientId: client.clientId,
-			redirectUri: client.redirectUri,
-			code,
-			verifier: pending.verifier,
-		});
-
-		// The grant can act as the user, so it is not kept once the identity is known.
-		await revokeConsoleToken(client.clientId, accessToken);
-
-		const email = normaliseEmail(identity.email);
-
-		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-			throw botError("OpenCode Console did not return an email address.");
-		}
-
-		const now = Date.now();
-		const userKey = KEYS.consoleUser + identity.id;
-		const existing = await this.store.plain(userKey, UserSchema);
-		const user: User = existing
-			? { ...existing, email, updatedAt: now, consoleId: identity.id }
-			: { id: newId("usr"), email, consoleId: identity.id, createdAt: now, updatedAt: now };
-
-		await this.store.putPlain(userKey, UserSchema, user);
-		if (!existing) await this.store.putPlain(KEYS.userId + user.id, UserSchema, user);
-
-		const session = await this.issueSession(user, userAgent);
-
-		this.ctx.waitUntil(
-			capture(
-				this.env,
-				"login_completed",
-				{ method: "console", new_user: existing === undefined },
-				{ userId: user.id },
-			),
-		);
-
-		return { session, user };
 	}
 
 	/** Resolve a browser session to the user it belongs to. */
