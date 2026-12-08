@@ -1,400 +1,254 @@
 /**
- * Who may use an Eryn server, and what they may do.
+ * Who may use an Eryn server, and what they may do, as OpenCode permission rules.
  *
- * Discord roles map to a profile, with optional per-role overrides. The guild
- * owner bypasses the map; iMessage numbers are trusted by the provider. The
- * default is deny: a newly bound guild gets no permissions until the owner
- * maps a role.
+ * Eryn has no permission language of its own. A role is a list of OpenCode
+ * rules (`{ action, resource, effect }`), the same shape as the `permissions`
+ * array in `opencode.jsonc`, and they are evaluated with OpenCode's own
+ * last-match-wins policy. Eryn adds three actions to that vocabulary:
  *
- * Nothing here touches storage or the network. Hub computes a principal's
- * effective permissions when a message arrives, and the Server's tool hook
- * reads that result for each tool call.
+ * - `eryn.invoke`        resource: the conversation id. May start a turn there.
+ * - `eryn.cross_channel` resource: the target conversation. May act outside the current one.
+ * - `eryn.admin`         resource: `*`. May configure the server in the console.
+ *
+ * A turn's rules are layered, later layers winning:
+ *
+ *   server config `permissions` → the speaker's role → the conversation's rules → session grants
+ *
+ * Nothing here touches storage or the network.
  */
 
+import { PermissionPolicy } from "@opencode/core/permission/policy";
 import { Schema } from "effect";
 
-export const PolicyEffectSchema = Schema.Literals(["allow", "ask", "block"]);
+// --- Rules -------------------------------------------------------------------
 
-export type PolicyEffect = typeof PolicyEffectSchema.Type;
+export const EffectSchema = Schema.Literals(["allow", "ask", "deny"]);
 
-/** `*` means every conversation; a list names the external channel ids. */
-export const PolicyChannelsSchema = Schema.Union([Schema.Literal("*"), Schema.Array(Schema.String)]);
+export type Effect = typeof EffectSchema.Type;
 
-export type PolicyChannels = typeof PolicyChannelsSchema.Type;
-
-/** The grant a profile or a principal carries. */
-export const PermissionSetSchema = Schema.Struct({
-	invoke: Schema.Boolean,
-	channels: PolicyChannelsSchema,
-	tools: Schema.Record(Schema.String, PolicyEffectSchema),
-	mcp: Schema.Record(Schema.String, PolicyEffectSchema),
-	crossChannel: PolicyEffectSchema,
-	admin: Schema.Boolean,
+/** One OpenCode permission rule. */
+export const RuleSchema = Schema.Struct({
+	action: Schema.String,
+	resource: Schema.String,
+	effect: EffectSchema,
 });
 
-export type PermissionSet = typeof PermissionSetSchema.Type;
+export type Rule = typeof RuleSchema.Type;
 
-/** A sparse change applied on top of a role's profile. */
-export const PermissionOverridesSchema = Schema.Struct({
-	invoke: Schema.optional(Schema.Boolean),
-	channels: Schema.optional(PolicyChannelsSchema),
-	tools: Schema.optional(Schema.Record(Schema.String, PolicyEffectSchema)),
-	mcp: Schema.optional(Schema.Record(Schema.String, PolicyEffectSchema)),
-	crossChannel: Schema.optional(PolicyEffectSchema),
-	admin: Schema.optional(Schema.Boolean),
-});
+export const RulesSchema = Schema.Array(RuleSchema);
 
-export type PermissionOverrides = typeof PermissionOverridesSchema.Type;
+/** The actions Eryn evaluates in addition to OpenCode's tool actions. */
+export const ERYN_ACTIONS = {
+	invoke: "eryn.invoke",
+	crossChannel: "eryn.cross_channel",
+	admin: "eryn.admin",
+} as const;
 
-export const RoleProfileSchema = Schema.Struct({
+// --- Roles, members, and assignments ----------------------------------------
+
+/** A named rule list. Roles are ordered: the first in the list has the highest priority. */
+export const RoleSchema = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
-	permissions: PermissionSetSchema,
+	description: Schema.optional(Schema.String),
+	rules: RulesSchema,
 	builtin: Schema.optional(Schema.Boolean),
 });
 
-export type RoleProfile = typeof RoleProfileSchema.Type;
+export type Role = typeof RoleSchema.Type;
 
-export const RoleMappingSchema = Schema.Struct({
+/** A console user who belongs to the server. Their linked identities speak with this role. */
+export const MemberSchema = Schema.Struct({
+	userId: Schema.String,
+	email: Schema.String,
 	roleId: Schema.String,
-	roleName: Schema.String,
-	profileId: Schema.String,
-	overrides: Schema.optional(PermissionOverridesSchema),
+	addedAt: Schema.Finite,
 });
 
-export type RoleMapping = typeof RoleMappingSchema.Type;
+export type Member = typeof MemberSchema.Type;
 
-export const ServerPolicySchema = Schema.Struct({
-	/** The Discord guild owner, who always has every permission. */
-	ownerDiscordId: Schema.optional(Schema.String),
-	defaultProfileId: Schema.String,
-	profiles: Schema.Array(RoleProfileSchema),
-	roles: Schema.Array(RoleMappingSchema),
-	/** Sparse overrides for one conversation, applied after the role merge. */
-	channelOverrides: Schema.optional(Schema.Record(Schema.String, PermissionOverridesSchema)),
+/**
+ * A role given to everyone matching a subject who is not a member.
+ *
+ * `subject` is `discord-role:<guildId>:<roleId>`. The label is the role's name
+ * when it was assigned, for display only.
+ */
+export const AssignmentSchema = Schema.Struct({
+	subject: Schema.String,
+	roleId: Schema.String,
+	label: Schema.optional(Schema.String),
+});
+
+export type Assignment = typeof AssignmentSchema.Type;
+
+export const AccessPolicySchema = Schema.Struct({
+	/** Ordered, highest priority first. */
+	roles: Schema.Array(RoleSchema),
+	/** The role for a speaker who is neither a member nor matched by an assignment. */
+	defaultRoleId: Schema.String,
+	members: Schema.Array(MemberSchema),
+	assignments: Schema.Array(AssignmentSchema),
+	/** Rules for one conversation, layered after the speaker's role. Keyed by conversation id. */
+	conversations: Schema.Record(Schema.String, RulesSchema),
 	updatedAt: Schema.Finite,
 });
 
-export type ServerPolicy = typeof ServerPolicySchema.Type;
+export type AccessPolicy = typeof AccessPolicySchema.Type;
 
-/** The speaker and resolved permissions for a conversation, as Hub stores them. */
-export const PrincipalRecordSchema = Schema.Struct({
+/**
+ * The speaker of a turn and the rules they carry, as Hub freezes it.
+ *
+ * `rules` is already the role's rules followed by the conversation's rules;
+ * the server config rules go in front and session grants after, at evaluation.
+ */
+export const PrincipalSchema = Schema.Struct({
 	channel: Schema.String,
+	/** The surface identity: a Discord user id, an E.164 number, or `trigger:<id>`. */
 	authorId: Schema.String,
 	name: Schema.String,
-	roles: Schema.Array(Schema.String),
-	permissions: PermissionSetSchema,
+	/** The console user this identity is linked to, when it is. Personal MCP servers need one. */
+	userId: Schema.optional(Schema.String),
+	roleId: Schema.String,
+	rules: RulesSchema,
 	updatedAt: Schema.Finite,
 });
 
-export type PrincipalRecord = typeof PrincipalRecordSchema.Type;
+export type Principal = typeof PrincipalSchema.Type;
 
-/** A Discord member as the policy sees them. */
-export interface PolicyPrincipal {
-	readonly id: string;
-	readonly name?: string;
-	readonly roles?: readonly string[];
+/** The identity of a speaker as the resolver sees it. */
+export interface Speaker {
+	/** The console user the speaker's identity is linked to, if any. */
+	readonly userId?: string;
+	/** `discord-role:<guildId>:<roleId>` subjects the speaker matches. */
+	readonly subjects?: readonly string[];
 }
 
-/**
- * The built-in profiles.
- *
- * `member` is a useful starting point for a shared guild: conversation and
- * workspace work are allowed, the shell and outside tools ask. `guest` can
- * talk but not reach anything else. `blocked` is the `@everyone` default.
- */
-const OWNER_PROFILE: RoleProfile = {
+// --- Built-in roles -----------------------------------------------------------
+
+const OWNER: Role = {
 	id: "owner",
 	name: "Owner",
+	description: "Everything, including the console.",
 	builtin: true,
-	permissions: {
-		invoke: true,
-		channels: "*",
-		tools: { "*": "allow" },
-		mcp: { "*": "allow" },
-		crossChannel: "allow",
-		admin: true,
-	},
+	rules: [{ action: "*", resource: "*", effect: "allow" }],
 };
 
-const MEMBER_PROFILE: RoleProfile = {
+const MEMBER: Role = {
 	id: "member",
 	name: "Member",
+	description: "Conversation and workspace work. The shell and other conversations ask first.",
 	builtin: true,
-	permissions: {
-		invoke: true,
-		channels: "*",
-		tools: { "*": "allow", bash: "ask" },
-		mcp: { "*": "ask" },
-		crossChannel: "ask",
-		admin: false,
-	},
+	rules: [
+		{ action: "*", resource: "*", effect: "allow" },
+		{ action: "bash", resource: "*", effect: "ask" },
+		{ action: ERYN_ACTIONS.crossChannel, resource: "*", effect: "ask" },
+		{ action: ERYN_ACTIONS.admin, resource: "*", effect: "deny" },
+	],
 };
 
-const GUEST_PROFILE: RoleProfile = {
+const GUEST: Role = {
 	id: "guest",
 	name: "Guest",
+	description: "May talk to the agent and nothing else.",
 	builtin: true,
-	permissions: {
-		invoke: true,
-		channels: "*",
-		tools: {
-			"*": "block",
-			send_message: "allow",
-			read_history: "allow",
-			list_channels: "allow",
-			current_channel: "allow",
-		},
-		mcp: { "*": "block" },
-		crossChannel: "block",
-		admin: false,
-	},
+	rules: [
+		{ action: "*", resource: "*", effect: "deny" },
+		{ action: ERYN_ACTIONS.invoke, resource: "*", effect: "allow" },
+		{ action: "eryn_send_message", resource: "*", effect: "allow" },
+		{ action: "eryn_read_history", resource: "*", effect: "allow" },
+		{ action: "eryn_current_channel", resource: "*", effect: "allow" },
+	],
 };
 
-const BLOCKED_PROFILE: RoleProfile = {
+const BLOCKED: Role = {
 	id: "blocked",
 	name: "Blocked",
+	description: "Ignored by the agent.",
 	builtin: true,
-	permissions: {
-		invoke: false,
-		channels: [],
-		tools: { "*": "block" },
-		mcp: { "*": "block" },
-		crossChannel: "block",
-		admin: false,
-	},
+	rules: [{ action: "*", resource: "*", effect: "deny" }],
 };
 
-export function builtinProfiles(): RoleProfile[] {
-	return [OWNER_PROFILE, MEMBER_PROFILE, GUEST_PROFILE, BLOCKED_PROFILE];
+export function builtinRoles(): Role[] {
+	return [OWNER, MEMBER, GUEST, BLOCKED];
 }
 
-/** A server's first policy: owner full, everyone else blocked. */
-export function defaultPolicy(ownerDiscordId?: string): ServerPolicy {
-	const policy: ServerPolicy = {
-		defaultProfileId: "blocked",
-		profiles: builtinProfiles(),
-		roles: [],
+/** A server's first policy: the owner is a member with the owner role, everyone else is blocked. */
+export function defaultPolicy(owner?: { readonly userId: string; readonly email: string }): AccessPolicy {
+	return {
+		roles: builtinRoles(),
+		defaultRoleId: BLOCKED.id,
+		members: owner ? [{ userId: owner.userId, email: owner.email, roleId: OWNER.id, addedAt: Date.now() }] : [],
+		assignments: [],
+		conversations: {},
 		updatedAt: Date.now(),
 	};
-
-	return ownerDiscordId ? { ...policy, ownerDiscordId } : policy;
 }
 
-/** The permissions a guild owner has, independent of the stored profiles. */
-export function ownerPermissions(): PermissionSet {
-	return {
-		invoke: true,
-		channels: "*",
-		tools: { "*": "allow" },
-		mcp: { "*": "allow" },
-		crossChannel: "allow",
-		admin: true,
-	};
-}
-
-/** A profile by id, falling back to the blocked profile. */
-export function profileFor(policy: ServerPolicy, id: string): RoleProfile {
-	return (
-		policy.profiles.find((profile) => profile.id === id) ??
-		policy.profiles.find((profile) => profile.id === "blocked") ??
-		BLOCKED_PROFILE
-	);
+/** A role by id, falling back to the blocked role so an unknown id never grants anything. */
+export function roleFor(policy: AccessPolicy, id: string): Role {
+	return policy.roles.find((role) => role.id === id) ?? BLOCKED;
 }
 
 /**
- * Apply a sparse override to a permission set.
+ * The role a speaker resolves to.
  *
- * Tool and MCP maps merge key by key: naming one tool keeps every other entry
- * from the base map, and the override wins where the same key appears twice.
+ * A member's role wins. Otherwise the highest-priority role among the
+ * speaker's assignments, otherwise the default. There is no merging: a person
+ * has exactly one role, like a Discord role hierarchy.
  */
-export function applyOverrides(base: PermissionSet, overrides: PermissionOverrides | undefined): PermissionSet {
-	if (!overrides) return base;
+export function resolveRole(policy: AccessPolicy, speaker: Speaker): Role {
+	const member = speaker.userId ? policy.members.find((entry) => entry.userId === speaker.userId) : undefined;
 
-	return {
-		invoke: overrides.invoke ?? base.invoke,
-		channels: overrides.channels ?? base.channels,
-		tools: { ...base.tools, ...overrides.tools },
-		mcp: { ...base.mcp, ...overrides.mcp },
-		crossChannel: overrides.crossChannel ?? base.crossChannel,
-		admin: overrides.admin ?? base.admin,
-	};
+	if (member) return roleFor(policy, member.roleId);
+
+	const subjects = new Set(speaker.subjects ?? []);
+	const assigned = new Set(policy.assignments.filter((entry) => subjects.has(entry.subject)).map((entry) => entry.roleId));
+	const best = policy.roles.find((role) => assigned.has(role.id));
+
+	return best ?? roleFor(policy, policy.defaultRoleId);
+}
+
+/** The rules a speaker carries in one conversation: their role, then the conversation's rules. */
+export function speakerRules(policy: AccessPolicy, role: Role, channel: string): Rule[] {
+	return [...role.rules, ...(policy.conversations[channel] ?? [])];
+}
+
+// --- Evaluation ---------------------------------------------------------------
+
+/**
+ * Evaluate layered rules for one action, last match winning, with OpenCode's
+ * own wildcard semantics. No match at all is `deny`: Eryn's default is closed.
+ */
+export function evaluate(
+	layers: ReadonlyArray<ReadonlyArray<Rule>>,
+	action: string,
+	resources: ReadonlyArray<string> = ["*"],
+): Effect {
+	const rules: Rule[] = [{ action: "*", resource: "*", effect: "deny" }, ...layers.flat()];
+	const policy = PermissionPolicy.fromRules(rules as never);
+
+	return PermissionPolicy.evaluateAll(policy, action, resources.length ? resources : ["*"]) as Effect;
 }
 
 /** The stricter of two effects. Deny beats ask beats allow. */
-export function stricter(a: PolicyEffect, b: PolicyEffect): PolicyEffect {
-	if (a === "block" || b === "block") return "block";
+export function stricter(a: Effect, b: Effect): Effect {
+	if (a === "deny" || b === "deny") return "deny";
 	if (a === "ask" || b === "ask") return "ask";
 
 	return "allow";
 }
 
-/**
- * Merge two permission maps so a wildcard block stays authoritative.
- *
- * Exact entries are a map's deliberate exception to its own wildcard, so a
- * profile that blocks everything keeps the tools it names (the guest
- * allowlist). That exception does not travel: when one side's wildcard is
- * `"block"`, the other side's exact entries are blocked too, and only the
- * blocking side's own exact entries survive. Blocking both sides therefore
- * unions their allowlists, while a wildcard block anywhere beats an unrelated
- * role's exact allow.
- */
-function mergeMaps(
-	left: Readonly<Record<string, PolicyEffect>>,
-	right: Readonly<Record<string, PolicyEffect>>,
-) {
-	const merged = { ...left };
-
-	for (const [key, effect] of Object.entries(right)) {
-		const previous = merged[key];
-
-		merged[key] = previous === undefined ? effect : stricter(previous, effect);
-	}
-
-	const leftBlocked = left["*"] === "block";
-	const rightBlocked = right["*"] === "block";
-
-	if (leftBlocked !== rightBlocked) {
-		const blocked = leftBlocked ? left : right;
-		const loose = leftBlocked ? right : left;
-
-		for (const key of Object.keys(loose)) {
-			if (key !== "*" && blocked[key] === undefined) merged[key] = "block";
-		}
-	}
-
-	return merged;
+/** Whether rules let a speaker start a turn in a conversation. `ask` is not enough. */
+export function mayInvoke(rules: ReadonlyArray<Rule>, channel: string): boolean {
+	return evaluate([rules], ERYN_ACTIONS.invoke, [channel]) === "allow";
 }
 
-/**
- * Combine the permissions of every role a member has.
- *
- * Grants are additive, but a block anywhere wins. A member with no mapped role
- * gets the server's default profile, which starts as blocked.
- */
-export function permissionsFor(
-	policy: ServerPolicy,
-	principal: PolicyPrincipal,
-	channel?: string,
-): PermissionSet {
-	if (policy.ownerDiscordId && principal.id === policy.ownerDiscordId) return ownerPermissions();
-	const roles = principal.roles ?? [];
-	const mappings = policy.roles.filter((mapping) => roles.includes(mapping.roleId));
-	const channelOverride = channel ? policy.channelOverrides?.[channel] : undefined;
-
-	if (mappings.length === 0) {
-		return applyOverrides(profileFor(policy, policy.defaultProfileId).permissions, channelOverride);
-	}
-	const sets = mappings.map((mapping) =>
-		applyOverrides(profileFor(policy, mapping.profileId).permissions, mapping.overrides),
-	);
-
-	const first = sets[0];
-
-	if (!first) return profileFor(policy, "blocked").permissions;
-
-	const combined = sets.slice(1).reduce<PermissionSet>(
-		(acc, set) => ({
-			invoke: acc.invoke || set.invoke,
-			channels: mergeChannels(acc.channels, set.channels),
-			tools: mergeMaps(acc.tools, set.tools),
-			mcp: mergeMaps(acc.mcp, set.mcp),
-			crossChannel: stricter(acc.crossChannel, set.crossChannel),
-			admin: acc.admin || set.admin,
-		}),
-		first,
-	);
-
-	return applyOverrides(combined, channelOverride);
+/** Whether rules let a console user configure the server. */
+export function mayAdmin(rules: ReadonlyArray<Rule>): boolean {
+	return evaluate([rules], ERYN_ACTIONS.admin, ["*"]) === "allow";
 }
 
-function mergeChannels(left: PolicyChannels, right: PolicyChannels): PolicyChannels {
-	if (left === "*" || right === "*") return "*";
-
-	return [...new Set([...left, ...right])];
-}
-
-/** Whether a principal may invoke the agent in this conversation. */
-export function canInvoke(policy: ServerPolicy, principal: PolicyPrincipal, channel: string): boolean {
-	const permissions = permissionsFor(policy, principal, channel);
-
-	return permissions.invoke && canUseChannel(permissions, channel);
-}
-
-export function canUseChannel(permissions: PermissionSet, channel: string): boolean {
-	return permissions.channels === "*" || permissions.channels.includes(channel);
-}
-
-/**
- * The decision for one tool call.
- *
- * Resolution rule: an exact key wins over the wildcard, and the wildcard falls
- * back to `"block"`. An exact `"allow"` is only ever a deliberate exception
- * (a guest allowlist, an admin override, or a session grant) because
- * `mergeMaps` already turns any unrelated role's exact entries into blocks
- * when another role carries `"*": "block"`. So a merged permission set cannot
- * smuggle an exact allow past a wildcard block.
- *
- * `mcpServers` is the server names linked to this Eryn server, so an MCP tool
- * `github_create_issue` can match the `github` and `github_create_issue` keys
- * without guessing from the underscore alone.
- */
-export function toolDecision(
-	permissions: PermissionSet,
-	tool: string,
-	options: {
-		readonly mcpServers?: readonly string[];
-		readonly currentChannel?: string;
-		readonly requestedChannel?: string;
-	} = {},
-): PolicyEffect {
-	if (
-		options.currentChannel &&
-		options.requestedChannel &&
-		options.requestedChannel !== options.currentChannel
-	) {
-		return permissions.crossChannel;
-	}
-
-	const server = (options.mcpServers ?? []).find(
-		(name) => tool === name || tool.startsWith(name + "_"),
-	);
-
-	if (server) {
-		const exact = permissions.mcp[tool];
-
-		if (exact) return exact;
-		const serverWide = permissions.mcp[server];
-
-		if (serverWide) return serverWide;
-
-		return permissions.mcp["*"] ?? "block";
-	}
-
-	return permissions.tools[tool] ?? permissions.tools["*"] ?? "block";
-}
-
-/** A session-scoped grant written by `always` on an approval. */
-export interface SessionGrants {
-	readonly tools: Record<string, PolicyEffect>;
-	readonly mcp: Record<string, PolicyEffect>;
-}
-
-export const SessionGrantsSchema = Schema.Struct({
-	tools: Schema.Record(Schema.String, PolicyEffectSchema),
-	mcp: Schema.Record(Schema.String, PolicyEffectSchema),
-});
-
-/** Apply a session grant after the principal's own permissions. */
-export function withSessionGrant(
-	permissions: PermissionSet,
-	grant: SessionGrants | undefined,
-	tool: string,
-): PermissionSet {
-	if (!grant) return permissions;
-	const tools = { ...permissions.tools, ...grant.tools };
-	const mcp = { ...permissions.mcp, ...grant.mcp };
-
-	return { ...permissions, tools, mcp };
+/** The rule an `always` approval adds for the rest of a session. */
+export function grantRule(action: string): Rule {
+	return { action, resource: "*", effect: "allow" };
 }

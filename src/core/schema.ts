@@ -53,6 +53,44 @@ export const ServerRefSchema = Schema.Struct({
 
 export type ServerRef = typeof ServerRefSchema.Type;
 
+/** A surface a person can prove they own and link to their console account. */
+export const IdentityKindSchema = Schema.Literals(["discord", "imessage"]);
+
+export type IdentityKind = typeof IdentityKindSchema.Type;
+
+/**
+ * A messaging identity linked to a console user.
+ *
+ * Linking is how a chat speaker becomes a person Eryn knows: their role comes
+ * from server membership, and personal connections use their credentials. An
+ * identity belongs to at most one user. Discord is proven with Discord OAuth;
+ * an iMessage number is proven by texting a code to an Eryn number.
+ */
+export const IdentitySchema = Schema.Struct({
+	kind: IdentityKindSchema,
+	/** A Discord user id, or an E.164 phone number. */
+	externalId: Schema.String,
+	userId: Schema.String,
+	/** A Discord username or the number, for display. */
+	label: Schema.optional(Schema.String),
+	linkedAt: Schema.Finite,
+});
+
+export type Identity = typeof IdentitySchema.Type;
+
+/**
+ * Whether a connection serves everyone or one person.
+ *
+ * A `shared` connection belongs to the server: its credential is used for
+ * every turn, and the access policy decides who may use it. A `personal`
+ * connection belongs to one console user: a messaging connection only answers
+ * that user's linked identities, and a personal MCP server uses each speaker's
+ * own credential.
+ */
+export const ConnectionScopeSchema = Schema.Literals(["shared", "personal"]);
+
+export type ConnectionScope = typeof ConnectionScopeSchema.Type;
+
 // --- Messaging ----------------------------------------------------------------
 
 export const ProviderKindSchema = Schema.Literals(["discord", "imessage"]);
@@ -133,27 +171,6 @@ export type InboundMessage = typeof InboundMessageSchema.Type;
 
 // --- Messaging configuration --------------------------------------------------
 
-/** Discord: the guild this Eryn server is bound to. */
-export const DiscordConfigSchema = Schema.Struct({
-	kind: Schema.Literal("discord"),
-	guildId: Schema.String,
-	guildName: Schema.optional(Schema.String),
-});
-
-/** iMessage through SendBlue. */
-export const SendBlueConfigSchema = Schema.Struct({
-	kind: Schema.Literal("imessage"),
-	apiKeyId: Schema.String,
-	apiSecret: Schema.String,
-	fromNumber: Schema.String,
-	/** The one number that speaks with the owner's authority. */
-	ownerNumber: Schema.optional(Schema.String),
-});
-
-export const MessagingConfigSchema = Schema.Union([DiscordConfigSchema, SendBlueConfigSchema]);
-
-export type MessagingConfig = typeof MessagingConfigSchema.Type;
-
 /** One Discord guild connected to a server. A server may have many. */
 export const DiscordConnectionSchema = Schema.Struct({
 	kind: Schema.Literal("discord"),
@@ -161,8 +178,11 @@ export const DiscordConnectionSchema = Schema.Struct({
 	name: Schema.String,
 	guildId: Schema.String,
 	guildName: Schema.optional(Schema.String),
-	/** The Discord user who authorized the bot for this guild. */
-	ownerDiscordId: Schema.String,
+	scope: ConnectionScopeSchema,
+	/** The console user who added the connection; the only speaker of a personal one. */
+	ownerUserId: Schema.String,
+	/** The Discord user who authorized the bot for this guild, for display. */
+	installerDiscordId: Schema.optional(Schema.String),
 	createdAt: Schema.Finite,
 	updatedAt: Schema.Finite,
 });
@@ -175,7 +195,9 @@ export const SendBlueConnectionSchema = Schema.Struct({
 	apiKeyId: Schema.String,
 	apiSecret: Schema.String,
 	fromNumber: Schema.String,
-	ownerNumber: Schema.optional(Schema.String),
+	scope: ConnectionScopeSchema,
+	/** The console user who added the connection; the only speaker of a personal one. */
+	ownerUserId: Schema.String,
 	webhookToken: Schema.String,
 	createdAt: Schema.Finite,
 	updatedAt: Schema.Finite,
@@ -215,6 +237,8 @@ export const McpToolSchema = Schema.Struct({
 	description: Schema.optional(Schema.String),
 	readOnly: Schema.optional(Schema.Boolean),
 	destructive: Schema.optional(Schema.Boolean),
+	/** The tool's JSON Schema input, so a personal server can list tools without a credential. */
+	inputSchema: Schema.optional(Schema.Unknown),
 });
 
 export type McpTool = typeof McpToolSchema.Type;
@@ -233,6 +257,13 @@ export const McpLinkSchema = Schema.Struct({
 	title: Schema.optional(Schema.String),
 	description: Schema.optional(Schema.String),
 	url: Schema.String,
+	/**
+	 * Shared links hold one credential below. Personal links hold none: each
+	 * console user's credential is a {@link PersonalCredential}.
+	 */
+	scope: ConnectionScopeSchema,
+	/** The console user who added the link. */
+	ownerUserId: Schema.optional(Schema.String),
 	/** The scope an OAuth sign-in requested, kept so a reconnect can ask again. */
 	scope: Schema.optional(Schema.String),
 	/** Whether the host should load this server. Defaults to true. */
@@ -274,9 +305,11 @@ export const PublicLinkSchema = Schema.Struct({
 	title: Schema.optional(Schema.String),
 	description: Schema.optional(Schema.String),
 	url: Schema.String,
+	scope: ConnectionScopeSchema,
+	ownerUserId: Schema.optional(Schema.String),
 	enabled: Schema.optional(Schema.Boolean),
 	auth: Schema.optional(McpAuthSchema),
-	/** What the link actually holds: an OAuth token, a static token, or nothing. */
+	/** What the link actually holds: an OAuth token, a static token, or nothing. Personal links report the viewer's own. */
 	credential: Schema.optional(Schema.Literals(["oauth", "token", "none"])),
 	header: Schema.optional(Schema.String),
 	prefix: Schema.optional(Schema.String),
@@ -291,3 +324,55 @@ export const PublicLinkSchema = Schema.Struct({
 });
 
 export type PublicLink = typeof PublicLinkSchema.Type;
+
+/** The OAuth state a link keeps after a sign-in, shared or personal. */
+export const McpOAuthSchema = Schema.Struct({
+	refreshToken: Schema.optional(Schema.String),
+	clientId: Schema.String,
+	clientSecret: Schema.optional(Schema.String),
+	tokenEndpoint: Schema.String,
+	expiresAt: Schema.Finite,
+	scope: Schema.optional(Schema.String),
+	resource: Schema.optional(Schema.String),
+});
+
+export type McpOAuth = typeof McpOAuthSchema.Type;
+
+/** One console user's credential for a personal MCP link. Stored sealed. */
+export const PersonalCredentialSchema = Schema.Struct({
+	linkId: Schema.String,
+	userId: Schema.String,
+	/** A static token, sent with the link's header and prefix. */
+	token: Schema.optional(Schema.String),
+	/** An OAuth access token; refreshed with `oauth`. */
+	accessToken: Schema.optional(Schema.String),
+	oauth: Schema.optional(McpOAuthSchema),
+	createdAt: Schema.Finite,
+	updatedAt: Schema.Finite,
+});
+
+export type PersonalCredential = typeof PersonalCredentialSchema.Type;
+
+// --- Plugins ------------------------------------------------------------------
+
+/**
+ * A plugin from the config's `plugins` array, resolved and fetched.
+ *
+ * The bundle itself lives in R2 under `plugins/<integrity>.json`; this lock
+ * entry is what a host build reads, so a wake never resolves a version again.
+ */
+export const PluginLockSchema = Schema.Struct({
+	/** The entry as written in the config: a package name, `name@range`, or an https:// URL. */
+	spec: Schema.String,
+	/** What it resolved to: `name@1.2.3`, or the final URL. */
+	resolved: Schema.optional(Schema.String),
+	/** sha256 of the bundle, hex. The R2 key and the Worker Loader isolate id. */
+	integrity: Schema.optional(Schema.String),
+	/** The module the sandbox imports first. */
+	entry: Schema.optional(Schema.String),
+	fetchedAt: Schema.Finite,
+	/** Why it could not be installed, when it could not. */
+	error: Schema.optional(Schema.String),
+});
+
+export type PluginLock = typeof PluginLockSchema.Type;

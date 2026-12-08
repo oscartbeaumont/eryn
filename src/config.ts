@@ -73,18 +73,20 @@ export const KEYS = {
 	trigger: "trigger:",
 	/** A sign-in with an external MCP server, sealed. */
 	mcpAuth: "mcp:auth:",
+	/** One console user's credential for a personal MCP link, sealed: `<linkId>:<userId>`. */
+	mcpPersonal: "mcp:personal:",
+	/** One resolved config plugin, plain, keyed by the spec as written. */
+	pluginLock: "plugin:lock:",
 	/** A conversation's binding, in Hub. */
 	channel: "channel:",
 	/** A conversation's OpenCode session and message watch, in the Server. */
 	project: "project:",
-	/** One messaging provider connection, sealed (the legacy one-per-kind shape). */
-	messaging: "messaging:",
 	/** One named messaging connection, sealed. A server may have many. */
 	messagingConnection: "messaging:connection:",
 	/** Which channel an OpenCode session belongs to, so a tool can default. */
 	channelSession: "hub:session:",
-	/** The server's Discord role policy, plain. */
-	policy: "config:policy",
+	/** The server's access policy (roles, members, assignments), plain. */
+	policy: "access:policy",
 	/** The latest speaker and permissions for a conversation. */
 	principal: "hub:principal:",
 	/** The speaker whose turn is running, frozen per session. */
@@ -109,6 +111,14 @@ export const KEYS = {
 	serverRef: "control:server:",
 	/** A server owner's index entry. */
 	ownerIndex: "control:owner:",
+	/** A server member's index entry: `<userId>:<serverId>`, so the console lists shared servers. */
+	memberIndex: "control:member:",
+	/** A linked messaging identity: `<kind>:<externalId>`. One identity, one user. */
+	identity: "control:identity:",
+	/** A user's index of their identities: `<userId>:<kind>:<externalId>`. */
+	userIdentity: "control:user-identity:",
+	/** An iMessage number waiting for its link code: `<E.164>`. */
+	identityPending: "control:identity-pending:",
 	/** A guild bound to an Eryn server in the gateway. */
 	guildIndex: "gateway:guild:",
 	/** The messaging connection a guild is bound to. */
