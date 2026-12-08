@@ -16,10 +16,14 @@ import { describeError } from "../errors.ts";
 import type { Mutable } from "../mutable.ts";
 import type { McpLink } from "../core/schema.ts";
 import type { PendingMcpAuth } from "./types.ts";
-import { discover, exchangeCode, initiate, refreshTokens } from "./oauth.ts";
-import type { InitiateInput, McpDiscovery, McpTokens } from "./oauth.ts";
+import type {
+	exchangeCode as ExchangeCode,
+	InitiateInput,
+	McpDiscovery,
+	McpTokens,
+	refreshTokens as RefreshTokens,
+} from "./oauth.ts";
 import { AUTH_TTL_MS, MCP_CALLBACK_PATH, MCP_START_PATH } from "./paths.ts";
-import { probeServer } from "./probe.ts";
 import type { ProbeOptions, ProbeResult } from "./probe.ts";
 
 /**
@@ -77,6 +81,8 @@ export async function beginAuthorization(
 	const secret = sessionSecret(input.env);
 
 	if (!secret) throw new Error("This deployment has no session secret, so a sign-in cannot be completed.");
+	// The MCP OAuth client is only needed when someone adds a server.
+	const { discover, initiate } = await import("./oauth.ts");
 	const discovery = await discover(input.url, input.resourceMetadataUrl);
 	const redirectUri = mcpRedirectUri(input.origin);
 	const scope = input.scope ?? requestedScope(discovery);
@@ -189,7 +195,8 @@ async function exchangeStoredCode(
 	pending: PendingMcpAuth,
 	code: string,
 ): Promise<{ tokens: McpTokens; probe: ProbeResult } | FinishAuthorizationResult> {
-	const exchange: Parameters<typeof exchangeCode>[0] = {
+	const { exchangeCode } = await import("./oauth.ts");
+	const exchange: Parameters<typeof ExchangeCode>[0] = {
 		tokenEndpoint: pending.tokenEndpoint,
 		clientId: pending.clientId,
 		redirectUri: pending.redirectUri,
@@ -211,6 +218,7 @@ async function exchangeStoredCode(
 		return await fail(store, pending, describeError(error));
 	}
 
+	const { probeServer } = await import("./probe.ts");
 	const probe = await probeServer({ url: pending.url, token: tokens.accessToken });
 
 	if (!probe.ok) {
@@ -300,7 +308,8 @@ async function refreshLinkOnce(store: LinkStore, link: McpLink): Promise<McpLink
 	if (oauth.expiresAt - Date.now() > REFRESH_SKEW_MS) return link;
 
 	try {
-		const request: Parameters<typeof refreshTokens>[0] = {
+		const { refreshTokens } = await import("./oauth.ts");
+		const request: Parameters<typeof RefreshTokens>[0] = {
 			tokenEndpoint: oauth.tokenEndpoint,
 			clientId: oauth.clientId,
 			refreshToken: oauth.refreshToken,
@@ -345,6 +354,8 @@ export async function testLink(link: McpLink): Promise<ProbeResult> {
 	const options: ProbeOptions = { url: link.url };
 
 	if (link.token) options.token = link.token;
+
+	const { probeServer } = await import("./probe.ts");
 
 	return await probeServer(options);
 }

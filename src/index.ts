@@ -10,7 +10,6 @@
 import { Result } from "effect";
 import type { Schema } from "effect";
 import { Hex } from "effect/encoding";
-import solidHandler from "virtual:solid-ssr-handler";
 
 import { brandAsset, isBrandAsset } from "./brand.ts";
 import { catalogueResponse, isCatalogueRequest } from "./catalogue.ts";
@@ -240,6 +239,9 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	if (isPostHogRequest(path)) return await posthogProxy(request, url);
 
 	if (path === "/" && isRead(request)) {
+		// The landing site is a separate Solid render tree. Keep it out of Worker
+		// startup; only a request for the home page needs to load it.
+		const { default: solidHandler } = await import("virtual:solid-ssr-handler");
 		const response = await solidHandler.fetch(request);
 		response.headers.set("cache-control", "public, max-age=300");
 

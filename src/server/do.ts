@@ -29,7 +29,6 @@ import { botError, describeError } from "../errors.ts";
 import type { MessagingStatus } from "../hub/do.ts";
 import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, testLink } from "../mcp/links.ts";
 import type { LinkStore } from "../mcp/links.ts";
-import { probeServer } from "../mcp/probe.ts";
 import { PendingMcpAuthSchema } from "../mcp/types.ts";
 import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
@@ -455,6 +454,7 @@ export class Server extends RpcObject {
 		if (!URL.canParse(input.url)) throw botError("That URL is not valid.");
 		if (new URL(input.url).protocol !== "https:") throw botError("An MCP server must use HTTPS.");
 
+		const { probeServer } = await import("../mcp/probe.ts");
 		const probe = await probeServer({ url: input.url, token: input.token });
 
 		if (!probe.ok && probe.needsAuth && !input.token) {

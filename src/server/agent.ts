@@ -11,7 +11,6 @@ import { log } from "../config.ts";
 import { SERVER_ROOT, channelRoot } from "../core/paths.ts";
 import type { InboundMessage } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
-import { buildHost, hostSignature } from "./host.ts";
 import type { HostConfig } from "./host.ts";
 import type { HostInterface } from "../agent/host.ts";
 import { seedChannel } from "./seed.ts";
@@ -158,6 +157,9 @@ export class ServerAgent {
 		const origin = this.deps.origin();
 
 		if (!origin) throw new Error("Eryn does not know its public URL yet. Open the site once.");
+		// The OpenCode host is large. Import it when a server actually needs it,
+		// not while the Worker is evaluating every Durable Object export.
+		const { buildHost, hostSignature } = await import("./host.ts");
 		const [connections, links, plugins, signature, settings] = await Promise.all([
 			this.deps.connections(),
 			this.deps.links(),
