@@ -1,0 +1,121 @@
+/**
+ * The console's server-rendered component set.
+ *
+ * These mirror the Vercel UI SDK primitives Mattrax's dashboard is built from:
+ * a page header, card, badge, button surface, field, alert and empty state.
+ * Behaviour is plain HTML because the console has no client bundle; the
+ * shapes, tone tokens and spacing are the shared language.
+ */
+
+import { icon } from "./icons.ts";
+import type { IconName } from "./icons.ts";
+import { h, raw } from "./markup.ts";
+import type { Markup } from "./markup.ts";
+
+export type Tone =
+	| "default"
+	| "secondary"
+	| "outline"
+	| "subtle"
+	| "success"
+	| "warning"
+	| "destructive"
+	| "info"
+	| "brand";
+
+export type AlertTone = "info" | "success" | "warning" | "destructive" | "neutral";
+
+/** Older call sites used shorter names; map them to the shared tones. */
+function toneName(tone: Tone | "ok" | "warn" | "danger" | "solid"): Tone {
+	if (tone === "ok") return "success";
+	if (tone === "warn") return "warning";
+	if (tone === "danger") return "destructive";
+	if (tone === "solid") return "default";
+
+	return tone;
+}
+
+/** A small status label. The tone carries the meaning, not the decoration. */
+export function badge(
+	label: string,
+	tone: Tone | "ok" | "warn" | "danger" | "solid" = "outline",
+	dot: boolean | "neutral" | "success" | "warning" | "destructive" | "info" = false,
+): Markup {
+	const name = toneName(tone);
+	const cls = name === "outline" ? "badge" : "badge badge-" + name;
+	const dotName = dot === true ? name : dot;
+	const dotTone =
+		dotName === false
+			? ""
+			: dotName === "neutral" || dotName === "outline" || dotName === "default"
+				? "neutral"
+				: toneName(dotName);
+
+	return h`<span class="${cls}">${dot ? raw('<span class="dot dot-' + dotTone + '"></span>') : ""}${label}</span>`;
+}
+
+export function alert(
+	tone: AlertTone | "ok" | "error" | "warn",
+	message: string,
+	title?: string,
+	action?: Markup,
+): Markup {
+	const name = tone === "ok" ? "success" : tone === "error" ? "destructive" : tone === "warn" ? "warning" : tone;
+	const iconName: IconName =
+		name === "destructive" || name === "warning" ? "alert" : name === "success" ? "check" : "info";
+	const cls = name === "neutral" ? "alert" : "alert alert-" + name;
+
+	return h`<div class="${cls}" role="${name === "destructive" ? "alert" : "status"}">${icon(iconName)}<div class="alert-body">${title ? h`<strong>${title}</strong> ` : ""}${message}</div>${action ? h`<div class="alert-action">${action}</div>` : ""}</div>`;
+}
+
+export function emptyState(input: {
+	icon: IconName;
+	title: string;
+	description: Markup | string;
+	action?: Markup;
+}): Markup {
+	return h`<div data-slot="empty-state" class="empty"><div class="empty-icon">${icon(input.icon)}</div><div class="empty-title">${input.title}</div><div class="empty-desc">${input.description}</div>${input.action ? h`<div class="empty-action">${input.action}</div>` : ""}</div>`;
+}
+
+export function codeChip(value: string): Markup {
+	return h`<span class="code-chip">${value}</span>`;
+}
+
+/** The standard page masthead: title, supporting copy, and actions on the right. */
+export function pageHeader(input: {
+	eyebrow?: string;
+	title: string;
+	description?: string;
+	actions?: Markup;
+	meta?: Markup;
+}): Markup {
+	return h`<header data-slot="page-header" class="page-header"><div class="page-header-body">${input.eyebrow ? h`<div class="eyebrow">${input.eyebrow}</div>` : ""}<h1 data-slot="page-title">${input.title}</h1>${input.description ? h`<p data-slot="page-description" class="lede">${input.description}</p>` : ""}${input.meta ? h`<div class="meta">${input.meta}</div>` : ""}</div>${input.actions ? h`<div data-slot="page-actions" class="page-actions">${input.actions}</div>` : ""}</header>`;
+}
+
+/** A card: optional header/action, a body, and an optional footer. */
+export function card(input: {
+	title?: string;
+	description?: Markup | string;
+	action?: Markup;
+	body: Markup;
+	footer?: Markup;
+	flush?: boolean;
+	id?: string;
+}): Markup {
+	const head = input.title || input.description || input.action
+		? h`<div data-slot="card-header" class="card-header"><div><div data-slot="card-title" class="card-title">${input.title ?? ""}</div>${input.description ? h`<div data-slot="card-description" class="card-desc">${input.description}</div>` : ""}</div>${input.action ? h`<div class="card-action">${input.action}</div>` : ""}</div>`
+		: "";
+
+	return h`<section data-slot="card" class="card"${input.id ? raw(' id="' + input.id + '"') : ""}>${head}${input.flush ? input.body : h`<div data-slot="card-content" class="card-content">${input.body}</div>`}${input.footer ? h`<div data-slot="card-footer" class="card-footer">${input.footer}</div>` : ""}</section>`;
+}
+
+export function statTile(input: { label: string; value: string | number; hint?: string }): Markup {
+	return h`<div data-slot="stat" class="stat"><div class="stat-label">${input.label}</div><div data-numeric class="stat-value">${input.value}</div>${input.hint ? h`<div class="stat-hint truncate">${input.hint}</div>` : ""}</div>`;
+}
+
+export function tabs(input: {
+	label: string;
+	items: ReadonlyArray<{ href: string; label: string; active: boolean }>;
+}): Markup {
+	return h`<nav class="tabs" aria-label="${input.label}"><div class="tabs-list">${input.items.map((item) => h`<a class="tabs-tab" href="${item.href}"${item.active ? raw(' aria-current="page"') : ""}>${item.label}</a>`)}</div></nav>`;
+}
