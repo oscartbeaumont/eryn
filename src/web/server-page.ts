@@ -193,7 +193,6 @@ function overview(data: ServerPageData): Markup {
 		title: "Overview",
 		description: "One agent, its workspace, and every conversation it can reach.",
 		meta: data.model ? codeChip(data.model) : badge("No model", "warning"),
-		actions: h`<a class="btn btn-outline" href="${serverHref(data.id, "connections")}">${icon("link")} Connections</a><a class="btn btn-primary" href="${serverHref(data.id, "inference")}">${icon("sparkles")} Inference</a>`,
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Connections", data.connections.length, data.connections.length ? "Discord, iMessage, MCP" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}<div class="stack">${agent}${automations}</div></div></div>`;
 
 	return content;
