@@ -20,6 +20,12 @@ const TokenSchema = Schema.Struct({
 
 export type McpToken = typeof TokenSchema.Type;
 
+const TriggerTokenSchema = Schema.Struct({
+	kind: Schema.Literal("trigger"),
+	serverId: Schema.String,
+	triggerId: Schema.String,
+});
+
 /** Mint a bearer for one server. */
 export async function mintMcpToken(env: Env, serverId: string): Promise<string | undefined> {
 	const secret = sessionSecret(env);
@@ -27,6 +33,37 @@ export async function mintMcpToken(env: Env, serverId: string): Promise<string |
 	if (!secret) return undefined;
 
 	return await sign({ serverId, expiresAt: Date.now() + TOKEN_TTL_MS }, secret);
+}
+
+/** Mint the URL token for one prompt trigger. It has no expiry; deleting the trigger revokes it. */
+export async function mintTriggerToken(
+	env: Env,
+	serverId: string,
+	triggerId: string,
+): Promise<string | undefined> {
+	const secret = sessionSecret(env);
+
+	if (!secret) return undefined;
+
+	return await sign({ kind: "trigger", serverId, triggerId }, secret);
+}
+
+/** Verify a trigger token from the URL path. */
+export async function readTriggerToken(
+	env: Env,
+	token: string | undefined,
+): Promise<{ readonly serverId: string; readonly triggerId: string } | undefined> {
+	const secret = sessionSecret(env);
+
+	if (!secret || !token) return undefined;
+	const payload = await verify<Schema.Json>(token, secret);
+
+	if (!payload) return undefined;
+	const decoded = Schema.decodeUnknownOption(TriggerTokenSchema)(payload);
+
+	if (decoded._tag !== "Some") return undefined;
+
+	return { serverId: decoded.value.serverId, triggerId: decoded.value.triggerId };
 }
 
 /** Verify a bearer and return the server it names. */

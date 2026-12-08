@@ -63,9 +63,6 @@ export default defineConfig({
 			// The singleton Discord gateway.
 			GATEWAY: bindings.durableObject({ worker: "eryn", exportName: "Gateway" }),
 
-			// Runs custom agent plugins in isolated dynamic isolates.
-			PLUGIN_LOADER: bindings.workerLoader(),
-
 			// Shared, expiring files the agent sends to a messaging surface.
 			// Configure an R2 lifecycle rule on this bucket to bound retention.
 			ARTIFACTS: bindings.r2({ name: "eryn-artifacts" }),

@@ -7,65 +7,26 @@
  * another service.
  */
 
+import { raw } from "./web/markup.ts";
+import { publicShell } from "./web/pages.ts";
+
 const CONTACT = "oscar@otbeaumont.me";
 
 const UPDATED = "3 November 2026";
 
-function shell(title: string, body: string): Response {
-	return new Response(
-		`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · eryn</title>
-<meta name="color-scheme" content="dark">
-<style>
-:root { color-scheme: dark; --bg: #0b0b0c; --fg: #ededed; --muted: #a1a1aa; --line: #27272a; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg);
-       font: 16px/1.7 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 48rem; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
-nav { margin-bottom: 3rem; color: var(--muted); font-size: 0.9rem; }
-nav a { color: var(--muted); }
-h1 { margin: 0 0 0.5rem; font-size: clamp(2rem, 7vw, 3.5rem); line-height: 1; letter-spacing: -0.04em; }
-.updated { margin: 0 0 2.5rem; color: var(--muted); font-size: 0.9rem; }
-h2 { margin: 2.5rem 0 0.75rem; font-size: 1.15rem; letter-spacing: -0.01em; }
-p, li { color: var(--muted); }
-p { margin: 0 0 1rem; }
-ul { margin: 0 0 1rem; padding-left: 1.25rem; }
-li { margin-bottom: 0.4rem; }
-a { color: var(--fg); }
-footer { margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--line);
-         color: var(--muted); font-size: 0.9rem; }
-footer a { color: var(--muted); margin-right: 1rem; }
-</style>
-</head>
-<body>
-<main>
-<nav><a href="/">← eryn</a></nav>
-${body}
-<footer>
-<a href="/terms">Terms of Service</a>
-<a href="/privacy">Privacy Policy</a>
-<a href="mailto:${CONTACT}">Contact</a>
-</footer>
-</main>
-</body>
-</html>`,
-		{
-			headers: {
-				"content-type": "text/html; charset=utf-8",
-				"cache-control": "public, max-age=3600",
-				"x-content-type-options": "nosniff",
-			},
-		},
-	);
+function shell(title: string, description: string, body: string): Response {
+	return publicShell({
+		title,
+		description,
+		content: raw('<div class="public-copy">' + body + "</div>"),
+		cacheControl: "public, max-age=3600",
+	});
 }
 
 export function termsPage(): Response {
 	return shell(
 		"Terms of Service",
+		"The terms that govern use of Eryn, the messaging agent.",
 		`<h1>Terms of Service</h1>
 <p class="updated">Last updated: ${UPDATED}</p>
 
@@ -115,6 +76,7 @@ export function termsPage(): Response {
 export function privacyPage(): Response {
 	return shell(
 		"Privacy Policy",
+		"What Eryn processes, why, and the choices you have.",
 		`<h1>Privacy Policy</h1>
 <p class="updated">Last updated: ${UPDATED}</p>
 
@@ -154,7 +116,7 @@ export function privacyPage(): Response {
 <p>Provider keys, SendBlue credentials, and MCP tokens are sealed with AES-GCM under a deployment encryption key and are never shown back to another surface. Data is stored in Cloudflare's Durable Objects and access is limited to operating the service. No system is perfectly secure, so please do not send secrets you would not want processed by the provider and MCP servers you configured.</p>
 
 <h2>Your choices and rights</h2>
-<p>Server administrators can remove provider credentials and MCP links from <code>/eryn setup</code>. You can ask us to access, correct, export, or delete data about you, or to object to processing. Send requests to <a href="mailto:${CONTACT}">${CONTACT}</a> with the Discord user or server id involved. You may also have the right to complain to a data protection authority.</p>
+<p>Server administrators can remove provider credentials and MCP links from the <a href="/console">server console</a>. You can ask us to access, correct, export, or delete data about you, or to object to processing. Send requests to <a href="mailto:${CONTACT}">${CONTACT}</a> with the Discord user or server id involved. You may also have the right to complain to a data protection authority.</p>
 
 <h2>Children</h2>
 <p>Eryn is not directed at children under 13 or anyone below the minimum age required by Discord in their country. Do not use Eryn if you are below that age.</p>

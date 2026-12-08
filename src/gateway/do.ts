@@ -376,9 +376,9 @@ export class Gateway extends RpcObject {
 
 		if (sub === "setup") {
 			const target = serverId
-				? (origin ? origin + "/app/servers/" + serverId : "(Open the Eryn site to finish setup.)")
+				? (origin ? origin + "/console/servers/" + serverId : "(Open the Eryn site to finish setup.)")
 				: origin
-					? origin + "/app"
+					? origin + "/console"
 					: "(Open the Eryn site to create a server.)";
 
 			await this.rest.interactionReply(
@@ -456,7 +456,7 @@ export class Gateway extends RpcObject {
 		}
 
 		if (sub === "policy" || sub === "reset") {
-			const target = serverId && origin ? origin + "/app/servers/" + serverId : "(Open the Eryn site.)";
+			const target = serverId && origin ? origin + "/console/servers/" + serverId : "(Open the Eryn site.)";
 
 			await this.rest.interactionReply(
 				interaction.id,

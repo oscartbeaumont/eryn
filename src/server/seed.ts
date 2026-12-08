@@ -85,7 +85,8 @@ function channelAgents(channelId: string, provider: string, name: string): strin
 	].join("\n");
 }
 
-const SERVER_CONFIG = [
+/** The config a fresh server starts with, also the fallback for an empty file. */
+export const DEFAULT_SERVER_CONFIG = [
 	"{",
 	"  \"$schema\": \"https://opencode.ai/config.json\",",
 	"  \"default_agent\": \"build\",",
@@ -113,7 +114,7 @@ export async function seedServer(storage: WorkspaceStorage, serverId: string): P
 
 	if (await storage.get<number>(key)) return;
 	await writeIfAbsent(storage, SERVER_AGENTS_PATH, SERVER_AGENTS);
-	await writeIfAbsent(storage, SERVER_CONFIG_PATH, SERVER_CONFIG);
+	await writeIfAbsent(storage, SERVER_CONFIG_PATH, DEFAULT_SERVER_CONFIG);
 	await storage.put(key, SEED_VERSION);
 }
 

@@ -69,6 +69,8 @@ export const KEYS = {
 	provider: "provider:",
 	/** One linked MCP server, sealed (it carries a bearer or a refresh token). */
 	link: "link:",
+	/** One MCP prompt trigger, plain. */
+	trigger: "trigger:",
 	/** A sign-in with an external MCP server, sealed. */
 	mcpAuth: "mcp:auth:",
 	/** A conversation's binding, in Hub. */
@@ -79,14 +81,14 @@ export const KEYS = {
 	messaging: "messaging:",
 	/** Which channel an OpenCode session belongs to, so a tool can default. */
 	channelSession: "hub:session:",
-	/** One custom plugin, sealed (code plus metadata). */
-	plugin: "plugin:",
 	/** The server's Discord role policy, plain. */
 	policy: "config:policy",
 	/** The latest speaker and permissions for a conversation. */
 	principal: "hub:principal:",
 	/** The speaker whose turn is running, frozen per session. */
 	sessionPrincipal: "hub:turn:",
+	/** A session whose current turn was started by an MCP trigger. */
+	triggerSession: "hub:trigger-session:",
 	/** The virtual filesystem, one key per absolute path. */
 	fs: "fs:",
 	/** The default files already written into the virtual filesystem. */

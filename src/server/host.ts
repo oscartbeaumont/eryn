@@ -2,7 +2,7 @@
  * Build the embedded OpenCode host for a server.
  *
  * The host is assembled from persistent state — inference credentials, MCP
- * links, plugins, and the server files — so a rebuild is reproducible. Channel
+ * links, the OpenCode config, and the server files — so a rebuild is reproducible. Channel
  * context and the channel project directory are resolved per session, which is
  * what gives every channel its own OpenCode project without a host per channel.
  */
@@ -10,12 +10,11 @@
 import { CATALOGUE_PATH } from "../catalogue.ts";
 import { configuredOrigin, log } from "../config.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
-import type { McpLink, PluginRecord, ProviderConnection } from "../core/schema.ts";
+import type { McpLink, ProviderConnection } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
 import { applyElicitation } from "../mcp/elicitation.ts";
 import { mintMcpToken } from "../mcp/token.ts";
 import { commandShellPlugin } from "../plugins/commands/index.ts";
-import { dynamicPluginsPlugin } from "../plugins/dynamic/index.ts";
 import { filesPlugin } from "../plugins/files/index.ts";
 import { agentInstructionsPlugin } from "../plugins/instructions/index.ts";
 import { policyPlugin } from "../plugins/policy/index.ts";
@@ -33,7 +32,6 @@ export interface HostConfig {
 	readonly connections: readonly ProviderConnection[];
 	readonly model: string;
 	readonly links: readonly McpLink[];
-	readonly plugins: readonly PluginRecord[];
 	readonly workspace: string;
 }
 
@@ -202,10 +200,6 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 		if (link.name === "eryn") entry.codemode = false;
 		mcp.set(link.name, entry);
 	}
-
-	const custom = dynamicPluginsPlugin(env, config.plugins);
-
-	if (custom) plugins.push(custom);
 
 	const connected = catalogueProviderIds(config.connections);
 	const built = await createHost({

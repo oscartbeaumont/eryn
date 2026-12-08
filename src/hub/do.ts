@@ -33,7 +33,7 @@ import {
 	ownerPermissions,
 	permissionsFor,
 } from "../core/policy.ts";
-import type { PrincipalRecord, ServerPolicy } from "../core/policy.ts";
+import type { PermissionSet, PrincipalRecord, ServerPolicy } from "../core/policy.ts";
 import type { RecordStore } from "../core/store.ts";
 import { RpcObject } from "../platform/object.ts";
 import { discordProvider } from "../providers/discord.ts";
@@ -268,6 +268,69 @@ export class Hub extends RpcObject {
 		if (principal) await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalRecordSchema, principal);
 	}
 
+	/**
+	 * A trigger turn speaks as the owner who created the URL.
+	 *
+	 * Messaging tools stay blocked: the caller reads the assistant's final text
+	 * from the trigger tool result, not from a Discord or iMessage message.
+	 */
+	async bindTriggerPrincipal(
+		sessionID: string,
+		channel: string,
+		triggerId: string,
+		triggerName: string,
+	): Promise<void> {
+		const permissions: PermissionSet = {
+			invoke: true,
+			channels: [channel],
+			tools: { "*": "allow", send_message: "block", eryn_send_message: "block" },
+			mcp: { "*": "allow", send_message: "block", eryn_send_message: "block" },
+			crossChannel: "block",
+			admin: false,
+		};
+
+		await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalRecordSchema, {
+			channel,
+			authorId: "trigger:" + triggerId,
+			name: triggerName,
+			roles: [],
+			permissions,
+			updatedAt: Date.now(),
+		});
+		await this.ctx.storage.put(KEYS.triggerSession + sessionID, { channel, triggerId });
+	}
+
+	/** Remove a trigger turn's frozen principal once the turn is over. */
+	async clearTriggerPrincipal(sessionID: string, triggerId: string): Promise<void> {
+		const current = await this.ctx.storage.get<{ readonly channel: string; readonly triggerId: string }>(
+			KEYS.triggerSession + sessionID,
+		);
+
+		// A newer trigger or a real message may already own this session.
+		if (!current || current.triggerId !== triggerId) return;
+		await this.store.remove(KEYS.sessionPrincipal + sessionID);
+		await this.ctx.storage.delete(KEYS.triggerSession + sessionID);
+	}
+
+	/**
+	 * A real message ends any trigger authority in that conversation. The next
+	 * turn then resolves through the channel's current speaker again.
+	 */
+	private async clearTriggerPrincipals(channel: string): Promise<void> {
+		const prefix = KEYS.triggerSession;
+		const entries = await this.ctx.storage.list<{ readonly channel: string; readonly triggerId: string }>({
+			prefix,
+		});
+		const keys: string[] = [];
+
+		for (const [key, value] of entries) {
+			if (value.channel !== channel) continue;
+			keys.push(KEYS.sessionPrincipal + key.slice(prefix.length), key);
+		}
+
+		if (keys.length > 0) await this.ctx.storage.delete(keys);
+	}
+
 	/** The conversation and speaker behind a call from the MCP route. */
 	private async turn(sessionID: string | undefined): Promise<Turn> {
 		const channel = sessionID ? await this.sessionChannel(sessionID) : undefined;
@@ -391,6 +454,7 @@ export class Hub extends RpcObject {
 			permissions,
 			updatedAt: Date.now(),
 		});
+		await this.clearTriggerPrincipals(message.channel);
 
 		// SendBlue explicitly redelivers, and a gateway replay can repeat an
 		// event. The same provider message must not start a second turn. A

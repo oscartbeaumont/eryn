@@ -1,55 +1,52 @@
 /**
- * The browser app.
+ * The browser console's document, shell and shared pieces.
  *
  * Server-rendered HTML with ordinary form posts. There is no client bundle to
  * keep in sync and no state to hydrate: an action is a POST, and the answer is
  * a redirect to the page that shows the result.
  */
 
-const CSS = `
-:root { color-scheme: dark; --bg:#08080a; --panel:#0d0d10; --line:#222227; --ink:#f4f4f5; --muted:#a1a1aa; --faint:#71717a; --accent:#f4f4f5; }
-* { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
-a { color:inherit; }
-header.top { border-bottom:1px solid var(--line); }
-.wrap { max-width:64rem; margin:0 auto; padding:0 1.25rem; }
-.row { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
-h1 { font-size:1.6rem; letter-spacing:-.03em; margin:0; }
-h2 { font-size:1.05rem; letter-spacing:-.01em; margin:0 0 .75rem; }
-p.lead { color:var(--muted); margin:.4rem 0 0; }
-.card { background:var(--panel); border:1px solid var(--line); border-radius:.6rem; padding:1.1rem 1.15rem; margin-top:1rem; }
-.grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(20rem,1fr)); }
-label { display:block; font-size:.78rem; text-transform:uppercase; letter-spacing:.08em; color:var(--faint); margin:.7rem 0 .3rem; }
-input,select,textarea { width:100%; background:#111116; color:var(--ink); border:1px solid var(--line); border-radius:.45rem; padding:.55rem .65rem; font:inherit; }
-textarea { min-height:9rem; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.82rem; }
-button { margin-top:.9rem; background:var(--accent); color:#08080a; border:0; border-radius:.45rem; padding:.55rem .85rem; font-weight:600; cursor:pointer; }
-button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); }
-a.button { display:inline-block; background:var(--accent); color:#08080a; border-radius:.45rem; padding:.55rem .85rem; font-weight:600; text-decoration:none; }
-ul.items { list-style:none; padding:0; margin:.5rem 0 0; }
-ul.items li { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.55rem 0; border-top:1px solid var(--line); }
-ul.items li:first-child { border-top:0; }
-code,.mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.82rem; }
-.muted { color:var(--muted); } .faint { color:var(--faint); font-size:.85rem; }
-.pill { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:.1rem .5rem; font-size:.72rem; color:var(--muted); }
-.error { border:1px solid #7f1d1d; background:#1f0b0d; color:#fecaca; border-radius:.5rem; padding:.7rem .8rem; margin-top:1rem; }
-.ok { border:1px solid #14532d; background:#0b1f12; color:#bbf7d0; border-radius:.5rem; padding:.7rem .8rem; margin-top:1rem; }
-form.inline { display:inline; }
-footer { color:var(--faint); padding:2.5rem 0; font-size:.82rem; }
-@media (max-width:640px){ .row{flex-direction:column; align-items:flex-start;} }
-`;
+import { icon } from "./icons.ts";
+import type { IconName } from "./icons.ts";
+import { escapeHtml, h, raw } from "./markup.ts";
+import type { Markup } from "./markup.ts";
+import { CONSOLE_CSS } from "./styles.ts";
 
-export function escapeHtml(value: string): string {
-	return value
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;")
-		.replaceAll("'", "&#39;");
+export { escapeHtml };
+
+/** The settings sections, and where each one lives under a server. */
+export const SERVER_SECTIONS = [
+	{ id: "overview", label: "Overview", icon: "servers" },
+	{ id: "connections", label: "Connections", icon: "link" },
+	{ id: "access", label: "Access", icon: "shield" },
+	{ id: "automations", label: "Automations", icon: "clock" },
+	{ id: "inference", label: "Inference", icon: "sparkles" },
+	{ id: "mcp", label: "MCP servers", icon: "plug" },
+	{ id: "configuration", label: "Configuration", icon: "code" },
+	{ id: "settings", label: "Settings", icon: "settings" },
+] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName }>;
+
+export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
+
+export function isServerSection(value: string): value is ServerSection {
+	return SERVER_SECTIONS.some((section) => section.id === value);
+}
+
+export function sectionLabel(section: ServerSection): string {
+	return SERVER_SECTIONS.find((entry) => entry.id === section)?.label ?? "Overview";
+}
+
+export function serverHref(id: string, section: ServerSection = "overview"): string {
+	const base = "/console/servers/" + encodeURIComponent(id);
+
+	return section === "overview" ? base : base + "/" + section;
 }
 
 export interface PageOptions {
 	readonly title: string;
-	readonly body: string;
+	readonly body: Markup;
+	readonly description?: string;
+	readonly bodyClass?: string;
 	/** Re-request the page after this many seconds. */
 	readonly refresh?: number;
 	/** Where the refresh goes; the current URL when omitted. */
@@ -57,15 +54,22 @@ export interface PageOptions {
 }
 
 export function page(options: PageOptions): string {
+	const description = options.description
+		? '<meta name="description" content="' + escapeHtml(options.description) + '">'
+		: "";
+
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
 		"<head>",
 		'<meta charset="utf-8">',
-		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
 		'<meta name="color-scheme" content="dark">',
 		'<meta name="theme-color" content="#08080a">',
 		'<link rel="icon" href="/favicon.ico">',
+		'<link rel="icon" type="image/png" href="/brand/icon-64.png" sizes="64x64">',
+		'<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">',
+		description,
 		"<title>" + escapeHtml(options.title) + " · Eryn</title>",
 		...(options.refresh
 			? [
@@ -75,17 +79,17 @@ export function page(options: PageOptions): string {
 						'">',
 				]
 			: []),
-		"<style>" + CSS + "</style>",
+		"<style>" + CONSOLE_CSS + "</style>",
 		"</head>",
-		"<body>",
-		options.body,
+		'<body class="' + escapeHtml(options.bodyClass ?? "") + '">',
+		options.body.value,
 		"</body>",
 		"</html>",
 	].join("\n");
 }
 
-export function html(value: string, status = 200): Response {
-	return new Response(value, {
+export function html(value: Markup | string, status = 200): Response {
+	return new Response(typeof value === "string" ? value : value.value, {
 		status,
 		headers: {
 			"content-type": "text/html; charset=utf-8",
@@ -96,62 +100,161 @@ export function html(value: string, status = 200): Response {
 	});
 }
 
-export function topBar(input: { email?: string; back?: string }): string {
-	const who = input.email ?? "";
-	const back = input.back ? '<a href="' + escapeHtml(input.back) + '">← Back</a>' : "";
+/** A small tracked label. */
+export function badge(label: string, tone: "default" | "ok" | "warn" | "danger" | "info" | "solid" = "default", dot = false): Markup {
+	const cls = tone === "default" ? "badge" : "badge badge-" + tone;
 
-	return [
-		'<header class="top"><div class="wrap row" style="padding-top:.9rem;padding-bottom:.9rem">',
-		'<div class="row" style="gap:.9rem"><strong>eryn</strong>' + back + "</div>",
-		'<div class="row" style="gap:.9rem">',
-		who ? '<span class="faint">' + escapeHtml(who) + "</span>" : "",
-		who
-			? '<form method="post" action="/logout" class="inline"><button class="ghost" type="submit">Sign out</button></form>'
-			: '<a class="faint" href="/login">Sign in</a>',
-		"</div></div></header>",
-	].join("");
+	return h`<span class="${cls}">${dot ? raw('<span class="dot"></span>') : ""}${label}</span>`;
 }
 
-export function errorBox(message: string | undefined): string {
-	return message ? '<div class="error">' + escapeHtml(message) + "</div>" : "";
+/** An inline message with an icon; the tone carries the meaning. */
+export function alert(
+	tone: "ok" | "error" | "warn" | "info" | "neutral",
+	message: string,
+	title?: string,
+): Markup {
+	const cls = tone === "neutral" ? "alert" : "alert alert-" + tone;
+	const iconName: IconName = tone === "error" || tone === "warn" ? "alert" : tone === "ok" ? "check" : "info";
+
+	return h`<div class="${cls}" role="${tone === "error" ? "alert" : "status"}">${icon(iconName)}<div class="alert-body">${title ? h`<strong>${title}</strong> ` : ""}${message}</div></div>`;
 }
 
-export function okBox(message: string | undefined): string {
-	return message ? '<div class="ok">' + escapeHtml(message) + "</div>" : "";
+export function emptyState(input: {
+	icon: IconName;
+	title: string;
+	description: Markup | string;
+	action?: Markup;
+}): Markup {
+	return h`<div class="empty"><div class="empty-icon">${icon(input.icon)}</div><div class="empty-title">${input.title}</div><div class="empty-desc">${input.description}</div>${input.action ? h`<div class="empty-action">${input.action}</div>` : ""}</div>`;
 }
 
-export function loginPage(input: { error?: string; sent?: boolean; email?: string }): Response {
-	const body = [
-		topBar({}),
-		'<main class="wrap" style="padding-top:2.5rem;max-width:28rem">',
-		"<h1>Sign in</h1>",
-		'<p class="lead">We send a six-digit code to your email. No password.</p>',
-		errorBox(input.error),
-		input.sent ? okBox("A code is on its way.") : "",
-		'<div class="card">',
-		input.sent
-			? [
-					'<form method="post" action="/verify">',
-					'<label for="email">Email</label>',
-					'<input id="email" name="email" type="email" required autocomplete="email" value="' +
-						escapeHtml(input.email ?? "") +
-						'">',
-					'<label for="code">Code</label>',
-					'<input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code">',
-					'<button type="submit">Sign in</button>',
-					"</form>",
-				].join("")
-			: [
-					'<form method="post" action="/login">',
-					'<label for="email">Email</label>',
-					'<input id="email" name="email" type="email" required autocomplete="email">',
-					'<button type="submit">Send code</button>',
-					"</form>",
-				].join(""),
-		"</div></main>",
-	].join("");
+export function option(value: string, label: string, selected = false): Markup {
+	return h`<option value="${value}"${selected ? raw(' selected') : ""}>${label}</option>`;
+}
 
-	return html(page({ title: "Sign in", body }));
+function brand(href = "/"): Markup {
+	return h`<a class="brand" href="${href}" aria-label="Eryn home"><img src="/brand/icon-64.png" alt="" width="28" height="28"><span class="brand-word">eryn</span></a>`;
+}
+
+function initial(value: string): string {
+	return value.trim().charAt(0).toUpperCase() || "?";
+}
+
+function siteUser(email: string): Markup {
+	return h`<details class="user-menu"><summary class="user-trigger"><span class="account-avatar" aria-hidden="true">${initial(email)}</span><span class="site-email truncate" title="${email}">${email}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
+}
+
+function siteNavLink(input: { href: string; label: string; active?: boolean }): Markup {
+	return h`<a class="site-nav-link" href="${input.href}"${input.active ? raw(' aria-current="page"') : ""}>${input.label}</a>`;
+}
+
+function headLink(input: { href: string; label: string; icon: IconName }): Markup {
+	return h`<a class="head-link" href="${input.href}" aria-label="${input.label}" title="${input.label}" rel="noreferrer">${icon(input.icon)}</a>`;
+}
+
+function serverTab(input: { href: string; label: string; active: boolean }): Markup {
+	return h`<a class="server-tab" href="${input.href}"${input.active ? raw(' aria-current="page"') : ""}>${input.label}</a>`;
+}
+
+export interface ShellServer {
+	readonly id: string;
+	readonly name: string;
+}
+
+export interface AppShellInput {
+	readonly title: string;
+	readonly email: string;
+	readonly content: Markup;
+	/** Redraw the whole document after this many seconds (pending OAuth). */
+	readonly refresh?: number;
+	readonly refreshUrl?: string;
+	/** The server whose console is open; absent on the server list. */
+	readonly server?: ShellServer;
+	readonly section?: ServerSection;
+}
+
+/** The console frame: primary navigation, server tabs and content column. */
+export function appShell(input: AppShellInput): Response {
+	const { server } = input;
+	const current = input.section ?? "overview";
+	const primary = [siteNavLink({ href: "/console", label: "Servers", active: true })];
+	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<nav class="site-nav" aria-label="Primary">${primary}</nav><div class="site-head-end"><div class="head-links">${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}${headLink({ href: "/", label: "Website", icon: "globe" })}</div>${siteUser(input.email)}</div></div></header>`;
+	const serverHeader = server
+		? h`<div class="server-head"><div class="server-head-inner"><a class="server-back" href="/console">${icon("arrow-right", "flip")} All servers</a><div class="server-title-row"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><div class="server-identity"><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><div class="server-meta"><span class="mono">${server.id}</span></div></div></div><nav class="server-tabs" aria-label="Server sections">${SERVER_SECTIONS.map((entry) =>
+				serverTab({ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }),
+			)}</nav></div></div>`
+		: "";
+	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}${serverHeader}<main id="main" class="content">${input.content}</main></div>`;
+
+	return html(
+		page({
+			title: input.title,
+			body,
+			refresh: input.refresh,
+			refreshUrl: input.refreshUrl,
+		}),
+	);
+}
+
+function authShell(input: { content: Markup; title: string; description?: string }): Response {
+	const body = h`<div class="auth-body"><header class="auth-head">${brand()}<nav class="auth-links" aria-label="Site"><a href="/">Website</a><a class="hide-sm" href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">GitHub</a></nav></header><main class="auth-main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
+
+	return html(
+		page({
+			title: input.title,
+			description: input.description,
+			body,
+		}),
+	);
+}
+
+/** A public page with the console header and footer: legal text, MCP status. */
+export function publicShell(input: {
+	readonly title: string;
+	readonly description?: string;
+	readonly content: Markup;
+	/** Centre a single card instead of showing a reading column. */
+	readonly narrow?: boolean;
+	readonly cacheControl?: string;
+	readonly status?: number;
+}): Response {
+	const content = h`<div class="public-body"><header class="public-head">${brand()}<nav class="public-nav" aria-label="Site"><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></nav></header><main class="public-main${input.narrow ? " narrow" : ""}">${input.content}</main><footer class="public-foot"><span>Eryn</span><span>Created by <a href="https://otbeaumont.me" rel="noreferrer">Oscar Beaumont</a></span></footer></div>`;
+
+	return new Response(
+		page({
+			title: input.title,
+			description: input.description,
+			body: content,
+		}),
+		{
+			status: input.status ?? 200,
+			headers: {
+				"content-type": "text/html; charset=utf-8",
+				"cache-control": input.cacheControl ?? "no-store",
+				"x-content-type-options": "nosniff",
+				"referrer-policy": "same-origin",
+			},
+		},
+	);
+}
+
+export function loginPage(input: {
+	error?: string;
+	sent?: boolean;
+	email?: string;
+}): Response {
+	const email = input.email ?? "";
+	const form = input.sent
+		? h`<form method="post" action="/verify" class="form-grid"><input type="hidden" name="email" value="${email}"><div class="field"><label class="label" for="code">Six-digit code</label><input class="input" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" autofocus><p class="hint">Sent to ${email || "your email"}.</p></div><button class="btn btn-primary btn-block" type="submit">Sign in</button><a class="btn-link" href="/login">Use a different email</a></form>`
+		: h`<form method="post" action="/login" class="form-grid"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" autofocus><p class="hint">We send a six-digit code. No password.</p></div><button class="btn btn-primary btn-block" type="submit">Send code</button></form>`;
+
+	const content = h`<section class="auth-card"><img class="auth-mark" src="/brand/icon-64.png" alt="" width="50" height="50"><h1>${input.sent ? "Check your email" : "Sign in to Eryn"}</h1><p class="lede">${input.sent ? "Enter the code we sent to finish signing in." : "Your personal agent, its workspace, and the conversations it can reach."}</p>${input.error ? alert("error", input.error) : ""}${input.sent && !input.error ? alert("ok", "A code is on its way.") : ""}<div class="auth-form">${form}</div></section>`;
+
+	return authShell({
+		title: input.sent ? "Check your email" : "Sign in",
+		description: "Sign in to your Eryn console.",
+		content,
+	});
 }
 
 export interface ServerSummary {
@@ -164,40 +267,15 @@ export function dashboardPage(input: {
 	readonly servers: readonly ServerSummary[];
 	readonly error?: string;
 }): Response {
-	const list = input.servers.length
-		? '<ul class="items">' +
-			input.servers
-				.map(
-					(server) =>
-						'<li><a href="/app/servers/' +
-						escapeHtml(server.id) +
-						'">' +
-						escapeHtml(server.name) +
-						'</a><span class="pill mono">' +
-						escapeHtml(server.id) +
-						"</span></li>",
-				)
-				.join("") +
-			"</ul>"
-		: '<p class="muted">No servers yet. Create one below.</p>';
+	const count = input.servers.length;
+	const serverRows = count
+		? input.servers.map(
+				(server) =>
+					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span></span><span class="row-sub"><span class="mono">${server.id}</span></span></span>${icon("arrow-right", "row-arrow")}</a>`,
+			)
+		: h`<div class="panel-body">${emptyState({ icon: "servers", title: "No servers yet", description: "A server is one agent, its files, and the conversations it can reach. Create the first one to get started." })}</div>`;
 
-	const body = [
-		topBar({ email: input.email }),
-		'<main class="wrap" style="padding-top:2rem">',
-		"<h1>Servers</h1>",
-		'<p class="lead">A server is one agent, its files, and the conversations it can reach.</p>',
-		errorBox(input.error),
-		'<div class="grid">',
-		'<section class="card"><h2>Your servers</h2>' + list + "</section>",
-		'<section class="card"><h2>New server</h2>',
-		'<form method="post" action="/app/servers">',
-		'<label for="name">Name</label>',
-		'<input id="name" name="name" placeholder="Work" required maxlength="80">',
-		'<button type="submit">Create server</button>',
-		"</form></section>",
-		"</div></main>",
-		'<footer class="wrap">Eryn · <a href="/">Home</a></footer>',
-	].join("");
+	const content = h`<div class="page-enter stack"><header class="masthead"><div class="masthead-main"><div class="eyebrow">Console</div><h1>Servers</h1><p class="lede">Each server is one agent with its own workspace, inference, and set of conversations.</p></div></header>${input.error ? alert("error", input.error) : ""}<div class="split"><section class="panel"><div class="panel-head"><div><div class="panel-title">Your servers</div><div class="panel-desc">${count === 0 ? "Nothing here yet." : count === 1 ? "One agent ready for work." : count + " agents ready for work."}</div></div><span class="badge">${count}</span></div><div class="rows">${serverRows}</div></section><div class="stack"><section class="panel"><div class="panel-head"><div><div class="panel-title">New server</div><div class="panel-desc">Give it a name. You can connect Discord, iMessage, and inference next.</div></div></div><div class="panel-body"><form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off"></div><button class="btn btn-primary btn-block" type="submit">${icon("plus")} Create server</button></form></div></section></div></div></div>`;
 
-	return html(page({ title: "Servers", body }));
+	return appShell({ title: "Servers", email: input.email, content });
 }

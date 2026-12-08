@@ -18,11 +18,11 @@ import {
 	ownsServer,
 	sessionCookie,
 	sessionId,
-	truthy,
 } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
 import type { LinkInput } from "../server/do.ts";
-import { dashboardPage, loginPage } from "./pages.ts";
+import { dashboardPage, isServerSection, loginPage, serverHref } from "./pages.ts";
+import type { ServerSection } from "./pages.ts";
 import { serverPage } from "./server-page.ts";
 
 interface ServerQuery {
@@ -51,7 +51,11 @@ function redirect(location: string): Response {
 	return new Response(null, { status: 303, headers: { location } });
 }
 
-function serverUrl(id: string, query: ServerQuery = {}): string {
+function serverUrl(
+	id: string,
+	section: ServerSection = "overview",
+	query: ServerQuery = {},
+): string {
 	const params = new URLSearchParams();
 
 	if (query.ok) params.set("ok", query.ok);
@@ -59,7 +63,7 @@ function serverUrl(id: string, query: ServerQuery = {}): string {
 	if (query.oauth) params.set("oauth", query.oauth);
 	const suffix = params.toString() ? "?" + params.toString() : "";
 
-	return "/app/servers/" + encodeURIComponent(id) + suffix;
+	return serverHref(id, section) + suffix;
 }
 
 /** Same-origin check for a form post. */
@@ -79,6 +83,11 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	const url = new URL(request.url);
 	const path = url.pathname;
 
+	// The console used to live under /app. Keep old bookmarks working.
+	if (path === "/app" || path.startsWith("/app/")) {
+		return redirect("/console" + path.slice("/app".length) + url.search);
+	}
+
 	if (path === "/login" && request.method === "GET") return loginPage({});
 	if (path === "/login" && request.method === "POST") return await sendCode(request, env);
 	if (path === "/verify" && request.method === "GET") {
@@ -88,16 +97,35 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	if (path === "/logout" && request.method === "POST") return await logout(request, env);
 	if (path === DISCORD_CALLBACK_PATH && request.method === "GET") return await discordCallback(request, env);
 
-	if (path === "/app" && request.method === "GET") return await dashboard(request, env);
-	if (path === "/app/servers" && request.method === "POST") return await createServer(request, env, ctx);
+	if ((path === "/console" || path === "/console/") && request.method === "GET") {
+		return await dashboard(request, env);
+	}
+	if (path === "/console/servers" && request.method === "POST") return await createServer(request, env, ctx);
 
-	if (path.startsWith("/app/servers/")) {
-		const parts = path.slice("/app/servers/".length).split("/");
+	if (path.startsWith("/console/servers/")) {
+		const parts = path.slice("/console/servers/".length).split("/");
 		const id = parts[0] ?? "";
 
-		if (!id) return redirect("/app");
+		if (!id) return redirect("/console");
 
-		if (parts.length === 1 && request.method === "GET") return await serverSettings(request, env, id);
+		if (parts.length === 1 && request.method === "GET") {
+			return await serverSettings(request, env, id, "overview");
+		}
+
+		const section = parts[1];
+
+		// These sections were split, merged, or removed. Keep their URLs alive.
+		if (parts.length === 2 && request.method === "GET" && section) {
+			if (section === "messaging" || section === "triggers") {
+				return redirect(serverHref(id, "connections") + url.search);
+			}
+
+			if (section === "plugins") return redirect(serverHref(id, "configuration") + url.search);
+		}
+
+		if (parts.length === 2 && request.method === "GET" && section && isServerSection(section)) {
+			return await serverSettings(request, env, id, section);
+		}
 
 		if (
 			parts.length === 4 &&
@@ -125,10 +153,10 @@ async function sendCode(request: Request, env: Env): Promise<Response> {
 		const result = await fromWorker(env).control().requestCode(email);
 
 		if (!result.sent) {
-			return loginPage({ error: result.error ?? "The login email could not be sent. Try again." });
+			return loginPage({ email, error: result.error ?? "The login email could not be sent. Try again." });
 		}
 	} catch (error) {
-		return loginPage({ error: describeError(error) });
+		return loginPage({ email, error: describeError(error) });
 	}
 
 	return redirect("/verify?email=" + encodeURIComponent(email));
@@ -144,13 +172,13 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 			field(fields, "code"),
 			request.headers.get("user-agent") ?? undefined,
 		);
-		const headers = new Headers({ location: "/app" });
+		const headers = new Headers({ location: "/console" });
 
 		headers.append("set-cookie", sessionCookie(session, new URL(request.url).protocol === "https:"));
 
 		return new Response(null, { status: 303, headers });
 	} catch (error) {
-		return loginPage({ sent: true, error: describeError(error) });
+		return loginPage({ sent: true, email: field(fields, "email"), error: describeError(error) });
 	}
 }
 
@@ -173,7 +201,7 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
 }
 
 async function createServer(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-	if (!sameOrigin(request)) return redirect("/app");
+	if (!sameOrigin(request)) return redirect("/console");
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
@@ -195,7 +223,12 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 	return redirect(serverUrl(created.id));
 }
 
-async function serverSettings(request: Request, env: Env, id: string): Promise<Response> {
+async function serverSettings(
+	request: Request,
+	env: Env,
+	id: string,
+	section: ServerSection,
+): Promise<Response> {
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
@@ -204,16 +237,28 @@ async function serverSettings(request: Request, env: Env, id: string): Promise<R
 	const url = new URL(request.url);
 	const target = fromWorker(env, url.origin).server(id);
 	const attemptID = url.searchParams.get("oauth");
+	const wantsConversations =
+		section === "overview" ||
+		section === "connections" ||
+		section === "access" ||
+		section === "settings";
+	const wantsLinks = section === "overview" || section === "mcp";
+	const wantsConfiguration = section === "overview" || section === "configuration";
+	const wantsAutomations = section === "overview" || section === "automations";
+	const wantsModels = section === "inference";
+	const wantsDirectory = section === "connections" || section === "access";
+	const wantsTriggers = section === "overview" || section === "connections";
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.
-	const [status, conversations, links, plugins, automations, models, directory, oauth] = await Promise.all([
+	const [status, conversations, links, configuration, automations, models, directory, triggers, oauth] = await Promise.all([
 		target.status(),
-		target.conversations(),
-		target.links(),
-		target.plugins(),
-		target.automations().catch(() => []),
-		target.models().catch(() => []),
-		target.discordDirectory().catch(() => ({ channels: [], roles: [] })),
+		wantsConversations ? target.conversations() : [],
+		wantsLinks ? target.links() : [],
+		wantsConfiguration ? target.configuration() : { raw: "", plugins: [] },
+		wantsAutomations ? target.automations().catch(() => []) : [],
+		wantsModels ? target.models().catch(() => []) : [],
+		wantsDirectory ? target.discordDirectory().catch(() => ({ channels: [], roles: [] })) : { channels: [], roles: [] },
+		wantsTriggers ? target.triggers().catch(() => []) : [],
 		attemptID ? target.oauthAttempt(attemptID) : undefined,
 	]);
 
@@ -232,8 +277,10 @@ async function serverSettings(request: Request, env: Env, id: string): Promise<R
 		discord: directory,
 		models,
 		automations,
-		plugins,
+		configuration,
+		triggers,
 		oauth,
+		section,
 		error: url.searchParams.get("error") ?? undefined,
 		ok: url.searchParams.get("ok") ?? undefined,
 	});
@@ -247,20 +294,20 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 
 	if (!user) return redirect("/login");
 	// The connection belongs to whoever started it, and only for their server.
-	if (!state || state.userId !== user.id || !(await ownsServer(env, user.id, state.serverId))) return redirect("/app");
+	if (!state || state.userId !== user.id || !(await ownsServer(env, user.id, state.serverId))) return redirect("/console");
 
 	const code = url.searchParams.get("code");
 
-	if (!code) return redirect(serverUrl(state.serverId, { error: "Discord was not connected." }));
+	if (!code) return redirect(serverUrl(state.serverId, "connections", { error: "Discord was not connected." }));
 
 	try {
 		const connection = await exchange(env, url.origin, code);
 
 		await fromWorker(env, url.origin).server(state.serverId).connectDiscord(connection.guildId, connection.guildName, connection.userId);
 
-		return redirect(serverUrl(state.serverId, { ok: "Discord server connected." }));
+		return redirect(serverUrl(state.serverId, "connections", { ok: "Discord server connected." }));
 	} catch (error) {
-		return redirect(serverUrl(state.serverId, { error: describeError(error) }));
+		return redirect(serverUrl(state.serverId, "connections", { error: describeError(error) }));
 	}
 }
 
@@ -274,26 +321,28 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 	const integrationID = url.searchParams.get("integrationID");
 	const attemptID = url.searchParams.get("attemptID");
 
-	if (!integrationID || !attemptID) return redirect(serverUrl(id, { error: "That sign-in is no longer available." }));
+	if (!integrationID || !attemptID) {
+		return redirect(serverUrl(id, "inference", { error: "That sign-in is no longer available." }));
+	}
 
 	try {
 		const status = await fromWorker(env, url.origin).server(id).oauthStatus(integrationID, attemptID);
 
 		if (status.status === "complete") {
 			return redirect(
-				serverUrl(id, {
+				serverUrl(id, "inference", {
 					ok: integrationID === "opencode" ? "OpenCode Console connected." : "Provider connected.",
 				}),
 			);
 		}
 
 		if (status.status === "failed") {
-			return redirect(serverUrl(id, { error: status.message ?? "The provider sign-in failed." }));
+			return redirect(serverUrl(id, "inference", { error: status.message ?? "The provider sign-in failed." }));
 		}
 
-		return redirect(serverUrl(id, { oauth: attemptID }));
+		return redirect(serverUrl(id, "inference", { oauth: attemptID }));
 	} catch (error) {
-		return redirect(serverUrl(id, { error: describeError(error) }));
+		return redirect(serverUrl(id, "inference", { error: describeError(error) }));
 	}
 }
 
@@ -315,7 +364,7 @@ function overridesOf(raw: string, label: string): PermissionOverrides | undefine
 	return decoded.value;
 }
 
-/** Every settings form, by its path under `/app/servers/<id>/`. */
+/** Every settings form, by its path under `/console/servers/<id>/`. */
 const ACTIONS = {
 	rename: async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).rename(field(fields, "name"));
@@ -387,22 +436,37 @@ const ACTIONS = {
 
 		return { ok: "MCP server removed." };
 	},
-	"plugins/add": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).addPlugin(field(fields, "name"), field(fields, "code"), truthy(fields, "allowNetwork"));
+	"configuration/save": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).saveConfiguration(field(fields, "config"));
 
-		return { ok: "Plugin added." };
+		return { ok: "Configuration saved. The agent restarted." };
 	},
-	"plugins/remove": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).removePlugin(field(fields, "id"));
+	"configuration/reload": async ({ env, id, origin }) => {
+		await fromWorker(env, origin).server(id).reloadConfiguration();
 
-		return { ok: "Plugin removed." };
+		return { ok: "Agent reloaded." };
 	},
-	"plugins/toggle": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).togglePlugin(field(fields, "id"), field(fields, "enabled") === "true");
+	"configuration/plugin/add": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).addConfigurationPlugin(field(fields, "spec"));
 
-		return { ok: "Plugin updated." };
+		return { ok: "Plugin added. The agent restarted." };
 	},
-	"channels/attach": async ({ env, id, origin, fields }) => {
+	"configuration/plugin/remove": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).removeConfigurationPlugin(field(fields, "key"));
+
+		return { ok: "Plugin removed. The agent restarted." };
+	},
+	"connections/trigger/add": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).addTrigger(field(fields, "name"), field(fields, "channelId"));
+
+		return { ok: "Trigger created." };
+	},
+	"connections/trigger/remove": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).removeTrigger(field(fields, "id"));
+
+		return { ok: "Trigger removed." };
+	},
+	"connections/attach": async ({ env, id, origin, fields }) => {
 		const provider = field(fields, "provider");
 
 		if (provider !== "discord" && provider !== "imessage") throw new Error("Choose Discord or iMessage.");
@@ -410,7 +474,7 @@ const ACTIONS = {
 
 		return { ok: "Conversation connected." };
 	},
-	"channels/detach": async ({ env, id, origin, fields }) => {
+	"connections/detach": async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).detach(field(fields, "channelId"));
 
 		return { ok: "Conversation disconnected." };
@@ -443,8 +507,8 @@ const ACTIONS = {
 
 		return { ok: "Access saved." };
 	},
-	"messaging/discord": async ({ env, id, origin, user }) => ({ external: await authorizeUrl(env, origin, id, user.id) }),
-	"messaging/imessage": async ({ env, id, origin, fields }) => {
+	"connections/discord": async ({ env, id, origin, user }) => ({ external: await authorizeUrl(env, origin, id, user.id) }),
+	"connections/imessage": async ({ env, id, origin, fields }) => {
 		await fromWorker(env, origin).server(id).setImessage({
 			apiKeyId: field(fields, "apiKeyId"),
 			apiSecret: field(fields, "apiSecret"),
@@ -476,8 +540,25 @@ function actionFor(name: string): ((input: ActionInput) => Promise<Done>) | unde
 	return Object.entries(ACTIONS).find(([key]) => key === name)?.[1];
 }
 
+/** The section an action belongs to, so its result lands on the right page. */
+function sectionForAction(action: string): ServerSection {
+	if (action.startsWith("inference/")) return "inference";
+	if (action.startsWith("links/")) return "mcp";
+	if (action.startsWith("configuration/")) return "configuration";
+	if (action.startsWith("connections/")) return "connections";
+	if (action.startsWith("access/")) return "access";
+	if (action.startsWith("automations/")) return "automations";
+	if (action === "rename" || action === "reset") return "settings";
+
+	return "overview";
+}
+
 async function serverAction(request: Request, env: Env, id: string, action: string): Promise<Response> {
-	if (!sameOrigin(request)) return redirect(serverUrl(id, { error: "That request did not come from this site." }));
+	const section = sectionForAction(action);
+
+	if (!sameOrigin(request)) {
+		return redirect(serverUrl(id, section, { error: "That request did not come from this site." }));
+	}
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
@@ -492,8 +573,8 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 
 		if (done.external) return redirect(done.external);
 
-		return redirect(serverUrl(id, { ...done.query, ok: done.ok ?? "Saved." }));
+		return redirect(serverUrl(id, section, { ...done.query, ok: done.ok ?? "Saved." }));
 	} catch (error) {
-		return redirect(serverUrl(id, { error: describeError(error) }));
+		return redirect(serverUrl(id, section, { error: describeError(error) }));
 	}
 }

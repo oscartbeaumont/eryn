@@ -208,7 +208,6 @@ function assembleConfig(
 	commands: Record<string, CommandConfig>,
 ): Configuration {
 	const {
-		plugins: _plugins,
 		mcp: _mcp,
 		provider: _provider,
 		providers: _providers,

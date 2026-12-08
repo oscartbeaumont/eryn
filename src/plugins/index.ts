@@ -7,8 +7,6 @@
 
 export { commandShellPlugin } from "./commands/index.ts";
 
-export { dynamicPluginsPlugin, loadPlugin } from "./dynamic/index.ts";
-
 export { agentInstructionsPlugin } from "./instructions/index.ts";
 
 export { workspaceSkillsPlugin } from "./skills/index.ts";

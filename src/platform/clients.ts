@@ -128,7 +128,3 @@ export function field(fields: Record<string, string>, name: string): string {
 
 	return typeof value === "string" ? value : "";
 }
-
-export function truthy(fields: Record<string, string>, name: string): boolean {
-	return fields[name] === "1" || fields[name] === "true" || fields[name] === "on";
-}

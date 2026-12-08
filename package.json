@@ -15,13 +15,14 @@
     "prelint": "cf workers types",
     "lint": "effect-tsgo oxlint --deny-warnings",
     "lint:fix": "effect-tsgo oxlint --fix",
-    "test": "node --experimental-strip-types --test src/analytics.test.ts src/core/*.test.ts src/server/*.test.ts src/plugins/*.test.ts src/providers/*.test.ts src/platform/*.test.ts"
+    "test": "node --experimental-strip-types --test src/analytics.test.ts src/core/*.test.ts src/server/*.test.ts src/plugins/*.test.ts src/providers/*.test.ts src/mcp/*.test.ts src/platform/*.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@opencode/client": "2.4.5",
     "@opencode/core": "2.4.5",
     "@opencode/plugin": "2.4.5",
+    "@opencode/schema": "2.4.5",
     "@opencode/sdk": "2.4.5",
     "@opencode/server": "2.4.5",
     "effect": "4.1.0",

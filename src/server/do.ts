@@ -1,5 +1,5 @@
 /**
- * One Eryn server: settings, inference credentials, MCP links, plugins, and the
+ * One Eryn server: settings, inference credentials, MCP links, config, and the
  * OpenCode host. Messaging lives in Hub; this object decides what the agent
  * can do and where its files are, and is the one path every inbound message
  * takes on its way to the agent.
@@ -12,14 +12,12 @@ import { sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
 import type { PermissionOverrides, RoleMapping, RoleProfile, ServerPolicy } from "../core/policy.ts";
-import { McpLinkSchema, PluginRecordSchema, ProviderConnectionSchema, ServerSettingsSchema } from "../core/schema.ts";
+import { McpLinkSchema, ProviderConnectionSchema, ServerSettingsSchema } from "../core/schema.ts";
 import type {
 	InboundMessage,
 	McpLink,
-	PluginRecord,
 	ProviderKind,
 	PublicLink,
-	PublicPlugin,
 	ServerSettings,
 } from "../core/schema.ts";
 import { recordStore } from "../core/store.ts";
@@ -29,6 +27,8 @@ import { botError, describeError } from "../errors.ts";
 import type { MessagingStatus } from "../hub/do.ts";
 import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, testLink } from "../mcp/links.ts";
 import type { LinkStore } from "../mcp/links.ts";
+import { MCP_TRIGGER_PATH } from "../mcp/paths.ts";
+import { mintTriggerToken } from "../mcp/token.ts";
 import { PendingMcpAuthSchema } from "../mcp/types.ts";
 import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
@@ -36,8 +36,23 @@ import { parseWebhook } from "../providers/imessage.ts";
 import type { ChannelRef } from "../providers/types.ts";
 import { ServerAgent } from "./agent.ts";
 import type { ApprovalField } from "./approvals.ts";
-import { PendingOAuthSchema, ProjectSchema } from "./models.ts";
-import type { Conversation, PendingOAuth, Project } from "./models.ts";
+import {
+	addConfigurationPlugin as addPluginSource,
+	readConfiguration,
+	removeConfigurationPlugin as removePluginSource,
+	saveConfiguration as saveConfigurationDocument,
+} from "./configuration.ts";
+import type { ConfigurationPlugin, ServerConfiguration } from "./configuration.ts";
+import { McpTriggerSchema, PendingOAuthSchema, ProjectSchema } from "./models.ts";
+import type {
+	Conversation,
+	McpTrigger,
+	PendingOAuth,
+	Project,
+	PublicTrigger,
+	TriggerPromptResult,
+	TriggerReadResult,
+} from "./models.ts";
 import { seedServer } from "./seed.ts";
 
 const AWAKE_MS = 2 * 60_000;
@@ -101,18 +116,6 @@ function publicLink(link: McpLink): PublicLink {
 	return rest;
 }
 
-function publicPlugin(plugin: PluginRecord): PublicPlugin {
-	const { code: _code, ...rest } = plugin;
-
-	return rest;
-}
-
-async function sha256(value: string): Promise<string> {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-
-	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 export class Server extends RpcObject {
 	private readonly serverId: string;
 	private readonly store: RecordStore;
@@ -136,7 +139,6 @@ export class Server extends RpcObject {
 			settings: async () => await this.settings(),
 			connections: async () => await this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
 			links: async () => await this.linksForHost(),
-			plugins: async () => await this.store.listSealed(KEYS.plugin, PluginRecordSchema),
 		});
 	}
 
@@ -531,42 +533,147 @@ export class Server extends RpcObject {
 		this.track("mcp_oauth_completed");
 	}
 
-	// --- Plugins -------------------------------------------------------------
+	// --- Configuration -------------------------------------------------------
 
-	async plugins(): Promise<PublicPlugin[]> {
-		return (await this.store.listSealed(KEYS.plugin, PluginRecordSchema)).map(publicPlugin);
+	/** The OpenCode config document and the plugins it lists. */
+	async configuration(): Promise<ServerConfiguration> {
+		return await readConfiguration(this.ctx.storage);
 	}
 
-	async addPlugin(name: string, code: string, allowNetwork: boolean): Promise<PublicPlugin> {
-		const now = Date.now();
-		const plugin: PluginRecord = {
-			id: newId("plg"),
-			name: name.trim().slice(0, 60) || "Plugin",
-			version: (await sha256(code + (allowNetwork ? ":network" : ""))).slice(0, 16),
-			enabled: true,
-			allowNetwork,
-			code,
-			createdAt: now,
-			updatedAt: now,
+	/** Validate and store a config document, then restart the host. */
+	async saveConfiguration(raw: string): Promise<ServerConfiguration> {
+		const plugins = await saveConfigurationDocument(this.ctx.storage, raw);
+
+		await this.reloadConfiguration();
+		this.track("configuration_saved", { plugins: plugins.length });
+
+		return { raw, plugins };
+	}
+
+	/** Add an npm package or URL to the config's plugin array, then restart. */
+	async addConfigurationPlugin(spec: string): Promise<ConfigurationPlugin[]> {
+		const plugins = await addPluginSource(this.ctx.storage, spec);
+
+		await this.reloadConfiguration();
+		this.track("plugin_added");
+
+		return plugins;
+	}
+
+	/** Remove a package or URL from the config's plugin array, then restart. */
+	async removeConfigurationPlugin(key: string): Promise<ConfigurationPlugin[]> {
+		const plugins = await removePluginSource(this.ctx.storage, key);
+
+		await this.reloadConfiguration();
+		this.track("plugin_removed");
+
+		return plugins;
+	}
+
+	/** Restart the embedded host from the current files. */
+	async reloadConfiguration(): Promise<void> {
+		await this.agent.reload();
+		this.track("configuration_reloaded");
+	}
+
+	// --- Prompt triggers -----------------------------------------------------
+
+	/** Every prompt trigger, with a fresh URL the owner can hand to an agent. */
+	async triggers(): Promise<PublicTrigger[]> {
+		const [records, conversations] = await Promise.all([
+			this.store.listPlain(KEYS.trigger, McpTriggerSchema),
+			this.conversations(),
+		]);
+		const names = new Map(conversations.map((conversation) => [conversation.channelId, conversation.name]));
+
+		return await Promise.all(
+			records
+				.sort((left, right) => right.createdAt - left.createdAt)
+				.map((record) => this.publicTrigger(record, names.get(record.channelId))),
+		);
+	}
+
+	async addTrigger(name: string, channelId: string): Promise<PublicTrigger> {
+		const trimmed = name.trim().slice(0, 80);
+
+		if (!trimmed) throw botError("Give the trigger a name.");
+		const conversation = (await this.conversations()).find((entry) => entry.channelId === channelId);
+
+		if (!conversation) throw botError("Choose a conversation that is still attached.");
+		const record: McpTrigger = {
+			id: newId("trg"),
+			name: trimmed,
+			channelId,
+			createdAt: Date.now(),
 		};
 
-		await this.store.putSealed(KEYS.plugin + plugin.id, PluginRecordSchema, plugin);
-		this.track("plugin_added", { allow_network: allowNetwork });
+		await this.store.putPlain(KEYS.trigger + record.id, McpTriggerSchema, record);
+		this.track("trigger_created");
 
-		return publicPlugin(plugin);
+		return await this.publicTrigger(record, conversation.name);
 	}
 
-	async removePlugin(id: string): Promise<void> {
-		await this.store.remove(KEYS.plugin + id);
-		this.track("plugin_removed");
+	async removeTrigger(id: string): Promise<void> {
+		await this.store.remove(KEYS.trigger + id);
+		this.track("trigger_removed");
 	}
 
-	async togglePlugin(id: string, enabled: boolean): Promise<void> {
-		const plugin = await this.store.sealed(KEYS.plugin + id, PluginRecordSchema);
+	/** Validate a trigger URL before the MCP endpoint serves it. */
+	async triggerInfo(triggerId: string): Promise<{ readonly name: string; readonly channelId: string } | undefined> {
+		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
 
-		if (!plugin) throw botError("That plugin does not exist.");
-		await this.store.putSealed(KEYS.plugin + id, PluginRecordSchema, { ...plugin, enabled, updatedAt: Date.now() });
-		this.track("plugin_toggled", { enabled });
+		return trigger ? { name: trigger.name, channelId: trigger.channelId } : undefined;
+	}
+
+	async triggerPrompt(triggerId: string, text: string, wait: boolean): Promise<TriggerPromptResult> {
+		const { trigger, conversation } = await this.triggerTarget(triggerId);
+
+		if (!text.trim()) throw botError("The prompt is empty.");
+
+		const result = await this.agent.trigger({
+			conversation,
+			triggerId: trigger.id,
+			triggerName: trigger.name,
+			text,
+			wait,
+		});
+
+		this.track("trigger_prompted", { wait });
+
+		return result;
+	}
+
+	async triggerRead(triggerId: string): Promise<TriggerReadResult> {
+		const { conversation } = await this.triggerTarget(triggerId);
+
+		return await this.agent.triggerRead(conversation);
+	}
+
+	private async publicTrigger(record: McpTrigger, channelName?: string): Promise<PublicTrigger> {
+		const token = await mintTriggerToken(this.env, this.serverId, record.id);
+
+		if (!token) throw botError("SESSION_SECRET and ENCRYPTION_KEY are not configured.");
+
+		return {
+			...record,
+			channelName,
+			url: this.publicOrigin() + MCP_TRIGGER_PATH + encodeURIComponent(token),
+		};
+	}
+
+	private async triggerTarget(
+		triggerId: string,
+	): Promise<{ readonly trigger: McpTrigger; readonly conversation: Conversation }> {
+		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
+
+		if (!trigger) throw botError("This trigger is no longer available.");
+		const conversation = (await this.conversations()).find(
+			(entry) => entry.channelId === trigger.channelId,
+		);
+
+		if (!conversation) throw botError("The conversation for this trigger is no longer attached.");
+
+		return { trigger, conversation };
 	}
 
 	// --- Conversations -------------------------------------------------------

@@ -196,6 +196,9 @@ importers:
       '@opencode/plugin':
         specifier: 2.4.5
         version: 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/schema':
+        specifier: 2.4.5
+        version: 2.4.5
       '@opencode/sdk':
         specifier: 2.4.5
         version: 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)

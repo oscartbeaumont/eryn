@@ -14,7 +14,12 @@ import { describeError } from "../errors.ts";
 import type { HostConfig } from "./host.ts";
 import type { HostInterface } from "../agent/host.ts";
 import { seedChannel } from "./seed.ts";
-import type { Conversation, Project } from "./models.ts";
+import type {
+	Conversation,
+	Project,
+	TriggerPromptResult,
+	TriggerReadResult,
+} from "./models.ts";
 import type { PrincipalRecord, SessionGrants } from "../core/policy.ts";
 import { ApprovalBroker } from "./approvals.ts";
 import type { ApprovalField } from "./approvals.ts";
@@ -33,7 +38,6 @@ export interface AgentDeps {
 	readonly settings: () => Promise<{ model: string }>;
 	readonly connections: () => Promise<HostConfig["connections"]>;
 	readonly links: () => Promise<HostConfig["links"]>;
-	readonly plugins: () => Promise<HostConfig["plugins"]>;
 }
 
 interface RunningHost {
@@ -70,7 +74,7 @@ interface CommandSummary {
 	description?: string;
 }
 
-const HOST_VERSION = "7";
+const HOST_VERSION = "8";
 
 function automationName(channelId: string): string {
 	return "messages:" + channelId;
@@ -99,12 +103,27 @@ function renderMessage(message: InboundMessage): string {
 	return lines.join("\n");
 }
 
+/** How long an MCP trigger waits for its turn before returning "running". */
+const TRIGGER_WAIT_MS = 20_000;
+
+function renderTrigger(name: string, text: string): string {
+	return [
+		"[MCP trigger: " + name + "]",
+		"This prompt arrived through an MCP trigger from an external agent.",
+		"Answer it directly in your response text. Do not call send_message, start_thread,",
+		"or any other messaging tool: the caller receives your final text reply.",
+		"",
+		text,
+	].join("\n");
+}
+
 export class ServerAgent {
 	private running: RunningHost | undefined;
 	private readonly sessionChannel = new Map<string, string>();
 	private readonly attaching = new Map<string, Promise<Conversation>>();
 	private readonly channelSession = new Map<string, string>();
 	private readonly grants = new Map<string, SessionGrants>();
+	private readonly triggerTurns = new Map<string, number>();
 	private readonly approvals: ApprovalBroker;
 	private consuming: Promise<void> | undefined;
 	private abort: AbortController | undefined;
@@ -160,20 +179,18 @@ export class ServerAgent {
 		// The OpenCode host is large. Import it when a server actually needs it,
 		// not while the Worker is evaluating every Durable Object export.
 		const { buildHost, hostSignature } = await import("./host.ts");
-		const [connections, links, plugins, signature, settings] = await Promise.all([
+		const [connections, links, signature, settings] = await Promise.all([
 			this.deps.connections(),
 			this.deps.links(),
-			this.deps.plugins(),
 			hostSignature(this.deps.storage),
 			this.deps.settings(),
 		]);
-		const config: HostConfig = { connections, links, plugins, model: settings.model, workspace: signature };
+		const config: HostConfig = { connections, links, model: settings.model, workspace: signature };
 		const key = JSON.stringify({
 			host: HOST_VERSION,
 			deploy: this.deps.env.CF_VERSION?.id ?? "",
 			connections: connections.map((entry) => entry.integrationID + ":" + entry.method + ":" + entry.key),
 			links: links.map((entry) => entry.id + ":" + entry.url + ":" + (entry.token ?? "")),
-			plugins: plugins.map((entry) => entry.id + ":" + entry.version + ":" + entry.enabled),
 			workspace: signature,
 		});
 
@@ -219,6 +236,18 @@ export class ServerAgent {
 		const host = await this.ensureHost();
 
 		this.startConsuming(host);
+	}
+
+	/**
+	 * Rebuild the host from the current workspace and settings.
+	 *
+	 * This is the equivalent of OpenCode's own reload: the config, skills, and
+	 * instructions are re-read, open sessions are reattached, and the old host is
+	 * closed. A turn in flight is interrupted, so a save is a deliberate restart.
+	 */
+	async reload(): Promise<void> {
+		await this.close();
+		await this.wake();
 	}
 
 	private async attachAll(host: HostInterface): Promise<void> {
@@ -518,6 +547,179 @@ export class ServerAgent {
 		});
 
 		return true;
+	}
+
+	/**
+	 * Prompt a conversation from an MCP trigger, as the owner, and optionally
+	 * wait for the turn so the caller can read the assistant's text.
+	 *
+	 * This deliberately bypasses the inbound message path: a trigger is not a
+	 * surface, and it must not depend on a message watch being absent.
+	 */
+	async trigger(input: {
+		readonly conversation: Conversation;
+		readonly triggerId: string;
+		readonly triggerName: string;
+		readonly text: string;
+		readonly wait: boolean;
+	}): Promise<TriggerPromptResult> {
+		const host = await this.ensureHost();
+		const record = await this.attach(host, input.conversation);
+		const sessionID = record.sessionID;
+
+		if (!sessionID) throw new Error("The conversation has no agent session.");
+
+		await this.hub().bindTriggerPrincipal(sessionID, record.channelId, input.triggerId, input.triggerName);
+
+		const ref = modelRef((await this.deps.settings()).model);
+
+		if (ref) {
+			await host.sessions
+				.switchModel({ sessionID, model: ref })
+				.catch((error: unknown) => log("server", "could not set the trigger model: " + describeError(error)));
+		}
+
+		const before = new Set<string>(
+			(await this.triggerMessages(host, sessionID)).map((message) => message.id),
+		);
+
+		this.triggerTurns.set(sessionID, (this.triggerTurns.get(sessionID) ?? 0) + 1);
+
+		try {
+			await host.sessions.prompt({
+				sessionID,
+				text: renderTrigger(input.triggerName, input.text),
+				delivery: "queue",
+			});
+
+			if (!input.wait) {
+				this.continueTrigger(host, sessionID, input.triggerId);
+
+				return { channelId: record.channelId, sessionID, status: "running" };
+			}
+
+			const completed = await this.waitForTrigger(host, sessionID);
+			const reply = await this.triggerReply(host, sessionID, before);
+
+			if (completed) {
+				await this.finishTrigger(sessionID, input.triggerId);
+			} else {
+				// The turn outlived the MCP call. Drop its owner authority when it
+				// finishes; a real message also clears it in Hub.
+				this.continueTrigger(host, sessionID, input.triggerId);
+			}
+
+			return {
+				channelId: record.channelId,
+				sessionID,
+				status: completed ? reply.status : "running",
+				text: reply.text,
+			};
+		} catch (error) {
+			await this.finishTrigger(sessionID, input.triggerId);
+
+			throw error;
+		}
+	}
+
+	/** Read the latest assistant text for a trigger without prompting it. */
+	async triggerRead(conversation: Conversation): Promise<TriggerReadResult> {
+		const sessionID = conversation.sessionID;
+
+		if (!sessionID) return { channelId: conversation.channelId, status: "running" };
+		const host = this.running ? await this.running.promise.catch(() => undefined) : undefined;
+
+		if (!host) return { channelId: conversation.channelId, status: "running" };
+		const reply = await this.triggerReply(host, sessionID);
+
+		return { channelId: conversation.channelId, status: reply.status, text: reply.text };
+	}
+
+	/** Wait for a turn that outlived the MCP call, then drop trigger authority. */
+	private continueTrigger(host: HostInterface, sessionID: string, triggerId: string): void {
+		void host.experimental.session
+			.wait({ sessionID })
+			.catch(() => undefined)
+			.then(() => this.finishTrigger(sessionID, triggerId))
+			.catch(() => undefined);
+	}
+
+	/**
+	 * Drop one in-flight trigger turn. The frozen principal survives while
+	 * another trigger turn is still queued in the same session.
+	 */
+	private async finishTrigger(sessionID: string, triggerId: string): Promise<void> {
+		const active = (this.triggerTurns.get(sessionID) ?? 1) - 1;
+
+		if (active > 0) {
+			this.triggerTurns.set(sessionID, active);
+
+			return;
+		}
+
+		this.triggerTurns.delete(sessionID);
+		await this.hub().clearTriggerPrincipal(sessionID, triggerId).catch(() => undefined);
+	}
+
+	private async waitForTrigger(host: HostInterface, sessionID: string): Promise<boolean> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timeout = new Promise<"timeout">((resolve) => {
+			timer = setTimeout(() => resolve("timeout"), TRIGGER_WAIT_MS);
+		});
+		const done = host.experimental.session
+			.wait({ sessionID })
+			.then(() => "done" as const)
+			.catch(() => "done" as const);
+		const result = await Promise.race([done, timeout]);
+
+		if (timer !== undefined) clearTimeout(timer);
+
+		return result === "done";
+	}
+
+	/** The most recent messages, oldest first, so a new turn can be diffed. */
+	private async triggerMessages(host: HostInterface, sessionID: string) {
+		const response = await host.message
+			.list({ sessionID, order: "desc", limit: 50 })
+			.catch(() => ({ data: [] }));
+
+		return [...response.data].sort((left, right) => left.time.created - right.time.created);
+	}
+
+	/**
+	 * The assistant text after a prompt. With `before`, only messages created by
+	 * that turn are used; without it, the latest assistant message is returned.
+	 */
+	private async triggerReply(
+		host: HostInterface,
+		sessionID: string,
+		before?: ReadonlySet<string>,
+	): Promise<{ readonly status: "completed" | "running"; readonly text?: string }> {
+		const messages = await this.triggerMessages(host, sessionID);
+		const latest = messages.at(-1);
+		const status =
+			latest?.type === "assistant" && latest.time.completed !== undefined
+				? "completed"
+				: latest?.type === "idle"
+					? "completed"
+					: "running";
+		const fresh = messages.filter(
+			(message) =>
+				message.type === "assistant" &&
+				(before === undefined || !before.has(message.id)) &&
+				message.content.some((part) => part.type === "text" && part.text.trim() !== ""),
+		);
+		const selected = fresh.slice(-1);
+		const text = selected
+			.flatMap((message) =>
+				message.type === "assistant"
+					? message.content.flatMap((part) => (part.type === "text" ? [part.text] : []))
+					: [],
+			)
+			.join("\n\n")
+			.trim();
+
+		return text ? { status, text } : { status };
 	}
 
 	/** Snapshot the speaker as this session's principal. */

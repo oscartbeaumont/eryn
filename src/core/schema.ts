@@ -204,29 +204,3 @@ export const PublicLinkSchema = Schema.Struct({
 });
 
 export type PublicLink = typeof PublicLinkSchema.Type;
-
-/** A custom agent plugin. The code is sealed with the deployment key. */
-export const PluginRecordSchema = Schema.Struct({
-	id: Schema.String,
-	name: Schema.String,
-	version: Schema.String,
-	enabled: Schema.Boolean,
-	allowNetwork: Schema.Boolean,
-	code: Schema.String,
-	createdAt: Schema.Finite,
-	updatedAt: Schema.Finite,
-});
-
-export type PluginRecord = typeof PluginRecordSchema.Type;
-
-export const PublicPluginSchema = Schema.Struct({
-	id: Schema.String,
-	name: Schema.String,
-	version: Schema.String,
-	enabled: Schema.Boolean,
-	allowNetwork: Schema.Boolean,
-	createdAt: Schema.Finite,
-	updatedAt: Schema.Finite,
-});
-
-export type PublicPlugin = typeof PublicPluginSchema.Type;

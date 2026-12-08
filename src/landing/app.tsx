@@ -44,7 +44,7 @@ const COMMANDS = [
 	},
 	{
 		command: "Extend the agent",
-		description: "Link MCP servers or install a custom plugin that runs in its own Dynamic Worker.",
+		description: "Link MCP servers, edit the OpenCode config, and add plugins from npm or a URL.",
 		permission: "MCP / plugins",
 	},
 ];
@@ -114,7 +114,7 @@ function Hero() {
 						conversations.
 					</p>
 					<div class="flex flex-wrap items-center gap-3">
-						<Action href="/app" primary analytics="app_clicked" location="hero">
+						<Action href="/console" primary analytics="app_clicked" location="hero">
 							Open the app
 						</Action>
 						<Action href={REPOSITORY} analytics="repository_clicked" location="hero">
@@ -209,7 +209,7 @@ function CallToAction() {
 							Everything else — files, MCP servers, plugins — is configured in the same place.
 						</p>
 						<div class="mt-7 flex justify-center">
-							<Action href="/app" primary analytics="app_clicked" location="cta">
+							<Action href="/console" primary analytics="app_clicked" location="cta">
 								Open the app
 							</Action>
 						</div>

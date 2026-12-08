@@ -23,6 +23,37 @@ export interface Conversation extends Project {
 	readonly name?: string;
 }
 
+/** An MCP endpoint that prompts one conversation from another agent. */
+export const McpTriggerSchema = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	/** The conversation whose session the trigger prompts. */
+	channelId: Schema.String,
+	createdAt: Schema.Finite,
+});
+
+export type McpTrigger = typeof McpTriggerSchema.Type;
+
+/** A trigger as the console may show it: no secret is stored or returned. */
+export interface PublicTrigger extends McpTrigger {
+	/** The conversation's current display name, when it still exists. */
+	readonly channelName?: string;
+	readonly url: string;
+}
+
+export interface TriggerPromptResult {
+	readonly channelId: string;
+	readonly sessionID: string;
+	readonly status: "completed" | "running";
+	readonly text?: string;
+}
+
+export interface TriggerReadResult {
+	readonly channelId: string;
+	readonly status: "completed" | "running";
+	readonly text?: string;
+}
+
 /** A provider OAuth attempt that has started and not finished. */
 export const PendingOAuthSchema = Schema.Struct({
 	integrationID: Schema.String,

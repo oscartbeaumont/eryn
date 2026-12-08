@@ -41,7 +41,7 @@ Four Durable Objects, each with one job:
 | Object    | Owns                                                                   |
 | --------- | ---------------------------------------------------------------------- |
 | `Control` | Users, email login codes, browser sessions, the server registry        |
-| `Server`  | One Eryn server: settings, inference, MCP links, plugins, files, OpenCode |
+| `Server`  | One Eryn server: settings, inference, MCP links, config, files, OpenCode |
 | `Hub`     | Messaging configuration, the access policy, channel bindings, the event log, every surface action |
 | `Gateway` | The singleton Discord gateway socket, routed by guild, and the Discord permission cache |
 
@@ -222,15 +222,17 @@ Sign in with an email code; no password. A login creates a browser session in
 `ENCRYPTION_KEY`). Login codes are sent through Cloudflare Email Service by
 default, with Resend as a fallback.
 
-From `/app` you can:
+From `/console` you can:
 
 - Create servers and open their settings.
-- Bind a Discord guild and attach channels.
-- Enter SendBlue keys and attach phone numbers.
+- Bind a Discord guild, attach channels, and enter SendBlue keys under
+  **Connections**.
+- Create prompt triggers: MCP URLs another agent can use to prompt a
+  conversation, also under **Connections**.
 - Use **Connect with OpenCode Console** to load inference and remote MCP
   servers, or add a provider key and pick a model manually.
 - Add MCP servers.
-- Add, disable, and remove custom plugins.
+- Edit the OpenCode JSON config and list plugins under **Configuration**.
 - Reset a server's files.
 
 ## Inference
@@ -260,25 +262,50 @@ Connecting OpenCode Console also loads the remote MCP servers configured there.
 They appear in the same list with their connection status, and the agent's
 permission policy applies to their tools like any other MCP server.
 
-## Custom plugins
+## Prompt triggers
 
-A plugin is a JavaScript module with a declarative contract:
+A prompt trigger is an MCP server URL managed by one Eryn server. Another
+agent, a script on your laptop, or a friend can connect to it and prompt a
+chosen conversation.
 
-```js
-export const tools = {
-	ping: async (input, context) => "pong",
-};
-```
+Open **Connections**, name the URL, pick an attached conversation, and create
+it. The URL is a bearer secret: anyone who has it can prompt that conversation.
+Deleting the trigger revokes the URL.
 
-Eryn wraps the module in a Worker, loads it with Cloudflare's Worker Loader
-(Dynamic Workers), and registers one OpenCode tool per entry. Plugin code runs
-in its own isolate, with no bindings and no outbound network unless the plugin
-was explicitly allowed it.
+The endpoint exposes two Effect AI-defined tools:
 
-Each version is pinned by the hash of its source. Updating a plugin creates a
-new version; a running host keeps the version it built with until it is
-rebuilt, so a deploy cannot swap code under a live turn. Add or remove a tool
-and the next host build picks it up.
+- `prompt` sends text into the conversation. By default it waits briefly for
+  the turn and returns the agent's final text when it finishes. If the turn is
+  still running, it returns `running`; call `read_reply` to fetch the answer.
+  Pass `wait: false` to return immediately.
+- `read_reply` returns the latest assistant reply for the trigger's conversation.
+
+A trigger turn speaks as the owner who created the URL. Messaging tools such as
+`send_message` are denied for that turn, so the reply comes back through the
+MCP tool result rather than being posted into Discord or iMessage. The trigger
+can still use the workspace and the server's other tools.
+
+The endpoint is a Streamable HTTP MCP server at
+`/mcp/trigger/<token>`. Views in the console never show the URL to anyone but
+the signed-in owner.
+
+## Configuration and plugins
+
+**Configuration** edits the server OpenCode config directly. The document is
+JSONC, checked against OpenCode's schema with Effect Schema on save, and then
+written to `/workspace/.eryn/opencode.jsonc`. A successful save rebuilds the
+embedded host, so the next turn sees the new settings; a turn already running
+is interrupted. **Reload agent** does the same rebuild without changing the
+file.
+
+Plugins live in the config's `plugins` array, matching OpenCode's own format.
+Each entry is an npm package name (optionally with `@version` or an options
+object) or an HTTPS URL. The console lists them with add and remove controls,
+but the array remains editable in the JSON document.
+
+Fields Eryn owns — inference credentials, MCP links, permissions, and the
+workspace files — stay in their own sections and are not read from this
+document.
 
 ## Self-hosting
 
@@ -326,7 +353,7 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
 
 | Variable             | Type   | Purpose                                                        |
 | -------------------- | ------ | -------------------------------------------------------------- |
-| `ENCRYPTION_KEY`     | secret | Required. Seals stored inference keys, MCP tokens, and plugin code |
+| `ENCRYPTION_KEY`     | secret | Required. Seals stored inference keys and MCP tokens |
 | `DISCORD_BOT_TOKEN`  | secret | Required for Discord. An iMessage-only deployment can set a placeholder. |
 | `DISCORD_CLIENT_SECRET` | secret | Required to connect a Discord server from the web app |
 | `SESSION_SECRET`     | secret | Optional. Signs browser sessions and MCP bearers; derived from `ENCRYPTION_KEY` |

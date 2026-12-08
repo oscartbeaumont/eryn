@@ -88,12 +88,24 @@ export default defineConfig({
       },
     },
     {
+      // The trigger deliberately builds on Effect AI's MCP types and tool
+      // schemas. They are marked unstable, but this repository pins the exact
+      // Effect version and keeps the adapter in one file.
+      files: ["src/mcp/trigger.ts"],
+      rules: {
+        "effecttsgo/unstable-api-usage": "off",
+      },
+    },
+    {
       // `node:test` registers its cases through returned promises instead of
       // awaiting them, and assertions deliberately inspect error instances.
       files: ["**/*.test.ts"],
       rules: {
         "typescript/no-floating-promises": "off",
         "@nkzw/no-instanceof": "off",
+        // Tests build partial platform objects (Env, ExecutionContext) that
+        // are only read through the fields under test.
+        "quality/no-chained-type-assertions": "off",
       },
     },
   ],

@@ -26,10 +26,11 @@ import { privacyPage, termsPage } from "./legal.ts";
 import { handleFileRequest } from "./files/routes.ts";
 import { handleMcp } from "./mcp/eryn.ts";
 import { mcpPage } from "./mcp/pages.ts";
-import { MCP_CALLBACK_PATH, MCP_START_PATH } from "./mcp/paths.ts";
+import { MCP_CALLBACK_PATH, MCP_START_PATH, MCP_TRIGGER_PATH } from "./mcp/paths.ts";
+import { handleTriggerMcp } from "./mcp/trigger.ts";
 import { fromWorker } from "./platform/clients.ts";
 import { describeError } from "./errors.ts";
-import { readMcpToken } from "./mcp/token.ts";
+import { readMcpToken, readTriggerToken } from "./mcp/token.ts";
 import { BOT_PERMISSIONS, installUrl } from "./public.ts";
 import { Server } from "./server/do.ts";
 import { handleWeb } from "./web/routes.ts";
@@ -203,12 +204,12 @@ async function handleMcpCallback(request: Request, env: Env): Promise<Response> 
 		return mcpPage({
 			title: "Connected",
 			message: "The MCP server is connected. You can close this tab and return to the server settings.",
-			link: url.origin + "/app/servers/" + pointer.serverId,
+			link: url.origin + "/console/servers/" + pointer.serverId,
 			linkLabel: "Back to settings",
 		});
 	}
 
-	const link = url.origin + "/app/servers/" + pointer.serverId;
+	const link = url.origin + "/console/servers/" + pointer.serverId;
 
 	return mcpPage({
 		title: "Sign-in did not complete",
@@ -259,6 +260,38 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 
 	if (request.method === "GET" && path === MCP_CALLBACK_PATH) {
 		return await handleMcpCallback(request, env);
+	}
+
+	if (path.startsWith(MCP_TRIGGER_PATH)) {
+		let token: string | undefined;
+
+		try {
+			token = decodeURIComponent(path.slice(MCP_TRIGGER_PATH.length));
+		} catch {
+			return new Response("Unauthorized", { status: 401 });
+		}
+
+		const trigger = await readTriggerToken(env, token);
+
+		if (!trigger) return new Response("Unauthorized", { status: 401 });
+		const info = await fromWorker(env, url.origin)
+			.server(trigger.serverId)
+			.triggerInfo(trigger.triggerId)
+			.catch(() => undefined);
+
+		if (!info) return new Response("Not found", { status: 404 });
+
+		return await handleTriggerMcp(
+			{
+				env,
+				origin: url.origin,
+				serverId: trigger.serverId,
+				triggerId: trigger.triggerId,
+				triggerName: info.name,
+				ctx,
+			},
+			request,
+		);
 	}
 
 	if (path.startsWith("/mcp/") && request.method === "POST") {

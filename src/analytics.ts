@@ -8,7 +8,7 @@
  * Every event is addressed by a pseudonymous subject: a server id for anything
  * about one server, a user id for sign-in. Callers pass coarse values only.
  * Message text, prompts, replies, attachments, email addresses, phone numbers,
- * usernames, channel names, URLs, tokens, plugin code, tool arguments, and raw
+ * usernames, channel names, URLs, tokens, configuration text, tool arguments, and raw
  * Discord identifiers never leave the object.
  */
 
