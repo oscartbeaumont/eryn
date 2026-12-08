@@ -189,22 +189,22 @@ importers:
         version: 2.4.0
       '@opencode/client':
         specifier: 2.4.5
-        version: 2.4.5(effect@4.2.0)(solid-js@2.0.4)
+        version: 2.4.5(effect@4.1.0)(solid-js@2.0.5)
       '@opencode/core':
         specifier: 2.4.5
-        version: 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
+        version: 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
       '@opencode/plugin':
         specifier: 2.4.5
-        version: 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+        version: 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@opencode/sdk':
         specifier: 2.4.5
-        version: 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)
+        version: 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)
       '@opencode/server':
         specifier: 2.4.5
-        version: 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)
+        version: 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.0
+        version: 4.1.0
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
@@ -214,37 +214,37 @@ importers:
     devDependencies:
       '@cloudflare/oxlint-config':
         specifier: 0.2.0
-        version: 0.2.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))
+        version: 0.2.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))
       '@cloudflare/vite-plugin':
         specifier: 2.0.0-rc.9
         version: 2.0.0-rc.9(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(workerd@1.20261201.1)
       '@effect/tsgo':
-        specifier: 0.75.0
-        version: 0.75.0
+        specifier: 0.74.2
+        version: 0.74.2
       '@solidjs/vite-plugin':
         specifier: 3.0.1
-        version: 3.0.1(@solidjs/web@2.0.4(solid-js@2.0.4))(solid-js@2.0.4)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+        version: 3.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@solidjs/web':
-        specifier: 2.0.4
-        version: 2.0.4(solid-js@2.0.4)
+        specifier: 2.0.5
+        version: 2.0.5(solid-js@2.0.5)
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@types/node':
-        specifier: ^26.6.6
+        specifier: ^26.6.11
         version: 26.6.11
       cf:
         specifier: 1.0.0-rc.7
         version: 1.0.0-rc.7(@types/node@26.6.11)
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0(oxlint-tsgolint@7.0.2009)
+        specifier: 1.95.0
+        version: 1.95.0(oxlint-tsgolint@7.0.2009)
       oxlint-tsgolint:
         specifier: 7.0.2009
         version: 7.0.2009
       solid-js:
-        specifier: 2.0.4
-        version: 2.0.4
+        specifier: 2.0.5
+        version: 2.0.5
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -528,43 +528,43 @@ packages:
     peerDependencies:
       effect: ^4.1.0
 
-  '@effect/tsgo-darwin-arm64@0.75.0':
-    resolution: {integrity: sha512-z/tSLQy2gn+CenhEIoOMj3tWSCPt+8UUtLN9bKBM86qvX7NELy2mF1zsAkCwRgMZ+amyrDPxVQ3s1pbq/RYMag==}
+  '@effect/tsgo-darwin-arm64@0.74.2':
+    resolution: {integrity: sha512-N5Bum7S3tOAGOY6mASmOepa1ULoc3Q8QgvWAuYImQMyqGDzruVHVHPMC2gxdG6o9gJ70A92j6LVQ6uIde6Vz/A==}
     cpu: [arm64]
     os: [darwin]
 
-  '@effect/tsgo-darwin-x64@0.75.0':
-    resolution: {integrity: sha512-/3ygVjF9ktDKzdlahNrcXb/4PJzkFH8YVo3V9UAVeAj3JnIUEx4tS/Vk2/Vh13oeH5NmKCFYaFdyvwM8mCQ3uw==}
+  '@effect/tsgo-darwin-x64@0.74.2':
+    resolution: {integrity: sha512-v9twjfCIb0OkOnEXbVIz+NOIJJ+R0tx4/1RBhWwVEmSUb6NWECBAV0l4kOH719Pa2FxmGCRiEbdDiFWrLO6+mQ==}
     cpu: [x64]
     os: [darwin]
 
-  '@effect/tsgo-linux-arm64@0.75.0':
-    resolution: {integrity: sha512-Q++IDwrNyjILSmAmeAu7ZZtMnOUYBea6qgznHye7oFspWk84Fzl6uq53b2X9g2bhH9nkb4PBR1XJLQO85dVDZg==}
+  '@effect/tsgo-linux-arm64@0.74.2':
+    resolution: {integrity: sha512-q6Tsx8e6iyT53WMVAdE70aKHi0sH4guSjNKHdgBds5wi5GcGb4DuL+NXVwJZ6mQEcR7rVwfQPW7BprWx/LeOvg==}
     cpu: [arm64]
     os: [linux]
 
-  '@effect/tsgo-linux-arm@0.75.0':
-    resolution: {integrity: sha512-M5LFwOSpPkziQ5WJPTT6kj5C5HRFqgWgj5kXV64LJbLQMY2moxSdH3zFtnxjo80qWnv/0Qs7p00G8fxCffG+HA==}
+  '@effect/tsgo-linux-arm@0.74.2':
+    resolution: {integrity: sha512-Uy4hFJrl7mIBGVeMRCpT3doXeKpbZPBiXCZf2FyQ9pMmbnwrpWcugVH9IcjsmZWHHGy/4JjpIJvNzyQX5rYQIQ==}
     cpu: [arm]
     os: [linux]
 
-  '@effect/tsgo-linux-x64@0.75.0':
-    resolution: {integrity: sha512-IAKyUWESE29iKCuSP2ORXlKXVJkKpSmaE2kyLgzTDaVLsTC8r6D5R0ogPx5kNzYbhedBuoiWq02U6aE0J+Qedg==}
+  '@effect/tsgo-linux-x64@0.74.2':
+    resolution: {integrity: sha512-aWKD9HBhgYEp0gRC6i9CwSL6vi1z04F+x0uMooDVEBPKLQeMcveu8WgNFm6akmWQM9MRb6Ahy7+mbm4Zk04/VQ==}
     cpu: [x64]
     os: [linux]
 
-  '@effect/tsgo-win32-arm64@0.75.0':
-    resolution: {integrity: sha512-9YcyfUEpIxuznfjTpEW562FqlAXDIWef3WU2ObxM8ggXlHhM53bGXNM4N9cs00A5peg4GNjWQ3dxuK7HY3VUXA==}
+  '@effect/tsgo-win32-arm64@0.74.2':
+    resolution: {integrity: sha512-qnR4pcw/sE5eMPUWyfa/eBjId0VTRob7Pii/An3nfvrecWv5IjHsLbLugdSIFYJTb+UP3jJ6IPX693tC3FGNwA==}
     cpu: [arm64]
     os: [win32]
 
-  '@effect/tsgo-win32-x64@0.75.0':
-    resolution: {integrity: sha512-TLbAoxZgR9rX+Ae/+jygG3dhxlPDchbpptN1LnL2lRBw9m93DOHZpYYCLrdD531KJD94SzUW2uSV6DKe5rJg4A==}
+  '@effect/tsgo-win32-x64@0.74.2':
+    resolution: {integrity: sha512-/jCVCK9TWjm79bxRTxEuc0H3s4Hp0jyO809famUFEP0XnZ274lrK8ejUKbYwDcn+EZaVsKTeq+SDpsj+jjqY/A==}
     cpu: [x64]
     os: [win32]
 
-  '@effect/tsgo@0.75.0':
-    resolution: {integrity: sha512-soHxdSEMwi1L1Fdu2JGjtwzz7h6GGCiUHrFgspvmwQsInct5UfDsL4wNyMY5w22WKSeto9/8fFzBa00HAdzi+Q==}
+  '@effect/tsgo@0.74.2':
+    resolution: {integrity: sha512-ywb00ksyRWXlWKF0TxCuhZ1eHBGB39eZ+PuJLM7jkORWaWsz5wifo8mtDnMOaURs4i7NtmI++vCe6WOpicUb9w==}
     hasBin: true
 
   '@emnapi/core@1.11.3':
@@ -1324,124 +1324,124 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@oxlint/binding-android-arm-eabi@1.96.0':
-    resolution: {integrity: sha512-SCINGNIfxMCeONnTjTQdm27XYY3zWv5olN/RIJmoTbMgphJ8JkZMeivswWqPdjwYpTAuskGNpHbevtECumuIxg==}
+  '@oxlint/binding-android-arm-eabi@1.95.0':
+    resolution: {integrity: sha512-hJna6w3COWJjfMPxomjZL82klTdrITm56PEpCsfO/xMkzQw/fNtJWauQ/YEwQqVttj0L5vDIa8rCcuhfAE3L4w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [android]
 
-  '@oxlint/binding-android-arm64@1.96.0':
-    resolution: {integrity: sha512-jmRRp4pThMoYheXzhDrEMOHMU6X0geGSzJznkF2xhE9l0aViXNBvZrWasR5WLc3FXlc0rQAtV/o9mH1wosXZGQ==}
+  '@oxlint/binding-android-arm64@1.95.0':
+    resolution: {integrity: sha512-uAIGZQ9uJVUeogeWOSboI3F7twOuM4mNuZcHXD9+LdYLcWp7J6kbtRUXJ6GVqcs5E0Cjb4emmSBK9FNrkGuhqQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [android]
 
-  '@oxlint/binding-darwin-arm64@1.96.0':
-    resolution: {integrity: sha512-RxRoSJY2xa9/dKRzPv1rLn36OvaCwu7Qg9o+NhrSIP7FkLWackAkfbf+5bcgIC5H1r78sdWUvVAIDJKDdfkXPg==}
+  '@oxlint/binding-darwin-arm64@1.95.0':
+    resolution: {integrity: sha512-Ogh1vfHO5vshKRop/He46r+WqC5BTqonYwhB4fp9e2gvOFvg1Xi6XsHTuM/lBSH85ZcaG+DS99EMAy9GcwDong==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [darwin]
 
-  '@oxlint/binding-darwin-x64@1.96.0':
-    resolution: {integrity: sha512-pokl9aeRHG0ke37GooIG/Jjd5bIFx9TDZ9//JkO0KDROJ3MIGz+KD9/hlq6siE40+auswpyaolZ4xNqzaX1VWw==}
+  '@oxlint/binding-darwin-x64@1.95.0':
+    resolution: {integrity: sha512-kTrE1xfpQUBMMS50Ws6KY92N8OsJ8LE6JqxKqkHEY3KdsmguQ6kKVGSjzyt1HLwsSi0fQCvNRog8YRBBovD1AA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [darwin]
 
-  '@oxlint/binding-freebsd-x64@1.96.0':
-    resolution: {integrity: sha512-zV8oqk0kzAFa8hsiBXz431E9DvYZuhIOveTKk7bgKmeYy1KixJ//iwdBMvD6+IGq0HAxxX2eCAbdzecC2Qsrpw==}
+  '@oxlint/binding-freebsd-x64@1.95.0':
+    resolution: {integrity: sha512-ho7E1VCInK0VnpneRaI1BEpe1ceJE8VjxP2O9THWdReV6bth1Q4+80kYVGGK47mHRyZ2NGztQZ2dWRo6j1lavA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [freebsd]
 
-  '@oxlint/binding-linux-arm-gnueabihf@1.96.0':
-    resolution: {integrity: sha512-hT4CHT09eiWrwIikLjqiQrcjF1lASaRrJR4rGwXhHQcXC8Z5ohkDOy897tV/+UK/RkDvhtX3YOV3LGultcJTxg==}
+  '@oxlint/binding-linux-arm-gnueabihf@1.95.0':
+    resolution: {integrity: sha512-94afnouMHcnHr/OtRh07gG5LehC9M0GjiSoik3xxTtrmq6cWxXOTAhYlBtxa67u/GlycbnHlDoGJfYlTshcr/w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
 
-  '@oxlint/binding-linux-arm-musleabihf@1.96.0':
-    resolution: {integrity: sha512-ro+mX13ijz/Z2IIstN3TnPjoOzMZmvvS6xj/RIkyWZJveU/W5WkuFkISb81M7dxVDywHNUUljs9kGXL+ZpCkAA==}
+  '@oxlint/binding-linux-arm-musleabihf@1.95.0':
+    resolution: {integrity: sha512-LEeclqV1/fafxPgJWN21Bri6HBBBZpEFluq/ZH7Avvu9HjJh/XOn6WwogJqX9X7pG2aITZ2nRH39+sUKEQt2WA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
 
-  '@oxlint/binding-linux-arm64-gnu@1.96.0':
-    resolution: {integrity: sha512-kpJqgwJ4xCzg0HiZr0IqPumqoskk7z9m+epDKC8cxuC6sS5GeX0u8XpuotC7BKto0htzq+AmpZ6/LPIqOJ2J2w==}
+  '@oxlint/binding-linux-arm64-gnu@1.95.0':
+    resolution: {integrity: sha512-EpXpEQKmgtkvc6RyU84LM1e3CrVDWQkgghVzf1hMGgwjBzgKAJ/QntHgnzmu5cNeLBfa7GPCY+gGXxEll8Adcg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-arm64-musl@1.96.0':
-    resolution: {integrity: sha512-sPqrWFuk8IsDx5ftGQVCaxRfnR95b3aXFQrknHDsb0W6UGYkhmhU6ZcirV/9Etyf44dAYo3ZMyA30bRow1sz5w==}
+  '@oxlint/binding-linux-arm64-musl@1.95.0':
+    resolution: {integrity: sha512-+96Md8c2BAgFp8nWHrUrpqba87DoU+HVJYIun6qA+QKFoeNd3xAWq1JYE6da4nVli9GgwRpfncfRePcgmQQaIQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@oxlint/binding-linux-ppc64-gnu@1.96.0':
-    resolution: {integrity: sha512-41bcNpgz0TDw2bPseL18MWtiyxrkadp5XVqRPr3TmGSDO2NpXdrHQ3UbXOiSpi5Dko7H22iNg9kcl/q/TZrcWA==}
+  '@oxlint/binding-linux-ppc64-gnu@1.95.0':
+    resolution: {integrity: sha512-6yG99vsXct3Uv536w6Z1s03w2makRKnE0q3eJSmf+W/IwPmO56QLk8XUA6ebu/R5peCbJ67HmcWqACH+kg/6Bg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-riscv64-gnu@1.96.0':
-    resolution: {integrity: sha512-XsuYByplvx4CjLwBTDNiWEB3Igk1NVgg0jqndZA9Op59ssCqO9PYZmg8af+GMOfrOtpdiFiGnogi0PfvCihGrg==}
+  '@oxlint/binding-linux-riscv64-gnu@1.95.0':
+    resolution: {integrity: sha512-Eir0Z4ldh55AsQUqVDlLF4Pw3lSFXIdAl8ZNgU8tp/gTwT9JVCzWY0o3+ys9pCcpTN0vCqBwwuQfAUxzbIgvcQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-riscv64-musl@1.96.0':
-    resolution: {integrity: sha512-J+JcvoObB6gsi3TxaY8tu0gc2ZEcxYbKz7t0N85RurdEU1ubXHTJqKOe8D5aH3KPSmlT3+8f81UhVI4qF4WoUQ==}
+  '@oxlint/binding-linux-riscv64-musl@1.95.0':
+    resolution: {integrity: sha512-ceRx+K2WJ7C3tIv+XjZS28oAoZ7DY29ZcWChPdXG5M100phI72FRDYwGRlWZEeDfmkROnarLTMKnnrQAtsC42Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [riscv64]
     os: [linux]
     libc: [musl]
 
-  '@oxlint/binding-linux-s390x-gnu@1.96.0':
-    resolution: {integrity: sha512-wON5n7KlNpVWMhzYt9G3Ew2iuL6hHt0LV69dg51quv78mx7jOWFZp/+2ny2vARWl1542RRSip70hb7DAj2yy+Q==}
+  '@oxlint/binding-linux-s390x-gnu@1.95.0':
+    resolution: {integrity: sha512-WbD3sM08ZDk2QE6060wK/omihQKbRm+LVzKIg4W5zNTbEhYJChciqX49UZuqW59RGF+wBUxzAup7egUIESTjUA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-x64-gnu@1.96.0':
-    resolution: {integrity: sha512-AURdLIDjJvUK1XjWtnQI6TJs8F3SAQOFsDeL3QQChNwKAWbCZmT4jjflXMb6hjTY6NS1mnP1Z2sWz/yLI1BvTg==}
+  '@oxlint/binding-linux-x64-gnu@1.95.0':
+    resolution: {integrity: sha512-F4ST2ZkFIiLL9OKyRCyC0KQQpwM5WIv0GTcMiZuYVa6xSRJHR05iVRqst+arOVudEPkhP47EnbuoC9UfVCYDyg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-x64-musl@1.96.0':
-    resolution: {integrity: sha512-4+qtiKtCov+b8psbs4/O3nOtNh40bZN/QYxjjmOgV7OHmcD8rBwJqV4AeeXGZ/pSUCGNYGm1sQtiy4AAhJ5xqQ==}
+  '@oxlint/binding-linux-x64-musl@1.95.0':
+    resolution: {integrity: sha512-hEpYDZatpuxLrWlTlkwhHZ1e8QkL02aFS55BPQX1XA9iOd+yUEADGFF1iY6z+xkw6RkpzXFrtnDFe4/JNOLSRA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@oxlint/binding-openharmony-arm64@1.96.0':
-    resolution: {integrity: sha512-eYZmZlTFgwz3c0+nLlZc+QdFTJJQ9B98vvLSk8LPJm+edhhiuLOe6jIUiLWwc52s95GKz5US05cAsVd8e5BzOA==}
+  '@oxlint/binding-openharmony-arm64@1.95.0':
+    resolution: {integrity: sha512-+JwIH9/uLgQXfxBvOAKzvp616m5i0fBR5ELEBHm5D+++fStBZ+74T7YW4xBpX13zNU2blr52Swoe3GTF1JyqRg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [openharmony]
 
-  '@oxlint/binding-win32-arm64-msvc@1.96.0':
-    resolution: {integrity: sha512-elsIvBZeDYDO3swjXGBh8kGrsVrlcDNv6X2+ASA7q02UPuAWjH5F8urTa2d32c+f7l9MFohMokdWZ82pV+oZ9Q==}
+  '@oxlint/binding-win32-arm64-msvc@1.95.0':
+    resolution: {integrity: sha512-pzJgcp3WkOSchukg5y5pn5mVIQ6P83RDI79YJ9gQZKed1pOgjhrmlc5AMizjuq6/P8VifhxzBsMqYI6LLjO2TA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [win32]
 
-  '@oxlint/binding-win32-ia32-msvc@1.96.0':
-    resolution: {integrity: sha512-Sl6tX5MdGZ886jSHmeg71ijhtsELauPl4ii4pfAtrQV3W7uj+v5QF1eAZB74KySWt6sdZuNDyjfhaKGaCf6NWA==}
+  '@oxlint/binding-win32-ia32-msvc@1.95.0':
+    resolution: {integrity: sha512-54MeQvLRXkJqF1nEFs7wb73SrnurZJQy9fVK4NdEwumNKVwyUUxpGHhvfDMIY2NqJZS7kz0pY9uVty5664Gt1Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ia32]
     os: [win32]
 
-  '@oxlint/binding-win32-x64-msvc@1.96.0':
-    resolution: {integrity: sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA==}
+  '@oxlint/binding-win32-x64-msvc@1.95.0':
+    resolution: {integrity: sha512-I/Fn+Fed1qzb1k2uRjMe2VRtRN1+ZObyU+E76B6v/Ul3Z6JdeAW5zBHSe0n5d8a0ZyU4iorzVy0Rw9LYgo3MSQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
@@ -1803,8 +1803,8 @@ packages:
   '@solidjs/compiler@2.0.3':
     resolution: {integrity: sha512-05CTYXgogEf1Ww7AXFRKbIhmev5RrEyEumBjqyubTD0015l26f6DySW8/pbkEcWIaSRzTtbE4usuMIOOugig/Q==}
 
-  '@solidjs/signals@2.0.4':
-    resolution: {integrity: sha512-U/Z0DOsoJO18Wsw/5piSrJhtj85nMOOD/ldn8ZP+CCA5RVcu4GDheNTOECOZwxCS+l7BVIzIakToJC91Q6lMXQ==}
+  '@solidjs/signals@2.0.5':
+    resolution: {integrity: sha512-oiqlo1pQYs6YjXqmdHv7Iw8K8LPUeez0JHrLCViZg7JfPGyF+0yTjPLoI9tsW6GIla6dPwFuVX+1ChSWpuGugQ==}
     engines: {node: '>=22.12.0'}
 
   '@solidjs/vite-plugin@3.0.1':
@@ -1828,11 +1828,11 @@ packages:
       '@testing-library/jest-dom':
         optional: true
 
-  '@solidjs/web@2.0.4':
-    resolution: {integrity: sha512-E7bEnI/+z5Lj8fthibMbud8zXbdn5fc0/QJpC4kruxmVIwj/FyrkgiMVqfBmILjaYtKXD3QNEZCKyTV3agbH5A==}
+  '@solidjs/web@2.0.5':
+    resolution: {integrity: sha512-Ko6SGud0TeytNFpho1jw4O86cUjZkSUdOqY8OR150LSzqTu8e5CsA1fWZdcSwrH9hmqM3Ky9wRr/E+yG+LiDrg==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
-      solid-js: ^2.0.4
+      solid-js: ^2.0.5
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
@@ -2571,9 +2571,6 @@ packages:
 
   effect@4.1.0:
     resolution: {integrity: sha512-lGx2MJJyrXA8RZb2UpQ/0Nkb5Utaimby7oD92+18noBxLPE85IFOvptdzau8dvcxAOwfwHo9iqapbKeFzqQM/Q==}
-
-  effect@4.2.0:
-    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
@@ -3338,8 +3335,8 @@ packages:
     resolution: {integrity: sha512-KlIxq6cR8+O71Q9iUyFbkFat98FPfKwXMUIYXl91sdD2Cb4vBCDzviB9Yafk9OyUmYMGpqiDegn+aaGwHYCiog==}
     hasBin: true
 
-  oxlint@1.96.0:
-    resolution: {integrity: sha512-jyiSvUjzM6GPHNbNQSk9ov63KDusn7FJaIX4LqxJYN/VnRrEgwMplyZaoAfmVclfzxCmVhaIXLixnRJ2IAa0Hw==}
+  oxlint@1.95.0:
+    resolution: {integrity: sha512-eNzjFjm1TU02/+ohAJjOB7aekRQgTXhOWxMGscEm8VJMokNnnix+PCZn7kqIuGIqxAoBnHxatqlN3Chz3N6PKA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -3596,8 +3593,8 @@ packages:
     resolution: {integrity: sha512-2H/uQ7+SNP0hK16RorTak0mWrFoqo4AnAVGSUl2dT07obgWdWt9grml+VDl1LklgUOPWM4Abo0u86Cvp8vFjYw==}
     engines: {node: '>= 10.0.0', npm: '>= 3.0.0'}
 
-  solid-js@2.0.4:
-    resolution: {integrity: sha512-RaBVDtzYGgQEAcMa9QgyT8UdzOayFgXJ1w1/f8vz7aoeF5tQDZwrHLfM1PDTIuprb8RdMWFGZwwyKCXtXEUX0w==}
+  solid-js@2.0.5:
+    resolution: {integrity: sha512-NCckQA6aM+SJQqRJr8Cnb6l7xqKrwW1srq6Ebz09LH7cOFlj8lUxY9UmrnMjjzlPW2Ylq+hyyp+0f2hHyfN8lA==}
     engines: {node: '>=22.12.0'}
 
   source-map-js@1.3.0:
@@ -4228,11 +4225,11 @@ snapshots:
     dependencies:
       zod: 4.6.6
 
-  '@cloudflare/oxlint-config@0.2.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))':
+  '@cloudflare/oxlint-config@0.2.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))':
     dependencies:
-      '@nkzw/oxlint-config': 4.1.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))
+      '@nkzw/oxlint-config': 4.1.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))
     optionalDependencies:
-      oxlint: 1.96.0(oxlint-tsgolint@7.0.2009)
+      oxlint: 1.95.0(oxlint-tsgolint@7.0.2009)
     transitivePeerDependencies:
       - eslint
       - eslint-plugin-perfectionist
@@ -4341,36 +4338,36 @@ snapshots:
     dependencies:
       effect: 4.1.0
 
-  '@effect/tsgo-darwin-arm64@0.75.0':
+  '@effect/tsgo-darwin-arm64@0.74.2':
     optional: true
 
-  '@effect/tsgo-darwin-x64@0.75.0':
+  '@effect/tsgo-darwin-x64@0.74.2':
     optional: true
 
-  '@effect/tsgo-linux-arm64@0.75.0':
+  '@effect/tsgo-linux-arm64@0.74.2':
     optional: true
 
-  '@effect/tsgo-linux-arm@0.75.0':
+  '@effect/tsgo-linux-arm@0.74.2':
     optional: true
 
-  '@effect/tsgo-linux-x64@0.75.0':
+  '@effect/tsgo-linux-x64@0.74.2':
     optional: true
 
-  '@effect/tsgo-win32-arm64@0.75.0':
+  '@effect/tsgo-win32-arm64@0.74.2':
     optional: true
 
-  '@effect/tsgo-win32-x64@0.75.0':
+  '@effect/tsgo-win32-x64@0.74.2':
     optional: true
 
-  '@effect/tsgo@0.75.0':
+  '@effect/tsgo@0.74.2':
     optionalDependencies:
-      '@effect/tsgo-darwin-arm64': 0.75.0
-      '@effect/tsgo-darwin-x64': 0.75.0
-      '@effect/tsgo-linux-arm': 0.75.0
-      '@effect/tsgo-linux-arm64': 0.75.0
-      '@effect/tsgo-linux-x64': 0.75.0
-      '@effect/tsgo-win32-arm64': 0.75.0
-      '@effect/tsgo-win32-x64': 0.75.0
+      '@effect/tsgo-darwin-arm64': 0.74.2
+      '@effect/tsgo-darwin-x64': 0.74.2
+      '@effect/tsgo-linux-arm': 0.74.2
+      '@effect/tsgo-linux-arm64': 0.74.2
+      '@effect/tsgo-linux-x64': 0.74.2
+      '@effect/tsgo-win32-arm64': 0.74.2
+      '@effect/tsgo-win32-x64': 0.74.2
 
   '@emnapi/core@1.11.3':
     dependencies:
@@ -4718,13 +4715,13 @@ snapshots:
     optionalDependencies:
       eslint: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
 
-  '@nkzw/oxlint-config@4.1.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))':
+  '@nkzw/oxlint-config@4.1.0(eslint-plugin-perfectionist@5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))':
     dependencies:
       '@nkzw/eslint-plugin': 3.0.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
       eslint-plugin-no-only-tests: 3.4.0
     optionalDependencies:
       eslint-plugin-perfectionist: 5.14.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2)
-      oxlint: 1.96.0(oxlint-tsgolint@7.0.2009)
+      oxlint: 1.95.0(oxlint-tsgolint@7.0.2009)
     transitivePeerDependencies:
       - eslint
 
@@ -4918,21 +4915,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@opencode/client@2.4.5(effect@4.1.0)(solid-js@2.0.4)':
+  '@opencode/client@2.4.5(effect@4.1.0)(solid-js@2.0.5)':
     dependencies:
       '@opencode/protocol': 2.4.5
       '@opencode/schema': 2.4.5
     optionalDependencies:
       effect: 4.1.0
-      solid-js: 2.0.4
-
-  '@opencode/client@2.4.5(effect@4.2.0)(solid-js@2.0.4)':
-    dependencies:
-      '@opencode/protocol': 2.4.5
-      '@opencode/schema': 2.4.5
-    optionalDependencies:
-      effect: 4.2.0
-      solid-js: 2.0.4
+      solid-js: 2.0.5
 
   '@opencode/codemode@2.4.5':
     dependencies:
@@ -4940,7 +4929,7 @@ snapshots:
       effect: 4.1.0
       psychoscript: 0.11.0(effect@4.1.0)
 
-  '@opencode/core@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.21.0)':
+  '@opencode/core@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.21.0)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@effect/platform-node': 4.1.0(effect@4.1.0)(redis@6.4.0(@opentelemetry/api@1.9.0))
@@ -4955,8 +4944,8 @@ snapshots:
       '@modelcontextprotocol/server': 2.4.0
       '@opencode/ai': 2.4.5(supports-color@10.2.2)
       '@opencode/codemode': 2.4.5
-      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
-      '@opencode/plugin-browser': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/plugin-browser': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@opencode/pty': 0.6.0
       '@opencode/schema': 2.4.5
       '@opencode/util': 2.4.5(redis@6.4.0(@opentelemetry/api@1.9.0))(supports-color@10.2.2)
@@ -5046,7 +5035,7 @@ snapshots:
       - vite-plugin-solid
       - ws
 
-  '@opencode/core@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)':
+  '@opencode/core@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@effect/platform-node': 4.1.0(effect@4.1.0)(redis@6.4.0(@opentelemetry/api@1.9.0))
@@ -5061,8 +5050,8 @@ snapshots:
       '@modelcontextprotocol/server': 2.4.0
       '@opencode/ai': 2.4.5(supports-color@10.2.2)
       '@opencode/codemode': 2.4.5
-      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
-      '@opencode/plugin-browser': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/plugin-browser': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@opencode/pty': 0.6.0
       '@opencode/schema': 2.4.5
       '@opencode/util': 2.4.5(redis@6.4.0(@opentelemetry/api@1.9.0))(supports-color@10.2.2)
@@ -5152,9 +5141,9 @@ snapshots:
       - vite-plugin-solid
       - ws
 
-  '@opencode/plugin-browser@2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
+  '@opencode/plugin-browser@2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
-      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@opencode/schema': 2.4.5
       '@opencode/util': 2.4.5(redis@6.4.0(@opentelemetry/api@1.9.0))(supports-color@10.2.2)
       effect: 4.1.0
@@ -5171,18 +5160,18 @@ snapshots:
       - vite
       - vite-plugin-solid
 
-  '@opencode/plugin@2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
+  '@opencode/plugin@2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@opencode/ai': 2.4.5(supports-color@10.2.2)
-      '@opencode/client': 2.4.5(effect@4.1.0)(solid-js@2.0.4)
+      '@opencode/client': 2.4.5(effect@4.1.0)(solid-js@2.0.5)
       '@opencode/protocol': 2.4.5
       '@opencode/schema': 2.4.5
       '@opencode/util': 2.4.5(redis@6.4.0(@opentelemetry/api@1.9.0))(supports-color@10.2.2)
       effect: 4.1.0
     optionalDependencies:
       '@opentui/core': 0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10)
-      solid-js: 2.0.4
+      solid-js: 2.0.5
       vite: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
     transitivePeerDependencies:
       - bufferutil
@@ -5235,13 +5224,13 @@ snapshots:
       '@standard-schema/spec': 1.1.0
       effect: 4.1.0
 
-  '@opencode/sdk@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)':
+  '@opencode/sdk@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)':
     dependencies:
-      '@opencode/client': 2.4.5(effect@4.1.0)(solid-js@2.0.4)
-      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
-      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/client': 2.4.5(effect@4.1.0)(solid-js@2.0.5)
+      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
+      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@opencode/schema': 2.4.5
-      '@opencode/server': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)
+      '@opencode/server': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)
       '@opencode/util': 2.4.5(redis@6.4.0(@opentelemetry/api@1.9.0))(supports-color@10.2.2)
       effect: 4.1.0
     transitivePeerDependencies:
@@ -5311,14 +5300,14 @@ snapshots:
       - web-tree-sitter
       - ws
 
-  '@opencode/server@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)':
+  '@opencode/server@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.1)':
     dependencies:
       '@effect/platform-node': 4.1.0(effect@4.1.0)(redis@6.4.0(@opentelemetry/api@1.9.0))
       '@effect/platform-node-shared': 4.1.0(effect@4.1.0)
-      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
+      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
       '@opencode/protocol': 2.4.5
       '@opencode/schema': 2.4.5
-      '@opencode/simulation': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)
+      '@opencode/simulation': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)
       '@opencode/util': 2.4.5(redis@6.4.0(@opentelemetry/api@1.9.0))(supports-color@10.2.2)
       effect: 4.1.0
     transitivePeerDependencies:
@@ -5388,11 +5377,11 @@ snapshots:
       - web-tree-sitter
       - ws
 
-  '@opencode/simulation@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)':
+  '@opencode/simulation@2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(web-tree-sitter@0.25.10)':
     dependencies:
       '@opencode/ai': 2.4.5(supports-color@10.2.2)
-      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.21.0)
-      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@5.0.86(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.99)(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(sql.js@1.17.0)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(ws@8.21.0)
+      '@opencode/plugin': 2.4.5(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.4.0(@opentelemetry/api@1.9.0))(solid-js@2.0.5)(supports-color@10.2.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@opencode/protocol': 2.4.5
       '@opencode/util': 2.4.5(redis@6.4.0(@opentelemetry/api@1.9.0))(supports-color@10.2.2)
       '@opentui/core': 0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10)
@@ -5548,61 +5537,61 @@ snapshots:
   '@oxlint-tsgolint/win32-x64@7.0.2009':
     optional: true
 
-  '@oxlint/binding-android-arm-eabi@1.96.0':
+  '@oxlint/binding-android-arm-eabi@1.95.0':
     optional: true
 
-  '@oxlint/binding-android-arm64@1.96.0':
+  '@oxlint/binding-android-arm64@1.95.0':
     optional: true
 
-  '@oxlint/binding-darwin-arm64@1.96.0':
+  '@oxlint/binding-darwin-arm64@1.95.0':
     optional: true
 
-  '@oxlint/binding-darwin-x64@1.96.0':
+  '@oxlint/binding-darwin-x64@1.95.0':
     optional: true
 
-  '@oxlint/binding-freebsd-x64@1.96.0':
+  '@oxlint/binding-freebsd-x64@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-arm-gnueabihf@1.96.0':
+  '@oxlint/binding-linux-arm-gnueabihf@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-arm-musleabihf@1.96.0':
+  '@oxlint/binding-linux-arm-musleabihf@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-arm64-gnu@1.96.0':
+  '@oxlint/binding-linux-arm64-gnu@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-arm64-musl@1.96.0':
+  '@oxlint/binding-linux-arm64-musl@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-ppc64-gnu@1.96.0':
+  '@oxlint/binding-linux-ppc64-gnu@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-riscv64-gnu@1.96.0':
+  '@oxlint/binding-linux-riscv64-gnu@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-riscv64-musl@1.96.0':
+  '@oxlint/binding-linux-riscv64-musl@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-s390x-gnu@1.96.0':
+  '@oxlint/binding-linux-s390x-gnu@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-x64-gnu@1.96.0':
+  '@oxlint/binding-linux-x64-gnu@1.95.0':
     optional: true
 
-  '@oxlint/binding-linux-x64-musl@1.96.0':
+  '@oxlint/binding-linux-x64-musl@1.95.0':
     optional: true
 
-  '@oxlint/binding-openharmony-arm64@1.96.0':
+  '@oxlint/binding-openharmony-arm64@1.95.0':
     optional: true
 
-  '@oxlint/binding-win32-arm64-msvc@1.96.0':
+  '@oxlint/binding-win32-arm64-msvc@1.95.0':
     optional: true
 
-  '@oxlint/binding-win32-ia32-msvc@1.96.0':
+  '@oxlint/binding-win32-ia32-msvc@1.95.0':
     optional: true
 
-  '@oxlint/binding-win32-x64-msvc@1.96.0':
+  '@oxlint/binding-win32-x64-msvc@1.95.0':
     optional: true
 
   '@parcel/watcher-android-arm64@2.5.1':
@@ -5887,25 +5876,25 @@ snapshots:
       '@solidjs/compiler-wasm32-wasi': 2.0.3
       '@solidjs/compiler-win32-x64-msvc': 2.0.3
 
-  '@solidjs/signals@2.0.4': {}
+  '@solidjs/signals@2.0.5': {}
 
-  '@solidjs/vite-plugin@3.0.1(@solidjs/web@2.0.4(solid-js@2.0.4))(solid-js@2.0.4)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
+  '@solidjs/vite-plugin@3.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
       '@ampproject/remapping': 2.3.0
       '@solidjs/compiler': 2.0.3
-      '@solidjs/web': 2.0.4(solid-js@2.0.4)
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
       magic-string: 0.30.21
       merge-anything: 5.1.7
-      solid-js: 2.0.4
+      solid-js: 2.0.5
       vite: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
       vitefu: 1.1.4(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
-  '@solidjs/web@2.0.4(solid-js@2.0.4)':
+  '@solidjs/web@2.0.5(solid-js@2.0.5)':
     dependencies:
       csstype: 3.2.4
       seroval: 1.8.2
       seroval-plugins: 1.8.0(seroval@1.8.2)
-      solid-js: 2.0.4
+      solid-js: 2.0.5
 
   '@speed-highlight/core@1.2.24': {}
 
@@ -6396,8 +6385,6 @@ snapshots:
       safe-buffer: 5.2.1
 
   effect@4.1.0: {}
-
-  effect@4.2.0: {}
 
   emoji-regex@10.6.0: {}
 
@@ -7290,27 +7277,27 @@ snapshots:
       '@oxlint-tsgolint/win32-arm64': 7.0.2009
       '@oxlint-tsgolint/win32-x64': 7.0.2009
 
-  oxlint@1.96.0(oxlint-tsgolint@7.0.2009):
+  oxlint@1.95.0(oxlint-tsgolint@7.0.2009):
     optionalDependencies:
-      '@oxlint/binding-android-arm-eabi': 1.96.0
-      '@oxlint/binding-android-arm64': 1.96.0
-      '@oxlint/binding-darwin-arm64': 1.96.0
-      '@oxlint/binding-darwin-x64': 1.96.0
-      '@oxlint/binding-freebsd-x64': 1.96.0
-      '@oxlint/binding-linux-arm-gnueabihf': 1.96.0
-      '@oxlint/binding-linux-arm-musleabihf': 1.96.0
-      '@oxlint/binding-linux-arm64-gnu': 1.96.0
-      '@oxlint/binding-linux-arm64-musl': 1.96.0
-      '@oxlint/binding-linux-ppc64-gnu': 1.96.0
-      '@oxlint/binding-linux-riscv64-gnu': 1.96.0
-      '@oxlint/binding-linux-riscv64-musl': 1.96.0
-      '@oxlint/binding-linux-s390x-gnu': 1.96.0
-      '@oxlint/binding-linux-x64-gnu': 1.96.0
-      '@oxlint/binding-linux-x64-musl': 1.96.0
-      '@oxlint/binding-openharmony-arm64': 1.96.0
-      '@oxlint/binding-win32-arm64-msvc': 1.96.0
-      '@oxlint/binding-win32-ia32-msvc': 1.96.0
-      '@oxlint/binding-win32-x64-msvc': 1.96.0
+      '@oxlint/binding-android-arm-eabi': 1.95.0
+      '@oxlint/binding-android-arm64': 1.95.0
+      '@oxlint/binding-darwin-arm64': 1.95.0
+      '@oxlint/binding-darwin-x64': 1.95.0
+      '@oxlint/binding-freebsd-x64': 1.95.0
+      '@oxlint/binding-linux-arm-gnueabihf': 1.95.0
+      '@oxlint/binding-linux-arm-musleabihf': 1.95.0
+      '@oxlint/binding-linux-arm64-gnu': 1.95.0
+      '@oxlint/binding-linux-arm64-musl': 1.95.0
+      '@oxlint/binding-linux-ppc64-gnu': 1.95.0
+      '@oxlint/binding-linux-riscv64-gnu': 1.95.0
+      '@oxlint/binding-linux-riscv64-musl': 1.95.0
+      '@oxlint/binding-linux-s390x-gnu': 1.95.0
+      '@oxlint/binding-linux-x64-gnu': 1.95.0
+      '@oxlint/binding-linux-x64-musl': 1.95.0
+      '@oxlint/binding-openharmony-arm64': 1.95.0
+      '@oxlint/binding-win32-arm64-msvc': 1.95.0
+      '@oxlint/binding-win32-ia32-msvc': 1.95.0
+      '@oxlint/binding-win32-x64-msvc': 1.95.0
       oxlint-tsgolint: 7.0.2009
 
   p-limit@3.1.0:
@@ -7623,9 +7610,9 @@ snapshots:
       ip-address: 10.7.7
       smart-buffer: 4.2.0
 
-  solid-js@2.0.4:
+  solid-js@2.0.5:
     dependencies:
-      '@solidjs/signals': 2.0.4
+      '@solidjs/signals': 2.0.5
       seroval: 1.8.2
       seroval-plugins: 1.8.0(seroval@1.8.2)
 
