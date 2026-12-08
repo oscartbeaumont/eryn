@@ -759,6 +759,12 @@ code { font-family: var(--font-mono); font-size: 11px; }
 .provider-name { font-size: 12.5px; font-weight: 600; }
 .provider-meta { margin-top: 2px; font-size: 11px; color: var(--muted); }
 
+.connection-row { min-height: 64px; padding: 13px 16px; }
+.connection-row .mark { width: 38px; height: 38px; border-radius: 10px; }
+.connection-row .mark svg { width: 20px; height: 20px; }
+.connection-row .row-title { font-size: 13px; font-weight: 600; }
+.connection-row .row-sub { font-size: 11.5px; }
+
 .type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .type-card {
 	display: flex;

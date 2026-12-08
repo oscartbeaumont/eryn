@@ -173,7 +173,7 @@ export interface AppShellInput {
 export function appShell(input: AppShellInput): Response {
 	const { server } = input;
 	const current = input.section ?? "overview";
-	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<div class="site-head-end"><div class="head-links">${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}${headLink({ href: "/", label: "Website", icon: "globe" })}</div>${siteUser(input.email)}</div></div></header>`;
+	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div></header>`;
 	const serverHeader = server
 		? h`<div class="server-head"><div class="server-head-inner"><a class="server-back" href="/console">${icon("arrow-right", "flip")} All servers</a><div class="server-title-row"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><div class="server-identity"><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><div class="server-meta"><span class="mono">${server.id}</span></div></div></div><nav class="server-tabs" aria-label="Server sections">${SERVER_SECTIONS.map((entry) =>
 				serverTab({ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }),
