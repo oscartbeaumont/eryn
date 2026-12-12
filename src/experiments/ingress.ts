@@ -62,7 +62,20 @@ export async function inboundWithExperiments(
 	message: InboundMessage,
 	state: ExperimentState,
 ): Promise<ExperimentIngressResult> {
-	const admitted = await deps.hub().admit(message, { historyLimit: 8 });
+	const admitted = await deps.hub().admit(message, { historyLimit: 8 }).catch((error: unknown) => {
+		// A Hub instance from before this deploy has no `admit`. Let it restart
+		// and deliver through the old one-call path; the next message uses the
+		// new instance.
+		log("experiments", "admission fell back to ingest: " + describeError(error));
+
+		return undefined;
+	});
+
+	if (!admitted) {
+		if (!(await deps.hub().ingest(message))) return "ignored";
+
+		return (await deps.prompt(message)) ? "prompted" : "published";
+	}
 
 	if (admitted.status === "ignored") return "ignored";
 	const { admission } = admitted;
