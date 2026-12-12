@@ -1,16 +1,43 @@
 @import "tailwindcss" source(none);
 @source "./";
 
+/*
+ * The console's tokens (src/web/styles.ts), so the landing page and the
+ * console read as one product: warm neutrals, hairlines, one violet brand
+ * colour used only where it carries meaning.
+ */
 @theme {
-	--color-canvas: #08080a;
-	--color-panel: #0d0d10;
-	--color-ink: #f4f4f5;
-	--color-muted: #a1a1aa;
-	--color-faint: #71717a;
-	--color-line: #222227;
+	--color-canvas: #10100f;
+	--color-shell: #151514;
+	--color-page: #131312;
+	--color-panel: #171716;
+	--color-raised: #242421;
+	--color-line: #2a2a27;
+	--color-line-strong: #3a3a36;
+	--color-ink: #ecece6;
+	--color-muted: #b4b4ac;
+	--color-faint: #95958d;
+	--color-accent: #eeeee8;
+	--color-accent-ink: #151514;
+	--color-brand: #b3a4f5;
+	--color-brand-bg: #241f3a;
+	--color-ring: #9c8ee8;
+	--color-success: #4fbf8f;
+	--color-warning: #e0a04a;
+	--color-info: #7aa2f7;
+	--color-discord: #93a6ff;
+
+	--color-paper: #f3f2ec;
+	--color-paper-panel: #fbfaf6;
+	--color-paper-ink: #1b1b19;
+	--color-paper-muted: #5d5d56;
+	--color-paper-faint: #8a8a82;
+	--color-paper-line: #dad9d0;
+	--color-paper-brand: #5f4fd1;
 
 	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+	--font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+	--font-serif: "New York", ui-serif, "Iowan Old Style", "Apple Garamond", Georgia, serif;
 }
 
 @layer base {
@@ -23,6 +50,7 @@
 		color: var(--color-ink);
 		-webkit-font-smoothing: antialiased;
 		text-rendering: optimizeLegibility;
+		letter-spacing: -0.005em;
 	}
 
 	a {
@@ -30,25 +58,106 @@
 	}
 
 	:focus-visible {
-		outline: 2px solid #d4d4d8;
-		outline-offset: 3px;
+		outline: 2px solid var(--color-ring);
+		outline-offset: 2px;
 	}
 
 	::selection {
-		background: #f4f4f5;
-		color: #08080a;
+		background: rgba(242, 242, 240, 0.2);
 	}
 }
 
+/* --------------------------------------------------------------------------
+ * Variant switching. Every variant is server-rendered; one is shown, chosen
+ * by `?v=`, then localStorage, before first paint.
+ * ----------------------------------------------------------------------- */
+
 @layer components {
-	.cover-scrim {
-		background-image: linear-gradient(
-			90deg,
-			rgba(8, 8, 10, 0.92) 0%,
-			rgba(8, 8, 10, 0.55) 50%,
-			rgba(8, 8, 10, 0.02) 100%
-		);
+	.variant {
+		display: none;
 	}
+
+	html:not([data-v]) .variant[data-v="1"],
+	html[data-v="1"] .variant[data-v="1"],
+	html[data-v="2"] .variant[data-v="2"],
+	html[data-v="3"] .variant[data-v="3"],
+	html[data-v="4"] .variant[data-v="4"],
+	html[data-v="5"] .variant[data-v="5"] {
+		display: block;
+	}
+
+
+	html[data-v="5"] {
+		background: var(--color-paper);
+		color-scheme: light;
+	}
+
+	/* 2 · Silver */
+	.silver-text {
+		background: linear-gradient(180deg, #fbfbf8 0%, #d6d6d0 38%, #85857e 62%, #e9e9e3 100%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+
+	.silver-rule {
+		height: 1px;
+		background: linear-gradient(90deg, transparent, rgba(236, 236, 230, 0.35), transparent);
+	}
+
+	.silver-button {
+		background: linear-gradient(180deg, #fafaf6 0%, #c9c9c2 100%);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.9),
+			0 10px 30px -12px rgba(255, 255, 255, 0.35);
+	}
+
+	/* 3 · Chat */
+	.chat-glow {
+		background:
+			radial-gradient(40rem 22rem at 50% 0%, rgba(179, 164, 245, 0.16), transparent 70%),
+			radial-gradient(30rem 18rem at 85% 60%, rgba(147, 166, 255, 0.08), transparent 70%);
+	}
+
+	.chat-cta {
+		background:
+			radial-gradient(70% 120% at 50% 100%, rgba(179, 164, 245, 0.22), transparent 60%),
+			var(--color-panel);
+	}
+
+	/* 4 · Blueprint */
+	.bp-grid {
+		background-image:
+			linear-gradient(rgba(236, 236, 230, 0.045) 1px, transparent 1px),
+			linear-gradient(90deg, rgba(236, 236, 230, 0.045) 1px, transparent 1px);
+		background-size: 28px 28px;
+		background-position: -1px -1px;
+	}
+
+	.bp-fade {
+		mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%);
+	}
+
+	/* 1 · Console */
+	.console-glow {
+		background: radial-gradient(54rem 28rem at 50% 0%, rgba(255, 255, 255, 0.06), transparent 70%);
+	}
+
+	.mock-fade {
+		mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
+	}
+}
+
+/* The switcher's active button. Unlayered so it beats the utility classes. */
+html:not([data-v]) [data-set-v="1"],
+html[data-v="1"] [data-set-v="1"],
+html[data-v="2"] [data-set-v="2"],
+html[data-v="3"] [data-set-v="3"],
+html[data-v="4"] [data-set-v="4"],
+html[data-v="5"] [data-set-v="5"] {
+	background: var(--color-accent);
+	color: var(--color-accent-ink);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 @media (prefers-reduced-motion: reduce) {
