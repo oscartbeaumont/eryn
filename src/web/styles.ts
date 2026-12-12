@@ -316,11 +316,7 @@ img { display: block; max-width: 100%; }
 
 .content { width: 100%; max-width: 1200px; margin: 0 auto; padding: 28px 28px 80px; }
 .page-narrow { max-width: 560px; }
-.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
-.crumbs a { color: var(--muted); transition: color 140ms ease-out; }
-.crumbs a:hover { color: var(--ink); }
-.crumb-slash { color: var(--line-strong); }
-.crumb-current { color: var(--ink); }
+.crumb-current { min-width: 0; color: var(--ink); }
 .meta-link { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; transition: color 140ms ease-out; }
 .meta-link:hover { color: var(--ink); }
 .meta-link svg { width: 12px; height: 12px; }
@@ -551,8 +547,6 @@ img { display: block; max-width: 100%; }
 .guild-mark { overflow: hidden; padding: 0; }
 .guild-logo { width: 100%; height: 100%; object-fit: cover; }
 .disclosure[id] { scroll-margin-top: 66px; }
-.awake-dot { display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; }
-.dot-neutral.awake-dot { background: var(--line-strong); }
 .mark-webhook { color: var(--warning); border-color: rgba(224, 160, 74, 0.2); background: var(--warning-bg); }
 .mark-model { color: var(--brand); border-color: var(--brand-line); background: var(--brand-bg); }
 

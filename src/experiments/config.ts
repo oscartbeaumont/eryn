@@ -12,14 +12,13 @@ import { Schema } from "effect";
 import { optional } from "../config.ts";
 import { botError } from "../errors.ts";
 import type { RecordStore } from "../core/store.ts";
-import { clampThreshold, DEFAULT_FAST_THRESHOLD, DEFAULT_GATE_THRESHOLD, DEFAULT_TIME_ZONE } from "./thresholds.ts";
-import { isTimeZone } from "./time.ts";
+import { validTimeZone } from "../core/timezone.ts";
+import { clampThreshold, DEFAULT_FAST_THRESHOLD, DEFAULT_GATE_THRESHOLD } from "./thresholds.ts";
 
 /** A key of its own, so the experiment can be deleted without a migration. */
 export const EXPERIMENTS_KEY = "experiments:settings";
 
 export const ExperimentSettingsSchema = Schema.Struct({
-	timeZone: Schema.String,
 	replyGate: Schema.Struct({ enabled: Schema.Boolean, threshold: Schema.Finite }),
 	fastTools: Schema.Struct({ enabled: Schema.Boolean, threshold: Schema.Finite }),
 	/** The account that last saved the settings. It must stay on the allowlist. */
@@ -37,7 +36,6 @@ export interface ExperimentState {
 }
 
 export interface ExperimentInput {
-	readonly timeZone: string;
 	readonly replyGateEnabled: boolean;
 	readonly replyGateThreshold: number;
 	readonly fastToolsEnabled: boolean;
@@ -62,7 +60,6 @@ export async function readExperimentSettings(store: RecordStore): Promise<Experi
 
 function defaults(email: string): ExperimentSettings {
 	return {
-		timeZone: DEFAULT_TIME_ZONE,
 		replyGate: { enabled: false, threshold: DEFAULT_GATE_THRESHOLD },
 		fastTools: { enabled: false, threshold: DEFAULT_FAST_THRESHOLD },
 		enabledBy: email.trim().toLowerCase(),
@@ -88,19 +85,24 @@ export async function experimentSettingsFor(
  * environment variable therefore turns the experiments off, even if a server
  * saved enabled settings earlier.
  */
-export async function experimentState(env: Env, store: RecordStore): Promise<ExperimentState> {
+export async function experimentState(
+	env: Env,
+	store: RecordStore,
+	timeZone: string | undefined,
+): Promise<ExperimentState> {
+	const zone = validTimeZone(timeZone);
 	const stored = await readExperimentSettings(store);
 
 	if (!stored || !experimentAllowed(env, stored.enabledBy)) {
 		return {
-			timeZone: DEFAULT_TIME_ZONE,
+			timeZone: zone,
 			replyGate: { enabled: false, threshold: DEFAULT_GATE_THRESHOLD },
 			fastTools: { enabled: false, threshold: DEFAULT_FAST_THRESHOLD },
 		};
 	}
 
 	return {
-		timeZone: isTimeZone(stored.timeZone) ? stored.timeZone : DEFAULT_TIME_ZONE,
+		timeZone: zone,
 		replyGate: stored.replyGate,
 		fastTools: stored.fastTools,
 	};
@@ -114,11 +116,7 @@ export async function saveExperimentSettings(
 ): Promise<void> {
 	if (!experimentAllowed(env, email)) throw botError("Experiments are not enabled for this account.");
 
-	const timeZone = input.timeZone.trim() || DEFAULT_TIME_ZONE;
-
-	if (!isTimeZone(timeZone)) throw botError("That timezone is not valid.");
 	const next: ExperimentSettings = {
-		timeZone,
 		replyGate: {
 			enabled: input.replyGateEnabled,
 			threshold: clampThreshold(input.replyGateThreshold, DEFAULT_GATE_THRESHOLD),

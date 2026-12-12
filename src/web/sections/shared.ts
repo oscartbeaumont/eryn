@@ -13,11 +13,12 @@ import type { ExperimentSettings } from "../../experiments/config.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
 import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, ModelView, ProviderView, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
-import { alert, badge, breadcrumbs, card, emptyState, pageHeader, statTile } from "../components.ts";
+import { alert, badge, backLink, card, emptyState, pageHeader, statTile } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { sectionLabel, serverHref } from "../pages.ts";
+import { publicId } from "../slug.ts";
 import type { ServerSection } from "../pages.ts";
 
 /** A client for one server's Durable Object, as the console sees it. */
@@ -28,6 +29,7 @@ export interface ServerPageData {
 	readonly id: string;
 	readonly name: string;
 	readonly model: string;
+	readonly timeZone: string;
 	/** Present only when this account may see the experimental settings. */
 	readonly experiments?: ExperimentSettings;
 	readonly ready: boolean;
@@ -65,13 +67,16 @@ export interface ServerPageData {
 }
 
 export function base(data: ServerPageData): string {
-	return "/console/servers/" + encodeURIComponent(data.id);
+	return "/console/servers/" + encodeURIComponent(publicId(data.id));
 }
 
 export const masthead = pageHeader;
 export const panel = card;
 
-/** The shared frame for a page nested below a section: breadcrumbs, title, notices, body. */
+/**
+ * The shared frame for a page nested below a section: a back button to the
+ * section (or a closer parent), the title, notices, and the page body.
+ */
 export function detailShell(
 	data: ServerPageData,
 	options: {
@@ -80,17 +85,18 @@ export function detailShell(
 		readonly description?: string;
 		readonly meta?: Markup;
 		readonly actions?: Markup;
-		/** Everything after the section, ending with the page itself. */
-		readonly trail: ReadonlyArray<{ readonly label: string; readonly href?: string }>;
+		/** Where the back button goes; the section home by default. */
+		readonly back?: { readonly label: string; readonly href: string };
 	},
 	body: Markup,
 ): Markup {
-	const crumbs = breadcrumbs([
-		{ label: sectionLabel(options.section), href: serverHref(data.id, options.section) },
-		...options.trail,
-	]);
+	const back = options.back ?? {
+		label: sectionLabel(options.section),
+		href: serverHref(data.id, options.section),
+	};
 
-	return h`<div class="page-enter stack">${crumbs}${pageHeader({
+	return h`<div class="page-enter stack">${pageHeader({
+		back: backLink(back.href, back.label),
 		title: options.title,
 		description: options.description,
 		meta: options.meta,

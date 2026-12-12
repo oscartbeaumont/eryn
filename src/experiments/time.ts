@@ -204,13 +204,4 @@ export function formatLocalDate(value: string): string {
 	return [part("weekday"), part("day"), part("month"), part("year")].join(" ");
 }
 
-/** Whether a timezone name is one Intl accepts. */
-export function isTimeZone(value: string): boolean {
-	try {
-		new Intl.DateTimeFormat("en", { timeZone: value });
-
-		return true;
-	} catch {
-		return false;
-	}
-}
+export { isTimeZone } from "../core/timezone.ts";

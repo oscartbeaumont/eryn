@@ -12,6 +12,7 @@ import { randomToken, sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
 import { builtinRoles, defaultPolicy, mayAdmin, roleFor } from "../core/policy.ts";
+import { DEFAULT_TIME_ZONE, isTimeZone } from "../core/timezone.ts";
 import type { AccessPolicy, Member } from "../core/policy.ts";
 import {
 	McpLinkSchema,
@@ -424,6 +425,7 @@ export class Server extends RpcObject {
 				name: "Eryn",
 				ownerId: "",
 				model: DEFAULT_MODEL,
+				timeZone: DEFAULT_TIME_ZONE,
 				createdAt: 0,
 				updatedAt: 0,
 			}
@@ -479,14 +481,24 @@ export class Server extends RpcObject {
 	 * Create a server's state: settings, the owner's membership, and the access
 	 * policy whose only member is that owner.
 	 */
-	async init(id: string, name: string, ownerId: string, ownerEmail: string): Promise<ServerSettings> {
+	async init(
+		id: string,
+		name: string,
+		ownerId: string,
+		ownerEmail: string,
+		timeZone?: string,
+	): Promise<ServerSettings> {
 		const now = Date.now();
 		const existing = await this.store.plain(KEYS.server, ServerSettingsSchema);
+		const zone = timeZone?.trim() || existing?.timeZone || DEFAULT_TIME_ZONE;
+
+		if (!isTimeZone(zone)) throw botError("That timezone is not valid.");
 		const settings = {
 			id,
 			name,
 			ownerId,
 			model: existing?.model ?? DEFAULT_MODEL,
+			timeZone: zone,
 			createdAt: existing?.createdAt ?? now,
 			updatedAt: now,
 		};
@@ -577,14 +589,46 @@ export class Server extends RpcObject {
 		};
 	}
 
-	async rename(name: string): Promise<ServerSettings> {
+	async rename(name: string, timeZone?: string): Promise<ServerSettings> {
 		const settings = await this.settings();
 		const next = { ...settings, name: name.trim().slice(0, 80) || settings.name, updatedAt: Date.now() };
 
+		let zoneChanged = false;
+
+		if (timeZone !== undefined) {
+			const zone = timeZone.trim() || settings.timeZone || DEFAULT_TIME_ZONE;
+
+			if (!isTimeZone(zone)) throw botError("That timezone is not valid.");
+			zoneChanged = zone !== settings.timeZone;
+			next.timeZone = zone;
+		}
+
 		await this.store.putPlain(KEYS.server, ServerSettingsSchema, next);
 		this.track("server_renamed");
+		if (zoneChanged) await this.agent.reload().catch(() => undefined);
 
 		return next;
+	}
+
+	/**
+	 * Delete this server. The Worker removes the registry row; the object
+	 * clears its own storage and the Hub's, after stopping the host.
+	 */
+	async destroy(confirmName: string): Promise<void> {
+		const settings = await this.settings();
+
+		if (confirmName.trim() !== settings.name) throw botError("Type the server's name to confirm.");
+		const connections = await this.hub().publicConnections();
+
+		for (const connection of connections) {
+			if (connection.kind === "discord" && connection.discord) {
+				await unregisterGuild(this.env, connection.discord.guildId, this.serverId).catch(() => undefined);
+			}
+		}
+
+		await this.agent.close().catch((error: unknown) => log("server", "could not close the host: " + describeError(error)));
+		await this.hub().destroy().catch((error: unknown) => log("server", "could not clear the hub: " + describeError(error)));
+		await this.ctx.storage.deleteAll();
 	}
 
 	async setModel(model: string): Promise<void> {
@@ -1728,7 +1772,7 @@ export class Server extends RpcObject {
 			return "consumed";
 		}
 
-		const experiments = await experimentState(this.env, this.store);
+		const experiments = await experimentState(this.env, this.store, (await this.settings()).timeZone);
 
 		if (experiments.replyGate.enabled || experiments.fastTools.enabled) {
 			return await inboundWithExperiments(

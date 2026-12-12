@@ -38,7 +38,7 @@ export interface AgentDeps {
 	/** Every bound conversation, joined with its project. */
 	readonly conversations: () => Promise<Conversation[]>;
 	readonly saveProject: (project: Project) => Promise<void>;
-	readonly settings: () => Promise<{ model: string }>;
+	readonly settings: () => Promise<{ model: string; timeZone?: string }>;
 	readonly connections: () => Promise<HostConfig["connections"]>;
 	readonly links: () => Promise<HostConfig["links"]>;
 	/** The server's link storage, which the host's MCP fetch shares. */
@@ -202,10 +202,17 @@ export class ServerAgent {
 			hostSignature(this.deps.storage),
 			this.deps.settings(),
 		]);
-		const config: HostConfig = { connections, links, model: settings.model, workspace: signature };
+		const config: HostConfig = {
+			connections,
+			links,
+			model: settings.model,
+			timeZone: settings.timeZone ?? "UTC",
+			workspace: signature,
+		};
 		const key = JSON.stringify({
 			host: HOST_VERSION,
 			deploy: this.deps.env.CF_VERSION?.id ?? "",
+			timeZone: config.timeZone,
 			connections: connections.map((entry) => entry.integrationID + ":" + entry.method + ":" + entry.key),
 			links: links.map((entry) =>
 				[entry.id, entry.url, entry.token ?? "", entry.enabled === false ? "off" : "on", entry.header ?? "", entry.prefix ?? ""].join(":"),

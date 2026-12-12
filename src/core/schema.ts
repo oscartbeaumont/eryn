@@ -219,6 +219,8 @@ export const ServerSettingsSchema = Schema.Struct({
 	name: Schema.String,
 	ownerId: Schema.String,
 	model: Schema.String,
+	/** The person's timezone, used for dates, schedules, and the agent's local time. */
+	timeZone: Schema.optional(Schema.String),
 	createdAt: Schema.Finite,
 	updatedAt: Schema.Finite,
 });

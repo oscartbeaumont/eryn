@@ -482,6 +482,22 @@ export function control(env: Env, background: Background = (work) => void work.c
 			return server;
 		}),
 
+		/** Delete a server and every registry row that points at it. Only its owner may. */
+		deleteServer: guard("deleteServer", async (userId: string, serverId: string): Promise<void> => {
+			const db = await database(env);
+			const removed = await db
+				.prepare("DELETE FROM server WHERE id = ? AND owner_id = ? RETURNING id")
+				.bind(serverId, userId)
+				.first<{ id: string }>();
+
+			if (!removed) throw botError("Only the owner can delete this server.");
+
+			await db.batch([
+				db.prepare("DELETE FROM server_member WHERE server_id = ?").bind(serverId),
+				db.prepare("DELETE FROM discord_guild WHERE server_id = ?").bind(serverId),
+			]);
+		}),
+
 		/** Every server the user owns or is a member of. */
 		listServers: guard("listServers", listServers),
 

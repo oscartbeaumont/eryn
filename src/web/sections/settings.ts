@@ -1,34 +1,36 @@
-/** The settings section: the server's name, identifiers, workspace, and OpenCode config. */
+/** The settings section: the server's name, identifiers, timezone, workspace, and OpenCode config. */
 
+import { control } from "../../control/index.ts";
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import { alert, card } from "../components.ts";
+import { alert, card, timezoneField } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
+import { publicId } from "../slug.ts";
 import { experiments as experimentsPanel } from "./experiments.ts";
 import { base, masthead } from "./shared.ts";
 import type { ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
-/** The server id, read-only. */
+/** The server identifier, read-only. */
 const idField = (data: ServerPageData): Markup =>
-	h`<div class="field"><div class="label">Server id</div><span class="code-block">${data.id}</span></div>`;
+	h`<div class="field"><div class="label">Server Identifier</div><span class="code-block">${publicId(data.id)}</span></div>`;
 
-/** The name and id, with the name editable by admins. */
+/** The identifier, name and timezone, editable by admins. */
 function generalCard(data: ServerPageData): Markup {
 	if (!data.viewer.admin) {
 		return card({
 			title: "General",
-			body: h`<div class="form-grid"><div class="field"><div class="label">Server name</div><div>${data.name}</div><p class="hint">Only an admin can rename this server.</p></div>${idField(data)}</div>`,
+			body: h`<div class="form-grid">${idField(data)}<div class="field"><div class="label">Server name</div><div>${data.name}</div><p class="hint">Only an admin can rename this server.</p></div>${timezoneField({ value: data.timeZone, editable: false })}</div>`,
 		});
 	}
 
-	const form = h`<form id="rename-form" method="post" action="${base(data)}/rename" class="form-grid"><div class="field"><label class="label" for="name">Server name</label><input class="input" id="name" name="name" value="${data.name}" required maxlength="80"></div>${idField(data)}</form>`;
+	const form = h`<form id="rename-form" method="post" action="${base(data)}/rename" class="form-grid">${idField(data)}<div class="field"><label class="label" for="name">Server name</label><input class="input" id="name" name="name" value="${data.name}" required maxlength="80"></div>${timezoneField({ value: data.timeZone })}</form>`;
 
 	return card({
 		title: "General",
 		body: form,
-		footer: h`<button class="btn btn-primary" type="submit" form="rename-form">Save name</button>`,
+		footer: h`<button class="btn btn-primary" type="submit" form="rename-form">${icon("check")} Save</button>`,
 	});
 }
 
@@ -64,14 +66,19 @@ function experimentalCard(data: ServerPageData): Markup {
 
 /** Destructive controls, kept apart from everything else. */
 function dangerCard(data: ServerPageData): Markup {
-	return h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">The server's shared files and conversation workspaces live in durable storage. Resetting removes every file and restores the seeded defaults. Credentials and conversation history are kept.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/reset"><button class="btn btn-danger" type="submit">${icon("refresh")} Reset files</button></form></div></section>`;
+	const reset = h`<div class="stack-sm"><div class="row-main"><div class="row-title">Reset files</div><div class="row-sub">Remove every file in the server's shared workspace and restore the seeded defaults. Credentials and conversation history are kept.</div></div><form method="post" action="${base(data)}/reset"><button class="btn btn-danger" type="submit">${icon("refresh")} Reset files</button></form></div>`;
+	const remove = data.viewer.owner
+		? h`<details class="disclosure"><summary>${icon("chevron-right")} Delete this server</summary><div class="disclosure-body"><p class="hint">This removes the server, its workspace, conversations, and connections for everyone. Type <strong>${data.name}</strong> to confirm.</p><form method="post" action="${base(data)}/delete" class="form-grid"><div class="field field-narrow"><label class="label" for="deleteConfirm">Server name</label><input class="input" id="deleteConfirm" name="confirm" required autocomplete="off" spellcheck="false"></div><div class="form-actions"><button class="btn btn-danger" type="submit">${icon("trash")} Delete server</button></div></form></div></details>`
+		: h`<p class="hint">Only the server's owner can delete it.</p>`;
+
+	return h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">These actions affect the whole server.</div></div></div><div class="panel-body"><div class="stack">${reset}<div class="divider"></div>${remove}</div></div></section>`;
 }
 
 export function settings(data: ServerPageData): Markup {
 	return h`<div class="page-enter stack">${masthead({
 		title: "Settings",
-		description: "The server's name and the OpenCode config behind this agent.",
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${generalCard(data)}${experimentalCard(data)}${configCard(data)}${data.viewer.admin ? dangerCard(data) : ""}</div>`;
+		description: "The server's name, timezone, and the OpenCode config behind this agent.",
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${generalCard(data)}${configCard(data)}${data.viewer.admin ? dangerCard(data) : ""}${experimentalCard(data)}</div>`;
 }
 
 export async function load({ target }: SectionScope): Promise<SectionData> {
@@ -85,7 +92,9 @@ export async function load({ target }: SectionScope): Promise<SectionData> {
 
 export const actions: ActionMap = {
 	rename: async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).rename(field(fields, "name"));
+		const timeZone = "timeZone" in fields ? field(fields, "timeZone") : undefined;
+
+		await fromWorker(env, origin).server(id).rename(field(fields, "name"), timeZone);
 
 		return { ok: "Saved." };
 	},
@@ -93,6 +102,13 @@ export const actions: ActionMap = {
 		await fromWorker(env, origin).server(id).reset();
 
 		return { ok: "Files reset." };
+	},
+	delete: async ({ env, id, origin, fields, user, access }) => {
+		if (!access.owner) throw botError("Only the owner can delete this server.");
+		await fromWorker(env, origin).server(id).destroy(field(fields, "confirm"));
+		await control(env).deleteServer(user.id, id);
+
+		return { redirect: "/console" };
 	},
 	"configuration/save": async ({ env, id, origin, fields }) => {
 		const raw = field(fields, "config");

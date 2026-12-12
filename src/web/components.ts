@@ -86,14 +86,6 @@ export function backLink(href: string, label: string): Markup {
 	return h`<a class="page-back" href="${href}">${icon("arrow-right", "flip")} ${label}</a>`;
 }
 
-/** A breadcrumb trail above a nested page's title. The last item is the current page. */
-export function breadcrumbs(items: ReadonlyArray<{ readonly label: string; readonly href?: string }>): Markup {
-	return h`<nav class="crumbs" aria-label="Breadcrumb">${items.map(
-		(item, index) =>
-			h`${index ? raw('<span class="crumb-slash" aria-hidden="true">/</span>') : ""}${item.href ? h`<a href="${item.href}">${item.label}</a>` : h`<span class="crumb-current" aria-current="page">${item.label}</span>`}`,
-	)}</nav>`;
-}
-
 /** The standard page masthead: title, supporting copy, and actions on the right. */
 export function pageHeader(input: {
 	eyebrow?: string;
@@ -104,6 +96,26 @@ export function pageHeader(input: {
 	meta?: Markup;
 }): Markup {
 	return h`<header data-slot="page-header" class="page-header"><div class="page-header-body">${input.back ?? ""}${input.eyebrow ? h`<div class="eyebrow">${input.eyebrow}</div>` : ""}<h1 data-slot="page-title">${input.title}</h1>${input.description ? h`<p data-slot="page-description" class="lede">${input.description}</p>` : ""}${input.meta ? h`<div class="meta">${input.meta}</div>` : ""}</div>${input.actions ? h`<div data-slot="page-actions" class="page-actions">${input.actions}</div>` : ""}</header>`;
+}
+
+/**
+ * The timezone picker. Browsers know the IANA names, so the options are built
+ * on the page; the create flow starts at the person's own timezone.
+ */
+const TIMEZONE_SCRIPT = raw(
+	String.raw`<script>(function(){const input=document.getElementById("timeZone");const list=document.getElementById("timeZone-options");if(list&&Intl.supportedValuesOf){list.innerHTML=Intl.supportedValuesOf("timeZone").map(function(zone){return "<option value=\"" + zone + "\">";}).join("");}if(input&&input.dataset.defaultTimezone==="true"){try{input.value=Intl.DateTimeFormat().resolvedOptions().timeZone||input.value;}catch(error){}}})();</script>`,
+);
+
+export function timezoneField(input: {
+	readonly value: string;
+	readonly editable?: boolean;
+	readonly defaultToBrowser?: boolean;
+}): Markup {
+	if (input.editable === false) {
+		return h`<div class="field"><div class="label">Timezone</div><div>${input.value}</div></div>`;
+	}
+
+	return h`<div class="field"><label class="label" for="timeZone">Timezone</label><input class="input" id="timeZone" name="timeZone" value="${input.value}" list="timeZone-options" autocomplete="off" spellcheck="false" required${input.defaultToBrowser ? raw(' data-default-timezone="true"') : ""}><datalist id="timeZone-options"></datalist><p class="hint">Used for dates, schedules, and what the agent treats as local time.</p></div>${TIMEZONE_SCRIPT}`;
 }
 
 /** A card: optional header/action, a body, and an optional footer. */

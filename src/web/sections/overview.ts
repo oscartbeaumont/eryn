@@ -5,6 +5,7 @@ import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
+import { publicId } from "../slug.ts";
 import { automationsCard } from "./automations.ts";
 import { conversationRows, masthead, panel, stat } from "./shared.ts";
 import type { SectionData, SectionScope, ServerPageData } from "./shared.ts";
@@ -45,7 +46,7 @@ function memberOverview(data: ServerPageData): Markup {
 	const connectionRows = personal.length
 		? h`<div class="rows">${personal.map(
 				(connection) =>
-					h`<a class="row row-link" href="${connectionsHref}/${encodeURIComponent(connection.id)}"><span class="mark">${icon("link")}</span><div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${badge("Personal", "info")}</div><div class="row-sub">${connection.summary}</div></div>${icon("arrow-right", "row-arrow")}</a>`,
+					h`<a class="row row-link" href="${connectionsHref}/${encodeURIComponent(publicId(connection.id))}"><span class="mark">${icon("link")}</span><div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${badge("Personal", "info")}</div><div class="row-sub">${connection.summary}</div></div>${icon("arrow-right", "row-arrow")}</a>`,
 			)}</div>`
 		: h`<div class="panel-body">${emptyState({
 				icon: "link",

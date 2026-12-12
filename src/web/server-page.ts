@@ -28,6 +28,16 @@ const RENDERERS: Record<ServerSection, (data: ServerPageData) => Markup> = {
 	settings,
 };
 
+/** The nested page's name, shown after the server in the topbar. */
+function detailLabel(data: ServerPageData): string | undefined {
+	if (data.connection) return data.connection.discord?.guildName ?? data.connection.name;
+	if (data.mcpDetail) return data.mcpDetail.link.title ?? humanize(data.mcpDetail.link.name);
+
+	// Add and connect pages use the back button for context; repeating their
+	// title in the topbar would crowd the same information twice.
+	return undefined;
+}
+
 export function serverPage(data: ServerPageData): Response {
 	const oauthCheckUrl = data.oauth
 		? base(data) +
@@ -49,6 +59,7 @@ export function serverPage(data: ServerPageData): Response {
 		email: data.email,
 		server: { id: data.id, name: data.name, admin: data.viewer.admin },
 		section: data.section,
+		detail: detailLabel(data),
 		content: RENDERERS[data.section](data),
 		refresh: data.oauth ? 5 : undefined,
 		refreshUrl: data.oauth ? oauthCheckUrl : undefined,

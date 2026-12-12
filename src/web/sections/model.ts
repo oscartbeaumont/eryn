@@ -131,15 +131,10 @@ function connectPage(data: ServerPageData, id: string): Markup {
 		.filter((method) => method.type === "oauth")
 		.sort((left, right) => Number(/device|headless|code/i.test(right.label)) - Number(/device|headless|code/i.test(left.label)));
 	const key = methods.find((method) => method.type === "key");
-	const trail = [
-		{ label: "Connect a provider", href: base(data) + "/inference" },
-		{ label: name },
-	];
-
 	if (!data.viewer.admin) {
 		return detailShell(
 			data,
-			{ section: "inference", title: "Connect " + name, trail },
+			{ section: "inference", title: "Connect " + name },
 			alert("info", "Only an admin can connect a provider."),
 		);
 	}
@@ -162,7 +157,6 @@ function connectPage(data: ServerPageData, id: string): Markup {
 			description: provider
 				? "Sign in, then choose one of its models on the Inference page."
 				: "Eryn does not know this provider. Check the id, or connect it with a key.",
-			trail,
 		},
 		h`${oauthCard(data)}${card({ body })}`,
 	);

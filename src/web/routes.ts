@@ -4,6 +4,7 @@ import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
 import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
 import { control } from "../control/index.ts";
+import { isTimeZone } from "../core/timezone.ts";
 import { describeError } from "../errors.ts";
 import {
 	belongsToServer,
@@ -18,6 +19,7 @@ import {
 	sessionId,
 } from "../platform/clients.ts";
 import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } from "./pages.ts";
+import { publicId } from "./slug.ts";
 import type { ServerSection } from "./pages.ts";
 import { actions as automationActions } from "./sections/automations.ts";
 import {
@@ -67,7 +69,7 @@ function withMessage(location: string, key: "ok" | "error", message: string): st
 function returnPath(id: string, value: string | undefined): string | undefined {
 	if (!value) return undefined;
 
-	const prefix = "/console/servers/" + encodeURIComponent(id) + "/";
+	const prefix = "/console/servers/" + encodeURIComponent(publicId(id)) + "/";
 
 	if (!value.startsWith(prefix)) return undefined;
 	if (value.includes("//") || value.includes("\\") || value.includes(":")) return undefined;
@@ -142,9 +144,12 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 
 	if (path.startsWith("/console/servers/")) {
 		const parts = path.slice("/console/servers/".length).split("/");
-		const id = parts[0] ?? "";
+		const segment = decodeURIComponent(parts[0] ?? "");
+		// The path already says "servers", so links omit the id's srv_ prefix.
+		// Old links that still carry it resolve too.
+		const id = segment.startsWith("srv_") ? segment : "srv_" + segment;
 
-		if (!id) return redirect("/console");
+		if (!segment) return redirect("/console");
 
 		if (parts.length === 1 && request.method === "GET") {
 			return await serverSettings(request, env, id, "overview");
@@ -301,6 +306,13 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
 	return dashboardPage({ email: user.email, servers: summaries });
 }
 
+/** Cloudflare reports the browser's timezone when the plan provides it. */
+function browserTimeZone(request: Request): string | undefined {
+	const zone = (request as Request & { readonly cf?: { readonly timezone?: string } }).cf?.timezone;
+
+	return zone && isTimeZone(zone) ? zone : undefined;
+}
+
 async function newServer(request: Request, env: Env): Promise<Response> {
 	const user = await currentUser(env, request);
 
@@ -308,6 +320,7 @@ async function newServer(request: Request, env: Env): Promise<Response> {
 
 	return newServerPage({
 		email: user.email,
+		timeZone: browserTimeZone(request),
 		error: new URL(request.url).searchParams.get("error") ?? undefined,
 	});
 }
@@ -317,7 +330,13 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
-	const name = field(await formFields(request), "name").trim() || "My agent";
+	const fields = await formFields(request);
+	const name = field(fields, "name").trim() || "My agent";
+	const timeZone = field(fields, "timeZone").trim() || browserTimeZone(request) || "UTC";
+
+	if (!isTimeZone(timeZone)) {
+		return redirect("/console/new?error=" + encodeURIComponent("Choose a valid timezone."));
+	}
 	const created = await control(env)
 		.createServer(user.id, name)
 		.catch(() => undefined);
@@ -329,7 +348,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 	ctx.waitUntil(capture(env, "server_created", {}, { serverId: created.id }));
 	await fromWorker(env, new URL(request.url).origin)
 		.server(created.id)
-		.init(created.id, created.name, user.id, user.email)
+		.init(created.id, created.name, user.id, user.email, timeZone)
 		.catch((error: unknown) => log("web", "could not initialise " + created.id + ": " + describeError(error)));
 
 	return redirect(serverUrl(created.id));
@@ -390,6 +409,7 @@ async function serverSettings(
 		id,
 		name: current.server.name,
 		model: current.server.model,
+		timeZone: current.server.timeZone ?? "UTC",
 		experiments,
 		ready: current.ready,
 		conversations: sectionData.conversations ?? [],
@@ -542,7 +562,14 @@ function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("access/")) return "permissions";
 	if (action.startsWith("experiments/")) return "settings";
 	if (action.startsWith("automations/")) return "overview";
-	if (action.startsWith("configuration/") || action === "rename" || action === "reset") return "settings";
+	if (
+		action.startsWith("configuration/") ||
+		action === "rename" ||
+		action === "reset" ||
+		action === "delete"
+	) {
+		return "settings";
+	}
 
 	return "overview";
 }

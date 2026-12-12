@@ -36,7 +36,6 @@ function memoryStore(initial?: ExperimentSettings): RecordStore {
 
 function settings(enabledBy: string, enabled = true): ExperimentSettings {
 	return {
-		timeZone: "Australia/Sydney",
 		replyGate: { enabled, threshold: 0.75 },
 		fastTools: { enabled, threshold: 0.6 },
 		enabledBy,
@@ -54,21 +53,31 @@ test("the allowlist is comma-separated and case-insensitive", () => {
 });
 
 test("no saved settings leaves both experiments off", async () => {
-	const state = await experimentState(envWith("oscar@example.com"), memoryStore());
+	const state = await experimentState(envWith("oscar@example.com"), memoryStore(), "Australia/Sydney");
 
 	assert.equal(state.replyGate.enabled, false);
 	assert.equal(state.fastTools.enabled, false);
+	assert.equal(state.timeZone, "Australia/Sydney");
 });
 
 test("saved settings run only while their account is on the allowlist", async () => {
-	const allowed = await experimentState(envWith("oscar@example.com"), memoryStore(settings("oscar@example.com")));
+	const allowed = await experimentState(
+		envWith("oscar@example.com"),
+		memoryStore(settings("oscar@example.com")),
+		"Australia/Sydney",
+	);
 	assert.equal(allowed.replyGate.enabled, true);
 	assert.equal(allowed.fastTools.enabled, true);
 	assert.equal(allowed.timeZone, "Australia/Sydney");
 
-	const removed = await experimentState(envWith("sam@example.com"), memoryStore(settings("oscar@example.com")));
+	const removed = await experimentState(
+		envWith("sam@example.com"),
+		memoryStore(settings("oscar@example.com")),
+		"America/New_York",
+	);
 	assert.equal(removed.replyGate.enabled, false);
 	assert.equal(removed.fastTools.enabled, false);
+	assert.equal(removed.timeZone, "America/New_York");
 });
 
 test("the console sees defaults for an allowed account and nothing for others", async () => {
@@ -84,7 +93,6 @@ test("the console sees defaults for an allowed account and nothing for others", 
 test("saving refuses an account outside the flag", async () => {
 	await assert.rejects(() =>
 		saveExperimentSettings(envWith("oscar@example.com"), memoryStore(), "sam@example.com", {
-			timeZone: "UTC",
 			replyGateEnabled: true,
 			replyGateThreshold: 0.75,
 			fastToolsEnabled: true,
@@ -97,7 +105,6 @@ test("saving clamps thresholds and records the allowlisted account", async () =>
 	const store = memoryStore();
 
 	await saveExperimentSettings(envWith("oscar@example.com"), store, "Oscar@Example.com", {
-		timeZone: "Australia/Sydney",
 		replyGateEnabled: true,
 		replyGateThreshold: 2,
 		fastToolsEnabled: false,

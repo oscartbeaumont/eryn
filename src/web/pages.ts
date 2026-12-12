@@ -6,11 +6,12 @@
  * a redirect to the page that shows the result.
  */
 
-import { alert, backLink, badge, emptyState, pageHeader, tabs } from "./components.ts";
+import { alert, backLink, badge, emptyState, pageHeader, tabs, timezoneField } from "./components.ts";
 import { brandIcon, icon } from "./icons.ts";
 import type { IconName } from "./icons.ts";
 import { escapeHtml, h, raw } from "./markup.ts";
 import type { Markup } from "./markup.ts";
+import { publicId } from "./slug.ts";
 import { CONSOLE_CSS } from "./styles.ts";
 
 export { alert, badge, emptyState, escapeHtml };
@@ -39,7 +40,7 @@ export function sectionLabel(section: ServerSection): string {
 }
 
 export function serverHref(id: string, section: ServerSection = "overview"): string {
-	const base = "/console/servers/" + encodeURIComponent(id);
+	const base = "/console/servers/" + encodeURIComponent(publicId(id));
 
 	return section === "overview" ? base : base + "/" + section;
 }
@@ -137,6 +138,8 @@ export interface AppShellInput {
 	/** The server whose console is open; absent on the server list. */
 	readonly server?: ShellServer & { readonly admin: boolean };
 	readonly section?: ServerSection;
+	/** The nested page open below the section, shown after the server in the topbar. */
+	readonly detail?: string;
 }
 
 /**
@@ -150,10 +153,14 @@ const TAB_SCROLL =
 export function appShell(input: AppShellInput): Response {
 	const { server } = input;
 	const current = input.section ?? "overview";
-	// Inside a server the header carries the breadcrumb, logo then server, and
-	// the section tabs as a second row, so both stay in reach while scrolling.
+	// Inside a server the header carries the breadcrumb, logo, server and the
+	// nested page, with the section tabs as a second row, so both stay in reach
+	// while scrolling. A nested page gets its own back button in the content.
+	const detail = input.detail
+		? h`<span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-current truncate" title="${input.detail}">${input.detail}</span>`
+		: "";
 	const crumb = server
-		? h`<nav class="site-crumbs" aria-label="Breadcrumb"><span class="crumb-sep" aria-hidden="true">/</span><a class="crumb-server" href="${serverHref(server.id)}" title="${server.name}"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><span class="server-name truncate">${server.name}</span></a><span class="server-meta mono truncate">${server.id}</span></nav>`
+		? h`<nav class="site-crumbs" aria-label="Breadcrumb"><span class="crumb-sep" aria-hidden="true">/</span><a class="crumb-server" href="${serverHref(server.id)}" title="${server.name}"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><span class="server-name truncate">${server.name}</span></a><span class="server-meta mono truncate">${publicId(server.id)}</span>${detail}</nav>`
 		: "";
 	const sectionTabs = server
 		? h`<div class="site-tabs">${tabs({
@@ -278,13 +285,6 @@ function connectionMarks(server: ServerSummary): Markup {
 	})}</span>`;
 }
 
-/** Whether a server's agent is running now. An asleep server wakes on its next message. */
-function awakeDot(ready: boolean | undefined): Markup {
-	const label = ready ? "Awake" : "Asleep, wakes on the next message";
-
-	return h`<span class="dot ${ready ? "dot-success" : "dot-neutral"} awake-dot" title="${label}"><span class="sr-only">${label}</span></span>`;
-}
-
 export function dashboardPage(input: {
 	readonly email: string;
 	readonly servers: readonly ServerSummary[];
@@ -294,7 +294,7 @@ export function dashboardPage(input: {
 	const serverRows = count
 		? input.servers.map(
 				(server) =>
-					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${awakeDot(server.ready)}</span><span class="row-sub">${serverSummary(server)}</span></span><span class="row-actions">${connectionMarks(server)}</span>${icon("arrow-right", "row-arrow")}</a>`,
+					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span></span><span class="row-sub">${serverSummary(server)}</span></span><span class="row-actions">${connectionMarks(server)}</span>${icon("arrow-right", "row-arrow")}</a>`,
 			)
 		: emptyState({
 				icon: "servers",
@@ -312,8 +312,12 @@ export function dashboardPage(input: {
 }
 
 /** The create-server form, away from the dashboard list. */
-export function newServerPage(input: { readonly email: string; readonly error?: string }): Response {
-	const content = h`<div class="page-enter stack page-narrow">${backLink("/console", "Servers")}<header class="page-header"><div class="page-header-body"><h1>New server</h1><p class="lede">Create a new server running OpenCode. Name it now and configure everything else later.</p></div></header>${input.error ? alert("destructive", input.error) : ""}<form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form></div>`;
+export function newServerPage(input: {
+	readonly email: string;
+	readonly timeZone?: string;
+	readonly error?: string;
+}): Response {
+	const content = h`<div class="page-enter stack page-narrow">${backLink("/console", "Servers")}<header class="page-header"><div class="page-header-body"><h1>New server</h1><p class="lede">Create a new server running OpenCode. Name it now and configure everything else later.</p></div></header>${input.error ? alert("destructive", input.error) : ""}<form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus></div>${timezoneField({ value: input.timeZone ?? "UTC", defaultToBrowser: true })}<div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form></div>`;
 
 	return appShell({ title: "New server", email: input.email, content });
 }

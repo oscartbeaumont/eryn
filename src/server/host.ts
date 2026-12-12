@@ -43,6 +43,8 @@ export interface HostConfig {
 	readonly connections: readonly ProviderConnection[];
 	readonly model: string;
 	readonly links: readonly McpLink[];
+	/** The server's timezone, supplied to the agent as part of its instructions. */
+	readonly timeZone: string;
 	readonly workspace: string;
 }
 
@@ -176,6 +178,7 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 
 				return await channelInstructions(storage, channelId);
 			},
+			() => config.timeZone,
 		),
 	];
 

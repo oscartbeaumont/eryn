@@ -318,6 +318,11 @@ export class Hub extends RpcObject {
 	// --- Policy and turn context ----------------------------------------------
 
 	/** The access policy. Hub owns it because every inbound message is checked here. */
+	/** Delete this server's messaging state when the server itself is deleted. */
+	async destroy(): Promise<void> {
+		await this.ctx.storage.deleteAll();
+	}
+
 	async policy(): Promise<AccessPolicy> {
 		return (await this.store.plain(KEYS.policy, AccessPolicySchema)) ?? defaultPolicy();
 	}

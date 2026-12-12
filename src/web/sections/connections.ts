@@ -12,6 +12,7 @@ import type { BrandName } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { option, serverHref } from "../pages.ts";
+import { publicId } from "../slug.ts";
 import { discordAccessCard } from "./members.ts";
 import { conversationRules } from "./roles.ts";
 import { base, detailShell, masthead, panel, providerBadge, providerMark, providerName } from "./shared.ts";
@@ -130,7 +131,7 @@ function canChange(data: ServerPageData, connection: ConnectionView): boolean {
 }
 
 function detailPath(data: ServerPageData, connection: ConnectionView): string {
-	return base(data) + "/connections/" + encodeURIComponent(connection.id);
+	return base(data) + "/connections/" + encodeURIComponent(publicId(connection.id));
 }
 
 /** The connection's name, with a Discord note beside it when it has one. */
@@ -222,9 +223,6 @@ function connectionNew(data: ServerPageData): Markup {
 	}
 
 	const title = type === "discord" ? "Add Discord" : type === "imessage" ? "Add iMessage" : type === "mcp" ? "Add MCP trigger" : type === "webhook" ? "Add webhook" : "Add connection";
-	const trail = type
-		? [{ label: "Add connection", href: base(data) + "/connections/new" }, { label: title }]
-		: [{ label: "Add connection" }];
 
 	return detailShell(
 		data,
@@ -232,7 +230,6 @@ function connectionNew(data: ServerPageData): Markup {
 			section: "connections",
 			title,
 			description: type ? "Configure the new connection before it starts receiving." : "Choose what to connect to this server.",
-			trail,
 		},
 		body,
 	);
@@ -473,7 +470,6 @@ function connectionDetail(data: ServerPageData): Markup {
 			title,
 			description,
 			meta,
-			trail: [{ label: title }],
 			actions: editable && connection.kind === "discord" && guildId
 				? h`<a class="btn btn-outline btn-sm" href="https://discord.com/channels/${guildId}" target="_blank" rel="noreferrer">${icon("external")} Open Discord</a>`
 				: undefined,
@@ -501,7 +497,9 @@ export async function load({ target, status, options }: SectionScope): Promise<S
 		status,
 	]);
 	const connection = options.connectionId
-		? current.connections.find((entry) => entry.id === options.connectionId)
+		? current.connections.find(
+				(entry) => entry.id === options.connectionId || publicId(entry.id) === options.connectionId,
+			)
 		: undefined;
 
 	return {
@@ -548,7 +546,7 @@ export const actions: ActionMap = {
 
 		return {
 			ok: kind === "webhook" ? "Webhook created." : "MCP trigger created.",
-			redirect: base({ id } as ServerPageData) + "/connections/" + encodeURIComponent(trigger.id),
+			redirect: base({ id } as ServerPageData) + "/connections/" + encodeURIComponent(publicId(trigger.id)),
 		};
 	},
 	"connections/trigger/remove": async (input) => {
