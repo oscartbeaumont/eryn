@@ -7,7 +7,7 @@
  */
 
 import { alert, backLink, badge, card, emptyState, pageHeader, statTile, tabs } from "./components.ts";
-import { icon } from "./icons.ts";
+import { brandIcon, icon } from "./icons.ts";
 import type { IconName } from "./icons.ts";
 import { escapeHtml, h, raw } from "./markup.ts";
 import type { Markup } from "./markup.ts";
@@ -237,6 +237,7 @@ export interface ServerSummary {
 	readonly discord?: number;
 	readonly imessage?: number;
 	readonly mcp?: number;
+	readonly webhook?: number;
 }
 
 function serverSummary(server: ServerSummary): string {
@@ -248,26 +249,45 @@ function serverSummary(server: ServerSummary): string {
 	return parts.join(" · ");
 }
 
+/** The connection kinds a server has, as small brand marks. */
+function connectionMarks(server: ServerSummary): Markup {
+	const kinds = [
+		["discord", server.discord, "Discord"],
+		["imessage", server.imessage, "iMessage"],
+		["mcp", server.mcp, "MCP trigger"],
+		["webhook", server.webhook, "Webhook"],
+	] as const;
+	const present = kinds.filter(([, count]) => (count ?? 0) > 0);
+
+	if (present.length === 0) return h`<span class="row-meta">No connections</span>`;
+
+	return h`<span class="marks">${present.map(([kind, count, label]) => {
+		const title = (count ?? 0) + " " + label + ((count ?? 0) === 1 ? "" : "s");
+
+		return h`<span class="mark mark-sm mark-${kind}" title="${title}"><span class="sr-only">${title}</span>${brandIcon(kind)}</span>`;
+	})}</span>`;
+}
+
+/** Whether a server's agent is running now. An asleep server wakes on its next message. */
+function awakeDot(ready: boolean | undefined): Markup {
+	const label = ready ? "Awake" : "Asleep, wakes on the next message";
+
+	return h`<span class="dot ${ready ? "dot-success" : "dot-neutral"} awake-dot" title="${label}"><span class="sr-only">${label}</span></span>`;
+}
+
 export function dashboardPage(input: {
 	readonly email: string;
 	readonly servers: readonly ServerSummary[];
 	readonly error?: string;
 }): Response {
 	const count = input.servers.length;
-	const running = input.servers.filter((server) => server.ready).length;
 	const conversations = input.servers.reduce((total, server) => total + (server.conversations ?? 0), 0);
 	const connections = input.servers.reduce((total, server) => total + (server.connections ?? 0), 0);
 	const serverRows = count
-		? input.servers.map((server) => {
-				const summary = serverSummary(server);
-				const kinds = [
-					server.discord ? server.discord + " Discord" : undefined,
-					server.imessage ? server.imessage + " iMessage" : undefined,
-					server.mcp ? server.mcp + " MCP" : undefined,
-				].filter((part): part is string => part !== undefined);
-
-				return h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${server.ready ? badge("Running", "success", true) : badge("Idle")}</span><span class="row-sub">${summary || "No conversations or connections yet"}${kinds.length ? " · " + kinds.join(", ") : ""}</span></span><span class="row-actions"><span class="code-chip">${server.model ?? "No model"}</span></span>${icon("arrow-right", "row-arrow")}</a>`;
-			})
+		? input.servers.map(
+				(server) =>
+					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${awakeDot(server.ready)}</span><span class="row-sub">${serverSummary(server) || "No conversations yet"}</span></span><span class="row-actions">${connectionMarks(server)}</span>${icon("arrow-right", "row-arrow")}</a>`,
+			)
 		: emptyState({
 				icon: "servers",
 				title: "No servers yet",
@@ -277,8 +297,8 @@ export function dashboardPage(input: {
 	const content = h`<div class="page-enter stack">${pageHeader({
 		title: "Servers",
 		description: "Each server is one agent with its own workspace, inference, and connections.",
-		actions: h`<a class="btn btn-outline" href="/console/account">${icon("users")} Account</a><a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
-	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count, hint: count === 1 ? "One agent" : "Across your account" })}${statTile({ label: "Running", value: running, hint: running ? "Hosts warm" : "All idle" })}${statTile({ label: "Conversations", value: conversations, hint: "Where the agent can talk" })}${statTile({ label: "Connections", value: connections, hint: "Discord, iMessage, MCP" })}</div>` : ""}${count ? h`<section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
+		actions: h`<a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
+	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count })}${statTile({ label: "Conversations", value: conversations })}${statTile({ label: "Connections", value: connections })}</div><section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
 
 	return appShell({ title: "Servers", email: input.email, content });
 }
