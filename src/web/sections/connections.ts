@@ -20,12 +20,13 @@ import type { ActionInput, ActionMap, SectionData, SectionScope, ServerPageData 
 function connectionKindBadge(kind: ConnectionView["kind"]): Markup {
 	if (kind === "discord") return badge("Discord", "info");
 	if (kind === "imessage") return badge("iMessage", "success");
+	if (kind === "webhook") return badge("Webhook", "warning");
 
-	return badge("Prompt URL", "default");
+	return badge("MCP trigger", "brand");
 }
 
 function connectionBrand(kind: ConnectionView["kind"]): BrandName {
-	return kind === "discord" ? "discord" : kind === "imessage" ? "imessage" : "mcp";
+	return kind;
 }
 
 function connectionMark(kind: ConnectionView["kind"]): Markup {
@@ -33,7 +34,7 @@ function connectionMark(kind: ConnectionView["kind"]): Markup {
 }
 
 function connectionKindLabel(kind: ConnectionView["kind"]): string {
-	return kind === "discord" ? "Discord" : kind === "imessage" ? "iMessage" : "Prompt URL";
+	return kind === "discord" ? "Discord" : kind === "imessage" ? "iMessage" : kind === "webhook" ? "Webhook" : "MCP trigger";
 }
 
 /** Shared connections belong to the server; personal ones belong to the person who added them. */
@@ -58,7 +59,7 @@ function defaultRoleName(data: ServerPageData): string {
 	return roleName(data, data.policy.defaultRoleId);
 }
 
-/** The owner's membership role, for a Prompt URL that speaks as them. */
+/** The owner's membership role, for a trigger that speaks as them. */
 function ownerRoleName(data: ServerPageData, connection: ConnectionView): string {
 	return roleName(
 		data,
@@ -91,7 +92,7 @@ function accessSummary(data: ServerPageData, connection: ConnectionView): string
 	const owner = ownerName(data, connection);
 
 	if (connection.scope === "personal") return "Personal · only " + owner;
-	if (connection.kind === "mcp") return "Speaks as " + owner;
+	if (connection.trigger) return "Speaks as " + owner;
 	if (connection.kind === "imessage") {
 		return "Members' linked numbers · everyone else: " + defaultRoleName(data);
 	}
@@ -125,20 +126,34 @@ function connectionList(data: ServerPageData): Markup {
 
 	return h`<div class="page-enter stack">${masthead({
 		title: "Connections",
-		description: "Where people reach this agent: Discord servers, iMessage numbers, and Prompt URLs.",
+		description: "Where this agent can be reached: Discord, iMessage, MCP triggers and webhooks.",
 		actions: h`<a class="btn btn-primary" href="${base(data)}/connections/new">${icon("plus")} Add connection</a>`,
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${rows}</div>`;
 }
 
+/** One connection type on the add page. The whole row is the link. */
 function connectionTypeRow(input: {
 	href: string;
-	brand: BrandName;
 	kind: ConnectionView["kind"];
 	name: string;
 	description: string;
-	action: string;
 }): Markup {
-	return h`<div class="row connection-row"><span class="mark mark-${input.kind}">${brandIcon(input.brand)}</span><div class="row-main"><div class="row-title"><span class="truncate">${input.name}</span></div><div class="row-sub">${input.description}</div></div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${input.href}">${input.action}</a></div></div>`;
+	return h`<a class="row row-link connection-row" href="${input.href}"><span class="mark mark-${input.kind}">${brandIcon(connectionBrand(input.kind))}</span><span class="row-main"><span class="row-title"><span class="truncate">${input.name}</span></span><span class="row-sub">${input.description}</span></span>${icon("arrow-right", "row-arrow")}</a>`;
+}
+
+/** The create form shared by MCP triggers and webhooks. */
+function triggerForm(data: ServerPageData, kind: "mcp" | "webhook"): Markup {
+	if (data.conversations.length === 0) {
+		return h`<section class="panel"><div class="panel-body">${emptyState({ icon: "message", title: "Connect a conversation first", description: "A trigger prompts an existing conversation. Add a Discord channel or iMessage number first." })}</div></section>`;
+	}
+
+	const label = connectionKindLabel(kind);
+	const meta = kind === "webhook" ? "A secret URL anything can POST to" : "An MCP endpoint for another agent";
+	const hint = kind === "webhook"
+		? "Webhooks are shared. Each POST starts a turn in this conversation that speaks as you, with your role. The body is the prompt: plain text, or JSON with a text field."
+		: "MCP triggers are shared. Another agent connects to the URL as an MCP server and its prompts speak as you, with your role.";
+
+	return h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-${kind}">${brandIcon(kind)}</span><div><div class="provider-name">${label}</div><div class="provider-meta">${meta}</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/add" class="form-grid"><input type="hidden" name="kind" value="${kind}"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" placeholder="${kind === "webhook" ? "GitHub issues" : "Laptop"}" required maxlength="80" autocomplete="off"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider)))}</select></div></div><p class="hint">${hint} Anyone with the URL can use it.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create ${kind === "webhook" ? "webhook" : "MCP trigger"}</button></div></form></div></section>`;
 }
 
 /** The Shared or Personal choice, fixed to Personal for a member who is not an admin. */
@@ -165,24 +180,22 @@ function connectionNew(data: ServerPageData): Markup {
 			: h`<section class="panel"><div class="panel-body">${emptyState({
 					icon: "shield",
 					title: "Discord is shared",
-					description: "A Discord server serves the whole team, so an admin connects it. You can add a personal iMessage number or Prompt URL instead.",
+					description: "A Discord server serves the whole team, so an admin connects it. You can add a personal iMessage number instead.",
 					action: h`<a class="btn btn-outline btn-sm" href="${base(data)}/connections/new">Choose another type</a>`,
 				})}</div></section>`;
 	} else if (type === "imessage") {
 		body = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-imessage">${brandIcon("imessage")}</span><div><div class="provider-name">iMessage</div><div class="provider-meta">A SendBlue account and number</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/imessage/add" class="form-grid"><div class="field"><label class="label" for="imessageName">Name</label><input class="input" id="imessageName" name="name" placeholder="Personal iMessage" autocomplete="off"></div>${scopeChoice(data)}<div class="field"><label class="label" for="apiKeyId">SendBlue API key id</label><input class="input" id="apiKeyId" name="apiKeyId" required autocomplete="off"></div><div class="field"><label class="label" for="apiSecret">SendBlue API secret</label><input class="input" id="apiSecret" name="apiSecret" type="password" required autocomplete="off"></div><div class="field"><label class="label" for="fromNumber">SendBlue number</label><input class="input" id="fromNumber" name="fromNumber" placeholder="+15551234567" required></div>${identityHint()}<p class="hint">The webhook URL is shown after the connection is created.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add iMessage</button></div></form></div></section>`;
-	} else if (type === "mcp") {
-		body = data.conversations.length === 0
-			? h`<section class="panel"><div class="panel-body">${emptyState({ icon: "message", title: "Connect a conversation first", description: "A Prompt URL targets an existing conversation. Add a Discord channel or iMessage number first." })}</div></section>`
-			: h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div><div class="provider-name">Prompt URL</div><div class="provider-meta">A bearer URL for another agent</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/add" class="form-grid"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" placeholder="Laptop" required maxlength="80" autocomplete="off"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider)))}</select></div></div><p class="hint">Prompt URLs are shared. The URL speaks as the person who created it, with this conversation's rules, and anyone with it can prompt the conversation.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create Prompt URL</button></div></form></div></section>`;
+	} else if (type === "mcp" || type === "webhook") {
+		body = triggerForm(data, type);
 	} else {
 		const discordNote = data.viewer.admin
 			? ""
-			: h`<div class="panel-body"><p class="hint">Discord servers are shared, so an admin adds them. You can add a personal iMessage number or Prompt URL.</p></div>`;
-		body = h`<section class="panel"><div class="rows">${data.viewer.admin ? connectionTypeRow({ href: base(data) + "/connections/new?type=discord", brand: "discord", kind: "discord", name: "Discord", description: "Connect a server the bot can see. Shared with the team.", action: "Add" }) : ""}${connectionTypeRow({ href: base(data) + "/connections/new?type=imessage", brand: "imessage", kind: "imessage", name: "iMessage", description: "Connect a SendBlue account and number.", action: "Add" })}${connectionTypeRow({ href: base(data) + "/connections/new?type=mcp", brand: "mcp", kind: "mcp", name: "Prompt URL", description: "Let another agent prompt a conversation as you.", action: "Add" })}</div>${discordNote}</section>`;
+			: h`<div class="panel-body"><p class="hint">Discord servers are shared, so an admin adds them.</p></div>`;
+		body = h`<section class="panel"><div class="rows">${data.viewer.admin ? connectionTypeRow({ href: base(data) + "/connections/new?type=discord", kind: "discord", name: "Discord", description: "A server the bot can see. Shared with the team." }) : ""}${connectionTypeRow({ href: base(data) + "/connections/new?type=imessage", kind: "imessage", name: "iMessage", description: "A SendBlue account and number." })}${connectionTypeRow({ href: base(data) + "/connections/new?type=mcp", kind: "mcp", name: "MCP trigger", description: "An MCP server URL that lets another agent prompt a conversation." })}${connectionTypeRow({ href: base(data) + "/connections/new?type=webhook", kind: "webhook", name: "Webhook", description: "A secret URL that starts a turn whenever something POSTs to it." })}</div>${discordNote}</section>`;
 	}
 
 	return h`<div class="page-enter stack">${masthead({
-		title: type === "discord" ? "Add Discord" : type === "imessage" ? "Add iMessage" : type === "mcp" ? "Add Prompt URL" : "Add connection",
+		title: type === "discord" ? "Add Discord" : type === "imessage" ? "Add iMessage" : type === "mcp" ? "Add MCP trigger" : type === "webhook" ? "Add webhook" : "Add connection",
 		description: type ? "Configure the new connection before it starts receiving." : "Choose what to connect to this server.",
 		back,
 	})}${data.error ? alert("destructive", data.error) : ""}${body}</div>`;
@@ -190,7 +203,7 @@ function connectionNew(data: ServerPageData): Markup {
 
 /** The scope select and owner line, admin-only, shared by Discord and iMessage. */
 function scopeSettings(data: ServerPageData, connection: ConnectionView, owner: string): Markup {
-	const form = data.viewer.admin && connection.kind !== "mcp"
+	const form = data.viewer.admin && !connection.trigger
 		? h`<form method="post" action="${base(data)}/connections/scope" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field field-narrow"><label class="label" for="connectionScope">Scope</label><select class="select" id="connectionScope" name="scope">${option("shared", "Shared", connection.scope === "shared")}${option("personal", "Personal", connection.scope === "personal")}</select><p class="hint">Shared: the server's connection, governed by Who can talk here. Personal: only the owner's linked identities are heard.</p></div><div class="form-actions"><button class="btn btn-outline btn-sm" type="submit">Save scope</button></div></form>`
 		: "";
 
@@ -220,7 +233,7 @@ function accessCard(data: ServerPageData, connection: ConnectionView, returnTo: 
 		const conversation = data.conversations.find((entry) => entry.channelId === connection.trigger?.channelId);
 		const target = conversation?.name ?? connection.trigger?.channelName ?? connection.trigger?.channelId ?? "the conversation";
 
-		body = h`<div class="stack-sm"><p class="hint">Anyone with the URL can prompt ${target}, and it speaks as ${owner} with their role (${ownerRoleName(data, connection)}).</p></div>`;
+		body = h`<div class="stack-sm"><p class="hint">Anyone with the URL can ${connection.kind === "webhook" ? "POST to" : "prompt"} ${target}, and it speaks as ${owner} with their role (${ownerRoleName(data, connection)}).</p></div>`;
 	}
 
 	return panel({
@@ -278,7 +291,8 @@ function conversationsCard(data: ServerPageData, connection: ConnectionView, ret
 	const empties: Record<ConnectionView["kind"], Markup> = {
 		discord: h`<div class="panel-body">${emptyState({ icon: "message", title: "No conversations yet", description: "Connect a Discord channel to give the agent a place to talk in this server." })}</div>`,
 		imessage: h`<div class="panel-body">${emptyState({ icon: "message", title: "No conversations yet", description: "Conversations appear here when someone texts this number." })}</div>`,
-		mcp: h`<div class="panel-body">${emptyState({ icon: "message", title: "No target conversation", description: "The conversation this Prompt URL points at may have been removed." })}</div>`,
+		mcp: h`<div class="panel-body">${emptyState({ icon: "message", title: "No target conversation", description: "The conversation this MCP trigger points at may have been removed." })}</div>`,
+		webhook: h`<div class="panel-body">${emptyState({ icon: "message", title: "No target conversation", description: "The conversation this webhook points at may have been removed." })}</div>`,
 	};
 	const directory = data.discordDirectories[connection.id] ?? { channels: [], roles: [] };
 	const attach = connection.kind === "discord" && data.viewer.admin
@@ -307,7 +321,7 @@ function nameForm(data: ServerPageData, connection: ConnectionView, editable: bo
 	return h`<form method="post" action="${base(data)}/connections/rename" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field field-narrow"><label class="label" for="connectionName">Name</label><input class="input" id="connectionName" name="name" value="${connection.name}" required maxlength="80"></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save name</button></div></form>`;
 }
 
-/** Provider settings: reconnect and permissions, SendBlue credentials, or the Prompt URL. */
+/** Provider settings: reconnect and permissions, SendBlue credentials, or the trigger's URL. */
 function settingsCard(data: ServerPageData, connection: ConnectionView, editable: boolean, owner: string): Markup {
 	if (connection.kind === "discord") {
 		const guildId = connection.discord?.guildId ?? "";
@@ -341,19 +355,25 @@ function settingsCard(data: ServerPageData, connection: ConnectionView, editable
 	}
 
 	const trigger = connection.trigger;
+	const label = connectionKindLabel(connection.kind);
 
 	if (!editable) {
 		return panel({
 			title: "Settings",
-			description: "The conversation this Prompt URL reaches.",
+			description: "The conversation this " + label + " reaches.",
 			body: h`<div class="stack-sm"><p class="hint">The URL is shown to its creator and to admins. Anyone with it can prompt the conversation, and it speaks as ${owner} with their role.</p></div>`,
 		});
 	}
 
+	const url = trigger?.url ?? "";
+	const urlField = connection.kind === "webhook"
+		? h`<div class="field" style="margin-top:14px"><label class="label" for="triggerUrl">Webhook URL</label><input class="input mono" id="triggerUrl" value="${url}" readonly spellcheck="false"><p class="hint">POST plain text, or JSON with a <code>text</code> field, to start a turn. It answers 202 straight away; the agent replies in the conversation if it needs to. Anyone with the URL can use it, so treat it like a password.</p><pre class="pre">curl -X POST -H 'content-type: application/json' \\\n  -d '{"text":"Summarise the latest deploy"}' \\\n  '${url}'</pre></div>`
+		: h`<div class="field" style="margin-top:14px"><label class="label" for="triggerUrl">MCP URL</label><input class="input mono" id="triggerUrl" value="${url}" readonly spellcheck="false"><p class="hint">Add this to another agent as a remote MCP server. Anyone with it can prompt this conversation, and it speaks as ${owner} with their role. Treat it like a password.</p></div>`;
+
 	return panel({
 		title: "Settings",
-		description: "The conversation this Prompt URL reaches.",
-		body: h`<div class="stack-sm"><form method="post" action="${base(data)}/connections/trigger/update" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" value="${connection.name}" required maxlength="80"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider), conversation.channelId === trigger?.channelId))}</select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save Prompt URL</button></div></form><div class="field" style="margin-top:14px"><div class="label">Prompt URL</div><label class="sr-only" for="triggerUrl">Prompt URL</label><input class="input mono" id="triggerUrl" value="${trigger?.url ?? ""}" readonly spellcheck="false"><p class="hint">A bearer URL: anyone with it can prompt this conversation, and it speaks as ${owner} with their role. Treat it like a password.</p></div></div>`,
+		description: "The conversation this " + label + " reaches.",
+		body: h`<div class="stack-sm"><form method="post" action="${base(data)}/connections/trigger/update" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" value="${connection.name}" required maxlength="80"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider), conversation.channelId === trigger?.channelId))}</select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save</button></div></form>${urlField}</div>`,
 	});
 }
 
@@ -367,7 +387,7 @@ function connectionDetail(data: ServerPageData): Markup {
 	const returnTo = detailPath(data, connection);
 	let removeLabel = "Remove connection";
 
-	if (connection.kind === "mcp") removeLabel = "Remove Prompt URL";
+	if (connection.trigger) removeLabel = "Remove " + connectionKindLabel(connection.kind);
 
 	const remove = editable
 		? h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">${connection.kind === "discord" ? "Detaches every conversation in this server and unroutes its messages." : connection.kind === "imessage" ? "Stops this number from reaching the agent. The SendBlue account is not changed." : "Revokes the URL immediately."}</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/remove"><input type="hidden" name="id" value="${connection.id}"><button class="btn btn-danger" type="submit">${icon("trash")} ${removeLabel}</button></form></div></section>`
@@ -433,22 +453,25 @@ function required(input: { readonly fields: Record<string, string> }, name: stri
 
 export const actions: ActionMap = {
 	"connections/trigger/add": async ({ env, id, origin, fields, user }) => {
-		const name = required({ fields }, "name", "Give the prompt URL a name.");
+		const kind = field(fields, "kind") === "webhook" ? "webhook" : "mcp";
+		const name = required({ fields }, "name", "Give it a name.");
+		const trigger = await fromWorker(env, origin).server(id).addTrigger(name, required({ fields }, "channelId", "Choose a conversation."), user.id, kind);
 
-		await fromWorker(env, origin).server(id).addTrigger(name, required({ fields }, "channelId", "Choose a conversation."), user.id);
-
-		return { ok: "Prompt URL created." };
+		return {
+			ok: kind === "webhook" ? "Webhook created." : "MCP trigger created.",
+			redirect: base({ id } as ServerPageData) + "/connections/" + encodeURIComponent(trigger.id),
+		};
 	},
 	"connections/trigger/remove": async (input) => {
 		const connection = await ownedConnection(input);
 
 		await fromWorker(input.env, input.origin).server(input.id).removeConnection(connection.id);
 
-		return { ok: "Prompt URL removed." };
+		return { ok: "Trigger removed." };
 	},
 	"connections/trigger/update": async (input) => {
 		const connection = await ownedConnection(input);
-		const name = required(input, "name", "Give the prompt URL a name.");
+		const name = required(input, "name", "Give it a name.");
 
 		await fromWorker(input.env, input.origin).server(input.id).updateTrigger(
 			connection.id,
@@ -456,7 +479,7 @@ export const actions: ActionMap = {
 			required(input, "channelId", "Choose a conversation."),
 		);
 
-		return { ok: "Prompt URL updated." };
+		return { ok: "Saved." };
 	},
 	"connections/attach": async ({ env, id, origin, fields, access }) => {
 		if (!access.admin) throw botError("Only an admin can add a conversation.");

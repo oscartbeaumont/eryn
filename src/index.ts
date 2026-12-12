@@ -7,8 +7,7 @@
  * forwards to a Durable Object.
  */
 
-import { Result } from "effect";
-import type { Schema } from "effect";
+import { Result, Schema } from "effect";
 import { Hex } from "effect/encoding";
 
 import { brandAsset, isBrandAsset } from "./brand.ts";
@@ -16,7 +15,7 @@ import { catalogueResponse, isCatalogueRequest } from "./catalogue.ts";
 import { configuredOrigin, INTERACTIONS_PATH, log, sessionSecret } from "./config.ts";
 import { Control } from "./control/do.ts";
 import { verify } from "./crypto.ts";
-import { toJsonObject } from "./json.ts";
+import { stringField, toJsonObject } from "./json.ts";
 import { application, applicationId, ensureEndpoint } from "./discord/application.ts";
 import type { DiscordInteraction } from "./discord/socket.ts";
 import { Gateway } from "./gateway/do.ts";
@@ -27,7 +26,7 @@ import { handleFileRequest } from "./files/routes.ts";
 import { handleMachinesRequest } from "./machines/routes.ts";
 import { handleMcp } from "./mcp/eryn.ts";
 import { mcpPage } from "./mcp/pages.ts";
-import { MCP_CALLBACK_PATH, MCP_START_PATH, MCP_TRIGGER_PATH } from "./mcp/paths.ts";
+import { MCP_CALLBACK_PATH, MCP_START_PATH, MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "./mcp/paths.ts";
 import { handleTriggerMcp } from "./mcp/trigger.ts";
 import { fromWorker } from "./platform/clients.ts";
 import { describeError } from "./errors.ts";
@@ -147,6 +146,70 @@ async function handleSendBlue(
 		return new Response(null, { status: 200 });
 	} catch {
 		return new Response(null, { status: 401 });
+	}
+}
+
+/** The most a webhook body may carry into a prompt. */
+const WEBHOOK_MAX_BYTES = 64 * 1024;
+
+/**
+ * Turn a webhook body into prompt text. JSON with a `text`, `prompt` or
+ * `message` string uses that string; any other JSON is passed through
+ * formatted, and anything else is read as plain text.
+ */
+function webhookText(body: string, contentType: string): string {
+	if (!contentType.includes("json")) return body;
+
+	try {
+		const parsed = Schema.decodeUnknownSync(Schema.Json)(JSON.parse(body));
+
+		for (const key of ["text", "prompt", "message"]) {
+			const value = stringField(parsed, key);
+
+			if (value?.trim()) return value;
+		}
+
+		return JSON.stringify(parsed, null, 2);
+	} catch {
+		return body;
+	}
+}
+
+/** `POST /webhooks/agent/<server>/<trigger>/<secret>`: prompt a conversation and return at once. */
+async function handleWebhookTrigger(request: Request, env: Env, path: string): Promise<Response> {
+	if (request.method !== "POST") {
+		return Response.json({ error: "Send a POST request." }, { status: 405, headers: { allow: "POST" } });
+	}
+
+	let parts: string[];
+
+	try {
+		parts = path.slice(WEBHOOK_TRIGGER_PATH.length).split("/").map(decodeURIComponent);
+	} catch {
+		return Response.json({ error: "Not found." }, { status: 404 });
+	}
+
+	const [serverId, triggerId, secret] = parts;
+
+	if (parts.length !== 3 || !serverId || !triggerId || !secret) return Response.json({ error: "Not found." }, { status: 404 });
+	const body = await request.text();
+
+	if (new TextEncoder().encode(body).length > WEBHOOK_MAX_BYTES) {
+		return Response.json({ error: "The body is larger than 64 KB." }, { status: 413 });
+	}
+
+	const text = webhookText(body, request.headers.get("content-type") ?? "").trim();
+
+	if (!text) return Response.json({ error: "The body is empty." }, { status: 400 });
+
+	try {
+		const accepted = await fromWorker(env, new URL(request.url).origin).server(serverId).webhookPrompt(triggerId, secret, text);
+
+		if (!accepted) return Response.json({ error: "Not found." }, { status: 404 });
+
+		return Response.json({ ok: true, status: "running" }, { status: 202 });
+	} catch (error) {
+		return Response.json({ error: describeError(error) }, { status: 400 });
 	}
 }
 
@@ -324,6 +387,8 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 
 		return await handleMcp({ env, serverId, ctx }, request);
 	}
+
+	if (path.startsWith(WEBHOOK_TRIGGER_PATH)) return await handleWebhookTrigger(request, env, path);
 
 	if (path.startsWith("/webhooks/sendblue/")) {
 		const parts = path.slice("/webhooks/sendblue/".length).split("/");

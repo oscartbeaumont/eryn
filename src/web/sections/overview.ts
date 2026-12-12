@@ -45,7 +45,7 @@ function memberOverview(data: ServerPageData): Markup {
 		: h`<div class="panel-body">${emptyState({
 				icon: "link",
 				title: "No personal connections",
-				description: "Add an iMessage number or a prompt URL that only you can reach.",
+				description: "Add an iMessage number that only you can reach.",
 				action: h`<a class="btn btn-outline btn-sm" href="${connectionsHref}/new">${icon("plus")} Add personal connection</a>`,
 			})}</div>`;
 

@@ -8,7 +8,7 @@
 import { capture } from "../analytics.ts";
 import type { AnalyticsValue } from "../analytics.ts";
 import { DEFAULT_MODEL, KEYS, configuredOrigin, log, optional } from "../config.ts";
-import { sameSecret } from "../crypto.ts";
+import { randomToken, sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
 import { builtinRoles, defaultPolicy, mayAdmin, roleFor } from "../core/policy.ts";
@@ -37,7 +37,7 @@ import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, tes
 import type { LinkStore } from "../mcp/links.ts";
 import type { ProbeOptions, ProbeResult } from "../mcp/probe.ts";
 import type { Mutable } from "../mutable.ts";
-import { MCP_TRIGGER_PATH } from "../mcp/paths.ts";
+import { MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "../mcp/paths.ts";
 import { installPlugins } from "../plugins/remote/install.ts";
 import type { PluginEntry } from "../plugins/remote/install.ts";
 import { pluginStatus } from "../plugins/remote/index.ts";
@@ -64,6 +64,7 @@ import type {
 	PendingOAuth,
 	Project,
 	PublicTrigger,
+	TriggerKind,
 	TriggerPromptResult,
 	TriggerReadResult,
 } from "./models.ts";
@@ -77,7 +78,7 @@ const BUSY_MS = 5 * 60_000;
 /** A connection as the console lists it: messaging or MCP trigger. */
 export interface ConnectionView {
 	readonly id: string;
-	readonly kind: ProviderKind | "mcp";
+	readonly kind: ProviderKind | TriggerKind;
 	readonly name: string;
 	readonly createdAt: number;
 	readonly summary: string;
@@ -112,6 +113,7 @@ export interface ServerBrief {
 	readonly discord: number;
 	readonly imessage: number;
 	readonly mcp: number;
+	readonly webhook: number;
 }
 
 /** One server the embedded host reports. */
@@ -537,7 +539,8 @@ export class Server extends RpcObject {
 			connections: connections.length + triggers.length,
 			discord: connections.filter((connection) => connection.kind === "discord").length,
 			imessage: connections.filter((connection) => connection.kind === "imessage").length,
-			mcp: triggers.length,
+			mcp: triggers.filter((trigger) => trigger.kind !== "webhook").length,
+			webhook: triggers.filter((trigger) => trigger.kind === "webhook").length,
 		};
 	}
 
@@ -1294,7 +1297,7 @@ export class Server extends RpcObject {
 	}
 
 	/** Create a trigger whose turns speak as the console user who made it. */
-	async addTrigger(name: string, channelId: string, ownerUserId: string): Promise<PublicTrigger> {
+	async addTrigger(name: string, channelId: string, ownerUserId: string, kind: TriggerKind = "mcp"): Promise<PublicTrigger> {
 		const trimmed = name.trim().slice(0, 80);
 
 		if (!trimmed) throw botError("Give the trigger a name.");
@@ -1303,7 +1306,9 @@ export class Server extends RpcObject {
 		if (!conversation) throw botError("Choose a conversation that is still attached.");
 		const record: McpTrigger = {
 			id: newId("trg"),
+			kind,
 			name: trimmed,
+			secret: kind === "webhook" ? randomToken(24) : undefined,
 			channelId,
 			ownerUserId,
 			createdAt: Date.now(),
@@ -1341,11 +1346,36 @@ export class Server extends RpcObject {
 		this.track("trigger_removed");
 	}
 
-	/** Validate a trigger URL before the MCP endpoint serves it. */
+	/** Validate a trigger URL before the MCP endpoint serves it. Webhooks are not MCP endpoints. */
 	async triggerInfo(triggerId: string): Promise<{ readonly name: string; readonly channelId: string } | undefined> {
 		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
 
-		return trigger ? { name: trigger.name, channelId: trigger.channelId } : undefined;
+		return trigger && trigger.kind !== "webhook" ? { name: trigger.name, channelId: trigger.channelId } : undefined;
+	}
+
+	/**
+	 * Start a turn from a webhook POST. It does not wait: the caller gets an
+	 * acknowledgement and the agent answers in the conversation if it needs to.
+	 */
+	async webhookPrompt(triggerId: string, secret: string, text: string): Promise<boolean> {
+		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
+
+		if (trigger?.kind !== "webhook" || !trigger.secret || !sameSecret(trigger.secret, secret)) return false;
+		const { conversation } = await this.triggerTarget(triggerId);
+
+		if (!text.trim()) throw botError("The webhook body is empty.");
+		await this.agent.trigger({
+			conversation,
+			triggerId: trigger.id,
+			triggerName: trigger.name,
+			ownerUserId: trigger.ownerUserId,
+			text,
+			wait: false,
+			kind: "webhook",
+		});
+		this.track("webhook_received");
+
+		return true;
 	}
 
 	async triggerPrompt(triggerId: string, text: string, wait: boolean): Promise<TriggerPromptResult> {
@@ -1374,12 +1404,25 @@ export class Server extends RpcObject {
 	}
 
 	private async publicTrigger(record: McpTrigger, channelName?: string): Promise<PublicTrigger> {
+		const { secret, ...rest } = record;
+
+		if (record.kind === "webhook") {
+			return {
+				...rest,
+				channelName,
+				url:
+					this.publicOrigin() +
+					WEBHOOK_TRIGGER_PATH +
+					[this.serverId, record.id, secret ?? ""].map(encodeURIComponent).join("/"),
+			};
+		}
+
 		const token = await mintTriggerToken(this.env, this.serverId, record.id);
 
 		if (!token) throw botError("SESSION_SECRET and ENCRYPTION_KEY are not configured.");
 
 		return {
-			...record,
+			...rest,
 			channelName,
 			url: this.publicOrigin() + MCP_TRIGGER_PATH + encodeURIComponent(token),
 		};
@@ -1639,7 +1682,7 @@ export class Server extends RpcObject {
 		});
 		const mcp: ConnectionView[] = triggers.map((trigger) => ({
 			id: trigger.id,
-			kind: "mcp",
+			kind: trigger.kind ?? "mcp",
 			name: trigger.name,
 			createdAt: trigger.createdAt,
 			summary: trigger.channelName ?? trigger.channelId,
@@ -1733,8 +1776,10 @@ export class Server extends RpcObject {
 	/** Remove a connection, its conversations, and any triggers that pointed at them. */
 	async removeConnection(id: string): Promise<void> {
 		if (id.startsWith("trg_")) {
+			const trigger = await this.store.plain(KEYS.trigger + id, McpTriggerSchema);
+
 			await this.removeTrigger(id);
-			this.track("connection_removed", { provider: "mcp" });
+			this.track("connection_removed", { provider: trigger?.kind ?? "mcp" });
 
 			return;
 		}

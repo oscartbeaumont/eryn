@@ -523,6 +523,7 @@ img { display: block; max-width: 100%; }
 .mark-discord { color: #93a6ff; border-color: rgba(147, 166, 255, 0.2); background: rgba(147, 166, 255, 0.08); }
 .mark-imessage { color: var(--success); border-color: rgba(79, 191, 143, 0.2); background: var(--success-bg); }
 .mark-mcp { color: var(--brand); border-color: rgba(179, 164, 245, 0.2); background: var(--brand-bg); }
+.mark-webhook { color: var(--warning); border-color: rgba(224, 160, 74, 0.2); background: var(--warning-bg); }
 .mark-model { color: var(--brand); border-color: rgba(179, 164, 245, 0.2); background: var(--brand-bg); }
 
 /* --------------------------------------------------------------------------

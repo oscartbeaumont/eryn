@@ -25,10 +25,17 @@ export interface Conversation extends Project {
 	readonly name?: string;
 }
 
-/** An MCP endpoint that prompts one conversation from another agent. */
+/**
+ * A URL that prompts one conversation from outside: an MCP endpoint for
+ * another agent, or a webhook anything can POST to.
+ */
 export const McpTriggerSchema = Schema.Struct({
 	id: Schema.String,
+	/** Absent on triggers made before webhooks existed, which are all MCP. */
+	kind: Schema.optional(Schema.Literals(["mcp", "webhook"])),
 	name: Schema.String,
+	/** A webhook's URL secret. MCP triggers use a signed token instead. */
+	secret: Schema.optional(Schema.String),
 	/** The conversation whose session the trigger prompts. */
 	channelId: Schema.String,
 	/** The console user whose identity a trigger turn speaks as. */
@@ -39,7 +46,9 @@ export const McpTriggerSchema = Schema.Struct({
 export type McpTrigger = typeof McpTriggerSchema.Type;
 
 /** A trigger as the console may show it: no secret is stored or returned. */
-export interface PublicTrigger extends McpTrigger {
+export type TriggerKind = NonNullable<McpTrigger["kind"]>;
+
+export interface PublicTrigger extends Omit<McpTrigger, "secret"> {
 	/** The conversation's current display name, when it still exists. */
 	readonly channelName?: string;
 	readonly url: string;

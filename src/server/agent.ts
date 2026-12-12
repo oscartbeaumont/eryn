@@ -111,7 +111,17 @@ function renderMessage(message: InboundMessage): string {
 /** How long an MCP trigger waits for its turn before returning "running". */
 const TRIGGER_WAIT_MS = 20_000;
 
-function renderTrigger(name: string, text: string): string {
+function renderTrigger(name: string, text: string, kind: "mcp" | "webhook"): string {
+	if (kind === "webhook") {
+		return [
+			"[Webhook: " + name + "]",
+			"This prompt arrived through a webhook. Nobody is waiting for your reply,",
+			"so use this conversation's messaging tools if people should hear about it.",
+			"",
+			text,
+		].join("\n");
+	}
+
 	return [
 		"[MCP trigger: " + name + "]",
 		"This prompt arrived through an MCP trigger from an external agent.",
@@ -585,6 +595,7 @@ export class ServerAgent {
 		readonly ownerUserId?: string;
 		readonly text: string;
 		readonly wait: boolean;
+		readonly kind?: "mcp" | "webhook";
 	}): Promise<TriggerPromptResult> {
 		const host = await this.ensureHost();
 		const record = await this.attach(host, input.conversation);
@@ -617,7 +628,7 @@ export class ServerAgent {
 		try {
 			await host.sessions.prompt({
 				sessionID,
-				text: renderTrigger(input.triggerName, input.text),
+				text: renderTrigger(input.triggerName, input.text, input.kind ?? "mcp"),
 				delivery: "queue",
 			});
 
