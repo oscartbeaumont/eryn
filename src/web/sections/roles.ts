@@ -1,17 +1,17 @@
-/** The roles section: roles as OpenCode rule lists, and per-conversation rules. */
+/** The roles cards: roles as OpenCode rule lists, conversation rules, and the action reference. */
 
 import { ERYN_ACTIONS } from "../../core/policy.ts";
 import type { Role } from "../../core/policy.ts";
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import { alert, badge, emptyState } from "../components.ts";
+import { badge, card, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
 import { requireAdmin, ruleEditor, ruleList, rulesOf, slugId } from "./rules.ts";
-import { base, masthead, providerBadge } from "./shared.ts";
-import type { ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
+import { base, providerBadge } from "./shared.ts";
+import type { ActionMap, ServerPageData } from "./shared.ts";
 
 /** A one-sentence guide to what each action name means. */
 function actionCheatSheet(): Markup {
@@ -35,18 +35,6 @@ function actionCheatSheet(): Markup {
 	)}</div>`;
 }
 
-/** What the rules can name, kept collapsed so it does not crowd the page. */
-function cheatSheet(): Markup {
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">What rules can name</div><div class="panel-desc">The action decides what is being asked for; the resource narrows it, and * means everything.</div></div></div><div class="panel-body"><details class="disclosure"><summary>${icon("chevron-right")} Show the action reference</summary><div class="disclosure-body">${actionCheatSheet()}</div></details></div></section>`;
-}
-
-/** What a non-admin sees: the role their messages speak with, and nothing to change. */
-function readOnly(data: ServerPageData): Markup {
-	const role = data.policy.roles.find((entry) => entry.id === data.viewer.roleId);
-
-	return h`${alert("info", "Only an admin can change who has access. This page shows the role your messages speak with.")}<section class="panel"><div class="panel-head"><div><div class="panel-title">Your role</div><div class="panel-desc">${role?.description ?? "Your role decides what you may ask the agent to do."}</div></div>${badge(role?.name ?? "No role", "brand")}</div>${role ? ruleList(role.rules) : h`<div class="panel-body"><p class="hint">Ask an admin to give you a role.</p></div>`}</section>`;
-}
-
 /** One role, expandable, with its editable rule table and its move and delete controls. */
 function roleDisclosure(data: ServerPageData, role: Role, index: number, count: number): Markup {
 	const builtin = role.builtin === true;
@@ -55,55 +43,65 @@ function roleDisclosure(data: ServerPageData, role: Role, index: number, count: 
 }
 
 /** Roles, highest priority first, each one an expandable rule table. */
-function rolesPanel(data: ServerPageData): Markup {
+export function rolesCard(data: ServerPageData): Markup {
 	const policy = data.policy;
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Roles</div><div class="panel-desc">Roles are ordered, highest priority first. A person has exactly one: their membership role, otherwise the first of their assigned Discord roles, otherwise the default.</div></div><span class="badge">${policy.roles.length}</span></div><div class="panel-body stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off"><p class="hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form></div></section>`;
+	return card({
+		title: "Roles",
+		description: "Ordered highest priority first. A person has exactly one: their membership role, otherwise the first of their assigned Discord roles, otherwise the default.",
+		action: badge(String(policy.roles.length)),
+		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off"><p class="hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form></div>`,
+	});
 }
 
 /** Per-conversation rules, layered after the speaker's role. */
-function conversationsPanel(data: ServerPageData): Markup {
+export function conversationRulesCard(data: ServerPageData): Markup {
 	const rows = data.conversations.map((conversation) => {
 		const rules = data.policy.conversations[conversation.channelId] ?? [];
 
 		return h`<details class="disclosure"><summary>${icon("chevron-right")} <span class="truncate">${conversation.name ?? conversation.channelId}</span>${providerBadge(conversation.provider)}${rules.length ? badge(String(rules.length)) : ""}</summary><div class="disclosure-body"><form method="post" action="${base(data)}/access/conversation" class="form-grid"><input type="hidden" name="channelId" value="${conversation.channelId}">${ruleEditor(rules)}<p class="hint">Applied after the speaker's role. Clear every action to remove this conversation's rules.</p><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save rules</button></div></form></div></details>`;
 	});
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Conversation rules</div><div class="panel-desc">Extra rules for one conversation. They run after the speaker's role, so they can tighten or loosen that role here.</div></div><span class="badge">${data.conversations.length}</span></div>${rows.length ? h`<div class="panel-body stack-sm">${rows}</div>` : h`<div class="panel-body">${emptyState({ icon: "message", title: "No conversations", description: "Rules for one conversation appear once a channel is connected.", action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "channels")}">Open channels</a>` })}</div>`}</section>`;
-}
+	const body = rows.length
+		? h`<div class="stack-sm">${rows}</div>`
+		: emptyState({
+				icon: "message",
+				title: "No conversations",
+				description: "Rules for one conversation appear once a channel is connected.",
+				action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "channels")}">Open channels</a>`,
+			});
 
-/** The roles page: rule lists, conversation overrides, and the action reference. */
-export function roles(data: ServerPageData): Markup {
-	const notices = h`${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}`;
-
-	if (!data.viewer.admin) {
-		const header = masthead({
-			title: "Your role",
-			description: "What you may ask the agent to do in this server.",
-		});
-
-		return h`<div class="page-enter stack">${header}${notices}${readOnly(data)}</div>`;
-	}
-
-	const header = masthead({
-		title: "Roles",
-		description: "What people may ask the agent to do, from the highest priority role down.",
+	return card({
+		title: "Conversation rules",
+		description: "Extra rules for one conversation. They run after the speaker's role, so they can tighten or loosen that role here.",
+		action: badge(String(data.conversations.length)),
+		body,
 	});
-	const rulesAlert = alert(
-		"info",
-		"A role is a list of OpenCode permission rules. They are evaluated after the server config's permissions, the last match wins, and no match is a deny.",
-	);
-
-	return h`<div class="page-enter stack">${header}${notices}${rulesAlert}${rolesPanel(data)}${conversationsPanel(data)}${cheatSheet()}</div>`;
 }
 
-export async function load({ target }: SectionScope): Promise<SectionData> {
-	const [conversations, discordDirectories] = await Promise.all([
-		target.conversations(),
-		target.discordDirectories().catch(() => ({})),
-	]);
+/** The action reference, kept collapsed so it does not crowd the page. */
+export function referenceCard(): Markup {
+	return card({
+		title: "What rules can name",
+		description: "The action decides what is being asked for; the resource narrows it, and * means everything.",
+		body: h`<details class="disclosure"><summary>${icon("chevron-right")} Show the action reference</summary><div class="disclosure-body">${actionCheatSheet()}</div></details>`,
+	});
+}
 
-	return { conversations, discordDirectories };
+/** What a non-admin sees: the role their messages speak with, and nothing to change. */
+export function yourRoleCard(data: ServerPageData): Markup {
+	const role = data.policy.roles.find((entry) => entry.id === data.viewer.roleId);
+	const description = role?.description ? role.description + " Only an admin can change this." : "What your messages may ask the agent to do. Only an admin can change this.";
+
+	return card({
+		title: "Your role",
+		description,
+		action: badge(role?.name ?? "No role", "brand"),
+		flush: true,
+		body: role
+			? ruleList(role.rules)
+			: h`<div class="panel-body"><p class="hint">Ask an admin to give you a role.</p></div>`,
+	});
 }
 
 export const actions: ActionMap = {

@@ -116,7 +116,7 @@ opens Discord's "add bot" screen, which lists only the servers you can manage.
 Discord adds the bot and sends you back, and Eryn exchanges the code for the
 guild Discord authorized and the Discord user who authorized it. That Discord
 identity is linked to your account when nobody has claimed it yet, so your
-messages resolve to you. The settings page never lists the guilds the shared bot
+messages resolve to you. The Channels page never lists the guilds the shared bot
 is in, and only ever shows channels and roles for the bound guild.
 
 A Discord guild connection is shared: the server's Access policy decides who may
@@ -244,7 +244,7 @@ to.
 
 Members who are not admins get a reduced console: an overview with their role
 and their own personal connections, the ability to add and manage their own
-connections, their own accounts for personal MCP servers, and the account pages.
+connections, their own accounts for personal MCP servers, and their account page.
 Server settings, roles, plugins, config, and the shared connections need an
 admin.
 
@@ -469,35 +469,38 @@ Sign in with an email code; no password. A login creates a browser session in
 default, with Resend as a fallback.
 
 `/console` lists every server you own or belong to, with **New server** to
-create another. Opening one shows these sections:
+create another. Opening one shows six tabs:
 
-- **Overview** — the state of the server, a setup checklist, and for a member,
-  their own role and connections.
-- **Model** — inference providers and the model that answers.
-- **MCP servers** — shared and personal remote MCP servers. A personal row shows
-  whether your own account is connected.
-- **Plugins** — the config's plugins with their resolved version and status,
-  plus add, remove, and update.
+- **Overview** — whether the agent is working, a setup checklist, its
+  conversations, and every automation with pause, resume, and delete.
 - **Channels** — Discord guilds, iMessage numbers, and MCP prompt URLs, each
   marked Shared or Personal, with the conversations attached to them. Attaching a
   Discord channel creates a conversation and an OpenCode project.
-- **Automations** — every automation in the server, grouped by conversation,
-  with pause, resume, and delete.
-- **Members** — members and their roles, the default role, and Discord role
-  assignments.
-- **Roles** — roles as editable rule tables, with per-conversation rules.
+- **People** — who can talk to the agent and what they may ask: members and their
+  roles, roles as editable rule tables, Discord role mapping, the default role
+  for everyone else, and per-conversation rules.
+- **Model** — inference providers and the model that answers.
+- **Tools** — shared and personal remote MCP servers, and the config's plugins
+  with their resolved version and status, plus add, remove, and update.
 - **Settings** — the server name, its identifiers and agent status, the OpenCode
   config document with a reload button, and a workspace file reset.
 
-`/console/account` holds the things that belong to you rather than a server:
-your email, linked Discord and iMessage identities, and machines.
-`/console/account/machines` is where you allow servers, pair computers, rename
-or revoke them, and see recent jobs.
+Older page URLs keep working: `/members`, `/roles`, and `/access` open
+People, `/mcp` and `/plugins` open Tools, `/automations` opens Overview,
+`/inference` opens Model, `/connections` opens Channels, and
+`/configuration` opens Settings.
 
-A non-admin member sees a reduced version of all this. The overview shows their
-role and their own personal connections, and they may add and manage their own
-connections and personal MCP accounts. Changing members and roles, server
-settings, plugins, or the config is an admin action, and the forms refuse it.
+`/console/account` is one page for the things that belong to you rather than a
+server: your email, linked Discord and iMessage identities, and machines. Its
+machines section, `/console/account#machines`, is where you allow servers, pair
+computers, rename or revoke them, and see recent jobs.
+
+A non-admin member sees Overview, Channels, People, and Tools. Their overview
+shows their own account and personal connections, People shows their role and
+the member list read-only, and they may add and manage their own connections and
+personal MCP accounts. The Model and Settings tabs stay reachable by URL with
+read-only views; changing members and roles, server settings, plugins, or the
+config is an admin action, and the forms refuse it.
 
 ## Inference
 

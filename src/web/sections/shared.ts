@@ -52,8 +52,6 @@ export interface ServerPageData {
 	readonly automations: readonly Automation[];
 	readonly oauth?: PendingOAuth;
 	readonly configuration: ServerConfiguration;
-	/** Every server the viewer can open, for the sidebar's switcher. */
-	readonly servers: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 	readonly section: ServerSection;
 	readonly error?: string;
 	readonly ok?: string;

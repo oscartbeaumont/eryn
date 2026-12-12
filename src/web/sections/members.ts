@@ -1,16 +1,16 @@
-/** The members section: who belongs to a server, and the role each one gets. */
+/** The members cards: who belongs to a server, which Discord roles map to a role, and the default. */
 
 import type { Member } from "../../core/policy.ts";
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import { alert, badge, card, emptyState } from "../components.ts";
+import { badge, card, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { option, serverHref } from "../pages.ts";
 import { requireAdmin, roleOptions } from "./rules.ts";
-import { base, masthead } from "./shared.ts";
-import type { ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
+import { base } from "./shared.ts";
+import type { ActionMap, ServerPageData } from "./shared.ts";
 
 /** The role a member's messages speak with, as a name. */
 function roleName(data: ServerPageData, roleId: string): string {
@@ -29,47 +29,44 @@ function memberRow(data: ServerPageData, member: Member, admin: boolean): Markup
 	return h`<div class="row"><span class="mark">${icon("users")}</span><div class="row-main"><div class="row-title"><span class="truncate" title="${member.email}">${member.email}</span>${owner ? badge("Owner", "brand") : ""}</div><div class="row-sub">${owner ? "The server owner. Always an admin." : "Signs in with email and speaks through their linked identities."}</div></div><div class="row-actions">${controls}</div></div>`;
 }
 
-/** The members list, and for admins the form that adds one. */
-function membersCard(data: ServerPageData, admin: boolean): Markup {
+/** The invite form: email, role, and Invite on one row, with the hint below it. */
+function inviteForm(data: ServerPageData): Markup {
 	const policy = data.policy;
-	const rows = policy.members.map((member) => memberRow(data, member, admin));
+	const inviteRoleId = policy.roles.some((role) => role.id === "member") ? "member" : (policy.roles[0]?.id ?? "");
+
+	return h`<div class="panel-body"><form method="post" action="${base(data)}/access/members/invite" class="form-grid"><div class="grid-3"><div class="field"><label class="label" for="inviteEmail">Email</label><input class="input" id="inviteEmail" name="email" type="email" required placeholder="person@example.com" autocomplete="off"></div><div class="field"><label class="label" for="inviteRole">Role</label><select class="select" id="inviteRole" name="roleId">${roleOptions(policy, inviteRoleId)}</select></div><div class="field"><span class="label" aria-hidden="true">&nbsp;</span><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Invite</button></div></div></div><p class="hint">A new email address gets an Eryn account when it is invited.</p></form></div>`;
+}
+
+/** The members list, and for admins the form that adds one. */
+export function membersCard(data: ServerPageData, admin: boolean): Markup {
+	const rows = data.policy.members.map((member) => memberRow(data, member, admin));
 	const list = rows.length
 		? h`<div class="rows">${rows}</div>`
 		: h`<div class="panel-body">${emptyState({ icon: "users", title: "No members", description: "Invite someone by email to give them a role on this server." })}`;
 
-	if (!admin) {
-		return card({
-			title: "Members",
-			description: "People with an Eryn login. Their linked Discord and iMessage identities speak with their role.",
-			action: badge(String(policy.members.length)),
-			flush: true,
-			body: list,
-		});
-	}
-
-	const inviteRoleId = policy.roles.some((role) => role.id === "member") ? "member" : (policy.roles[0]?.id ?? "");
-	const invite = h`<div class="panel-body"><form method="post" action="${base(data)}/access/members/invite" class="form-grid two"><div class="field"><label class="label" for="inviteEmail">Invite by email</label><input class="input" id="inviteEmail" name="email" type="email" required placeholder="person@example.com" autocomplete="off"><p class="hint">A new email address gets an Eryn account when it is invited.</p></div><div class="field"><label class="label" for="inviteRole">Role</label><select class="select" id="inviteRole" name="roleId">${roleOptions(policy, inviteRoleId)}</select></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Invite</button></div></form></div>`;
-
 	return card({
 		title: "Members",
 		description: "People with an Eryn login. Their linked Discord and iMessage identities speak with their role.",
-		action: badge(String(policy.members.length)),
+		action: badge(String(data.policy.members.length)),
 		flush: true,
-		body: h`${list}${invite}`,
+		body: admin ? h`${list}${inviteForm(data)}` : list,
 	});
 }
 
-/** The default role, for speakers who are neither members nor assigned. */
-function defaultCard(data: ServerPageData): Markup {
+/** The role that applies to anyone who is not a member and has no Discord role mapped. */
+export function defaultRoleCard(data: ServerPageData): Markup {
+	const form = h`<form id="default-role-form" method="post" action="${base(data)}/access/default" class="form-grid"><div class="field field-narrow"><label class="label" for="defaultRole">Default role</label><select class="select" id="defaultRole" name="roleId">${roleOptions(data.policy, data.policy.defaultRoleId)}</select><p class="hint">Blocked ignores strangers entirely.</p></div></form>`;
+
 	return card({
-		title: "Default role",
-		description: "For a speaker who is not a member and matches no Discord role assignment.",
-		body: h`<form method="post" action="${base(data)}/access/default" class="form-grid"><div class="field field-narrow"><label class="label" for="defaultRole">Default role</label><select class="select" id="defaultRole" name="roleId">${roleOptions(data.policy, data.policy.defaultRoleId)}</select><p class="hint">Blocked ignores strangers entirely.</p></div><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save default</button></div></form>`,
+		title: "Everyone else",
+		description: "The role for a speaker who is not a member and matches no Discord role mapping.",
+		body: form,
+		footer: h`<button class="btn btn-primary" type="submit" form="default-role-form">${icon("check")} Save default role</button>`,
 	});
 }
 
 /** Discord roles mapped to Eryn roles, one expandable form per connected guild. */
-function assignmentsPanel(data: ServerPageData): Markup {
+export function assignmentsCard(data: ServerPageData): Markup {
 	const policy = data.policy;
 	const assigned = new Map(policy.assignments.map((entry) => [entry.subject, entry.roleId]));
 	const guilds = data.connections.flatMap((connection) => {
@@ -91,31 +88,21 @@ function assignmentsPanel(data: ServerPageData): Markup {
 		];
 	});
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Discord role assignments</div><div class="panel-desc">Give a Discord role an Eryn role. Membership still wins, and a role in the list here only applies when someone has no membership.</div></div><span class="badge">${guilds.length}</span></div>${guilds.length ? h`<div class="panel-body stack-sm">${guilds}</div>` : h`<div class="panel-body">${emptyState({ icon: "discord", title: "No Discord servers", description: "Connect a Discord server and its roles appear here, ready to give people a role automatically.", action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "channels")}">Open channels</a>` })}</div>`}</section>`;
-}
+	const body = guilds.length
+		? h`<div class="stack-sm">${guilds}</div>`
+		: emptyState({
+				icon: "discord",
+				title: "No Discord servers",
+				description: "Connect a Discord server and its roles appear here, ready to give people a role automatically.",
+				action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "channels")}">Open channels</a>`,
+			});
 
-/** The members page: the list, the default role, and Discord role assignments. */
-export function members(data: ServerPageData): Markup {
-	const header = masthead({
-		title: "Members",
-		description: "People who can use this server, and the role each one gets.",
+	return card({
+		title: "Discord role mapping",
+		description: "Give a Discord role an Eryn role. Membership still wins, and a mapping only applies to someone with no membership.",
+		action: badge(String(guilds.length)),
+		body,
 	});
-	const notices = h`${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}`;
-
-	if (!data.viewer.admin) {
-		return h`<div class="page-enter stack">${header}${notices}${alert("info", "Only admins can invite, remove, or reassign members. This list is read-only.")}${membersCard(data, false)}</div>`;
-	}
-
-	return h`<div class="page-enter stack">${header}${notices}${membersCard(data, true)}${defaultCard(data)}${assignmentsPanel(data)}</div>`;
-}
-
-export async function load({ target }: SectionScope): Promise<SectionData> {
-	const [conversations, discordDirectories] = await Promise.all([
-		target.conversations(),
-		target.discordDirectories().catch(() => ({})),
-	]);
-
-	return { conversations, discordDirectories };
 }
 
 export const actions: ActionMap = {
@@ -191,6 +178,6 @@ export const actions: ActionMap = {
 
 		await target.setPolicy({ ...policy, assignments });
 
-		return { ok: "Discord role assignments saved." };
+		return { ok: "Discord role mapping saved." };
 	},
 };

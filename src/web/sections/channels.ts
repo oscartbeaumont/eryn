@@ -66,9 +66,9 @@ function connectionList(data: ServerPageData): Markup {
 
 	return h`<div class="page-enter stack">${masthead({
 		title: "Channels",
-		description: "Discord, iMessage, and prompt URLs that can reach this agent. Shared connections belong to the server; personal ones belong to you.",
+		description: "Discord guilds, iMessage numbers, and prompt URLs that give people a way to talk to this agent.",
 		actions: h`<a class="btn btn-primary" href="${base(data)}/channels/new">${icon("plus")} Add connection</a>`,
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Connected</div><div class="panel-desc">Open a connection to configure its surface, credentials, or target conversation.</div></div><span class="badge">${data.connections.length}</span></div>${rows}<div class="panel-foot"><a class="btn-link" href="${base(data)}/channels/new">${icon("plus")} Add another connection</a></div></section></div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Connections</div><div class="panel-desc">A shared connection belongs to the server and the rules under People decide who may talk. A personal connection only answers your linked identities.</div></div><span class="badge">${data.connections.length}</span></div>${rows}</section></div>`;
 }
 
 function connectionTypeRow(input: {
@@ -88,7 +88,7 @@ function scopeChoice(data: ServerPageData): Markup {
 		return h`<div class="field"><div class="label">Who is it for?</div><label class="check"><input type="radio" name="scope" value="personal" checked> Personal — only you, through the identities linked to your account.</label><label class="check"><input type="radio" value="shared" disabled> Shared — added by an admin for the whole server.</label><p class="hint">Only an admin can add a shared connection, so this one is yours.</p></div>`;
 	}
 
-	return h`<div class="field"><div class="label">Who is it for?</div><label class="check"><input type="radio" name="scope" value="shared" checked> Shared — the server's connection; the Access rules decide who may talk.</label><label class="check"><input type="radio" name="scope" value="personal"> Personal — only you, through the identities linked to your account.</label></div>`;
+	return h`<div class="field"><div class="label">Who is it for?</div><label class="check"><input type="radio" name="scope" value="shared" checked> Shared — the server's connection; the rules under People decide who may talk.</label><label class="check"><input type="radio" name="scope" value="personal"> Personal — only you, through the identities linked to your account.</label></div>`;
 }
 
 function identityHint(): Markup {
@@ -102,7 +102,7 @@ function connectionNew(data: ServerPageData): Markup {
 
 	if (type === "discord") {
 		body = data.viewer.admin
-			? h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-discord">${brandIcon("discord")}</span><div><div class="provider-name">Discord</div><div class="provider-meta">Add a guild you manage</div></div></div></div><div class="panel-body stack-sm"><p class="hint">Discord connections are shared for now: they serve the whole server, and the Access rules decide who may talk. Discord shows only the servers you can manage.</p><form method="post" action="${base(data)}/connections/discord"><button class="btn btn-primary btn-block" type="submit">Connect Discord</button></form></div></section>`
+			? h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-discord">${brandIcon("discord")}</span><div><div class="provider-name">Discord</div><div class="provider-meta">Add a guild you manage</div></div></div></div><div class="panel-body stack-sm"><p class="hint">Discord connections are shared for now: they serve the whole server, and the rules under People decide who may talk. Discord shows only the servers you can manage.</p><form method="post" action="${base(data)}/connections/discord"><button class="btn btn-primary btn-block" type="submit">Connect Discord</button></form></div></section>`
 			: h`<section class="panel"><div class="panel-body">${emptyState({
 					icon: "shield",
 					title: "Discord is shared",
@@ -144,9 +144,9 @@ function connectionDetail(data: ServerPageData): Markup {
 				body: h`<form method="post" action="${base(data)}/connections/rename" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field field-narrow"><label class="label" for="connectionName">Name</label><input class="input" id="connectionName" name="name" value="${connection.name}" required maxlength="80"></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save name</button></div></form>`,
 			});
 	const scopeToggle = data.viewer.admin && connection.kind !== "mcp"
-		? h`<div class="panel-body"><form method="post" action="${base(data)}/connections/scope" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field field-narrow"><label class="label" for="connectionScope">Scope</label><select class="select" id="connectionScope" name="scope">${option("shared", "Shared", connection.scope === "shared")}${option("personal", "Personal", connection.scope === "personal")}</select><p class="hint">Shared: the server's connection, governed by the Access rules. Personal: only the owner's linked identities are heard.</p></div><div class="form-actions"><button class="btn btn-outline btn-sm" type="submit">Save scope</button></div></form></div>`
+		? h`<div class="panel-body"><form method="post" action="${base(data)}/connections/scope" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field field-narrow"><label class="label" for="connectionScope">Scope</label><select class="select" id="connectionScope" name="scope">${option("shared", "Shared", connection.scope === "shared")}${option("personal", "Personal", connection.scope === "personal")}</select><p class="hint">Shared: the server's connection, governed by the rules under People. Personal: only the owner's linked identities are heard.</p></div><div class="form-actions"><button class="btn btn-outline btn-sm" type="submit">Save scope</button></div></form></div>`
 		: "";
-	const ownership = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Ownership</div><div class="panel-desc">${connection.scope === "personal" ? "A personal connection only answers the owner's linked identities." : "A shared connection belongs to the server; the Access rules decide who may talk."}</div></div>${scopeBadge(connection.scope)}</div><div class="rows"><div class="row"><span class="mark">${icon("users")}</span><div class="row-main"><div class="row-title">Added by</div><div class="row-sub">${owner}</div></div></div></div>${scopeToggle}</section>`;
+	const ownership = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Ownership</div><div class="panel-desc">${connection.scope === "personal" ? "A personal connection only answers the owner's linked identities." : "A shared connection belongs to the server; the rules under People decide who may talk."}</div></div>${scopeBadge(connection.scope)}</div><div class="rows"><div class="row"><span class="mark">${icon("users")}</span><div class="row-main"><div class="row-title">Added by</div><div class="row-sub">${owner}</div></div></div></div>${scopeToggle}</section>`;
 	let details: Markup;
 	let removeLabel = "Remove connection";
 

@@ -6,7 +6,7 @@
  * a redirect to the page that shows the result.
  */
 
-import { alert, backLink, badge, card, emptyState, pageHeader, statTile } from "./components.ts";
+import { alert, backLink, badge, card, emptyState, pageHeader, statTile, tabs } from "./components.ts";
 import { icon } from "./icons.ts";
 import type { IconName } from "./icons.ts";
 import { escapeHtml, h, raw } from "./markup.ts";
@@ -15,28 +15,20 @@ import { CONSOLE_CSS } from "./styles.ts";
 
 export { alert, badge, emptyState, escapeHtml };
 
-/** The settings sections, in sidebar order, with the group each sits under. */
+/** The settings sections, and where each one lives under a server. */
 export const SERVER_SECTIONS = [
-	{ id: "overview", label: "Overview", icon: "servers", group: undefined },
-	{ id: "model", label: "Model", icon: "sparkles", group: "Agent" },
-	{ id: "mcp", label: "MCP servers", icon: "plug", group: "Agent" },
-	{ id: "plugins", label: "Plugins", icon: "puzzle", group: "Agent" },
-	{ id: "channels", label: "Channels", icon: "link", group: "Conversations" },
-	{ id: "automations", label: "Automations", icon: "clock", group: "Conversations" },
-	{ id: "members", label: "Members", icon: "users", group: "People" },
-	{ id: "roles", label: "Roles", icon: "shield", group: "People" },
-	{ id: "settings", label: "Settings", icon: "settings", group: "Server" },
-] as const satisfies ReadonlyArray<{
-	id: string;
-	label: string;
-	icon: IconName;
-	group: string | undefined;
-}>;
+	{ id: "overview", label: "Overview", icon: "servers" },
+	{ id: "channels", label: "Channels", icon: "link" },
+	{ id: "people", label: "People", icon: "users" },
+	{ id: "model", label: "Model", icon: "sparkles" },
+	{ id: "tools", label: "Tools", icon: "plug" },
+	{ id: "settings", label: "Settings", icon: "settings" },
+] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName }>;
 
 export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
 
 /** The sections a non-admin member still sees; the rest stay reachable by URL. */
-const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "mcp", "channels", "roles"]);
+const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "channels", "people", "tools"]);
 
 export function isServerSection(value: string): value is ServerSection {
 	return SERVER_SECTIONS.some((section) => section.id === value);
@@ -122,68 +114,12 @@ function initial(value: string): string {
 	return value.trim().charAt(0).toUpperCase() || "?";
 }
 
-/** One entry in a sidebar navigation group. */
-interface NavItem {
-	readonly id: ServerSection;
-	readonly label: string;
-	readonly icon: IconName;
-	readonly group?: string;
+function siteUser(email: string): Markup {
+	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item" href="/console/account">${icon("users")} Account</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
 }
 
-/** The server switcher: the open server, and every server the person can open. */
-function serverSwitcher(servers: readonly ShellServer[], server?: ShellServer): Markup {
-	const rows = servers.map(
-		(entry) =>
-			h`<a class="switcher-item" href="${serverHref(entry.id)}"${entry.id === server?.id ? raw(' aria-current="page"') : ""}><span class="switcher-avatar" aria-hidden="true">${initial(entry.name)}</span><span class="truncate">${entry.name}</span></a>`,
-	);
-
-	return h`<details class="switcher"><summary class="switcher-trigger"><span class="switcher-avatar" aria-hidden="true">${server ? initial(server.name) : icon("servers")}</span><span class="switcher-name truncate">${server?.name ?? "All servers"}</span>${icon("chevron-down", "switcher-chevron")}</summary><div class="switcher-popover">${rows.length ? h`${rows}<div class="switcher-divider"></div>` : ""}<a class="switcher-item" href="/console"${server ? "" : raw(' aria-current="page"')}>${icon("servers")}<span class="truncate">All servers</span></a><a class="switcher-item" href="/console/new">${icon("plus")}<span class="truncate">New server</span></a></div></details>`;
-}
-
-/** A server's nav, in labelled groups. Non-admins see the short list. */
-function serverNav(server: ShellServer & { readonly admin: boolean }, current: ServerSection): Markup {
-	const items: NavItem[] = SERVER_SECTIONS.flatMap((entry) =>
-		server.admin || MEMBER_SECTIONS.has(entry.id)
-			? [
-					{
-						id: entry.id,
-						label: !server.admin && entry.id === "roles" ? "Your role" : entry.label,
-						icon: entry.icon,
-						group: entry.group,
-					},
-				]
-			: [],
-	);
-	const groups: Array<{ readonly label?: string; readonly items: NavItem[] }> = [];
-
-	for (const item of items) {
-		const last = groups.at(-1);
-
-		if (last && last.label === item.group) last.items.push(item);
-		else groups.push({ label: item.group, items: [item] });
-	}
-
-	return h`<nav class="nav" aria-label="Server">${groups.map(
-		(group) =>
-			h`<div class="nav-group">${group.label ? h`<div class="nav-group-label">${group.label}</div>` : ""}${group.items.map(
-				(item) =>
-					h`<a class="nav-item" href="${serverHref(server.id, item.id)}"${item.id === current ? raw(' aria-current="page"') : ""}>${icon(item.icon)}<span class="truncate">${item.label}</span></a>`,
-			)}</div>`,
-	)}</nav>`;
-}
-
-function accountItem(href: string, label: string, name: IconName, active: boolean): Markup {
-	return h`<a class="nav-item" href="${href}"${active ? raw(' aria-current="page"') : ""}>${icon(name)}<span class="truncate">${label}</span></a>`;
-}
-
-/** The account pages, which sit outside any one server. */
-function accountNav(current?: AppShellInput["account"]): Markup {
-	return h`<nav class="nav" aria-label="Account"><div class="nav-group"><div class="nav-group-label">Account</div>${accountItem("/console/account", "Profile", "users", current === "profile")}${accountItem("/console/account/machines", "Machines", "terminal", current === "machines")}</div></nav>`;
-}
-
-/** The bottom of the sidebar: who is signed in, and the ways out. */
-function sidebarFoot(email: string): Markup {
-	return h`<div class="sidebar-foot"><span class="sidebar-email truncate" title="${email}">${email}</span><div class="sidebar-foot-row"><form method="post" action="/logout"><button class="btn-link" type="submit">${icon("log-out")} Log out</button></form><div class="sidebar-links"><a class="sidebar-link" href="/" aria-label="Website" title="Website">${icon("globe")}</a><a class="sidebar-link" href="https://github.com/oscartbeaumont/eryn" aria-label="GitHub" title="GitHub" rel="noreferrer">${icon("github")}</a></div></div></div>`;
+function headLink(input: { href: string; label: string; icon: IconName }): Markup {
+	return h`<a class="head-link" href="${input.href}" aria-label="${input.label}" title="${input.label}" rel="noreferrer">${icon(input.icon)}</a>`;
 }
 
 export interface ShellServer {
@@ -198,23 +134,27 @@ export interface AppShellInput {
 	/** Redraw the whole document after this many seconds (pending OAuth). */
 	readonly refresh?: number;
 	readonly refreshUrl?: string;
-	/** Every server the person can open, for the switcher. */
-	readonly servers: readonly ShellServer[];
-	/** The server whose console is open; absent on the server list and account pages. */
+	/** The server whose console is open; absent on the server list. */
 	readonly server?: ShellServer & { readonly admin: boolean };
 	readonly section?: ServerSection;
-	/** Which account page is open, when one is. */
-	readonly account?: "profile" | "machines";
-	/** Use the wider content column (the server list and Overview). */
-	readonly wide?: boolean;
 }
 
-/** The console frame: a persistent sidebar beside the content column. */
+/** The console frame: primary navigation, server tabs and content column. */
 export function appShell(input: AppShellInput): Response {
 	const { server } = input;
 	const current = input.section ?? "overview";
-	const sidebar = h`<aside class="sidebar"><input type="checkbox" id="nav-toggle" class="nav-toggle" hidden><div class="sidebar-head">${brand("/console")}${serverSwitcher(input.servers, server)}<label class="menu-toggle" for="nav-toggle">${icon("menu")} Menu</label></div><div class="sidebar-body">${server ? serverNav(server, current) : ""}${accountNav(input.account)}${sidebarFoot(input.email)}</div></aside>`;
-	const body = h`<div class="shell"><a class="skip-link" href="#main">Skip to content</a>${sidebar}<main id="main" class="content${input.wide ? " content-wide" : ""}">${input.content}</main></div>`;
+	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div></header>`;
+	const serverHeader = server
+		? h`<div class="server-head"><div class="server-head-inner"><a class="server-back" href="/console">${icon("arrow-right", "flip")} All servers</a><div class="server-title-row"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><div class="server-identity"><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><div class="server-meta"><span class="mono">${server.id}</span></div></div></div>${tabs({
+				label: "Server sections",
+				items: SERVER_SECTIONS.flatMap((entry) =>
+					server.admin || MEMBER_SECTIONS.has(entry.id)
+						? [{ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }]
+						: [],
+				),
+			})}</div></div>`
+		: "";
+	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}${serverHeader}<main id="main" class="content">${input.content}</main></div>`;
 
 	return html(
 		page({
@@ -336,9 +276,10 @@ export function dashboardPage(input: {
 			})}</div>`;
 
 	const content = h`<div class="page-enter stack">${pageHeader({
+		eyebrow: "Console",
 		title: "Servers",
 		description: "Each server is one agent with its own workspace, inference, and connections.",
-		actions: h`<a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
+		actions: h`<a class="btn btn-outline" href="/console/account">${icon("users")} Account</a><a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
 	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count, hint: count === 1 ? "One agent" : "Across your account" })}${statTile({ label: "Running", value: running, hint: running ? "Hosts warm" : "All idle" })}${statTile({ label: "Conversations", value: conversations, hint: "Where the agent can talk" })}${statTile({ label: "Connections", value: connections, hint: "Discord, iMessage, MCP" })}</div>` : ""}${card({
 		title: "Your servers",
 		description: count === 0 ? "Nothing here yet." : count === 1 ? "One agent ready for work." : count + " agents ready for work.",
@@ -347,22 +288,13 @@ export function dashboardPage(input: {
 		body: h`<div class="rows">${serverRows}</div>`,
 	})}</div>`;
 
-	return appShell({
-		title: "Servers",
-		email: input.email,
-		servers: input.servers.map((server) => ({ id: server.id, name: server.name })),
-		content,
-		wide: true,
-	});
+	return appShell({ title: "Servers", email: input.email, content });
 }
 
 /** The create-server form, away from the dashboard list. */
-export function newServerPage(input: {
-	readonly email: string;
-	readonly servers: readonly ShellServer[];
-	readonly error?: string;
-}): Response {
+export function newServerPage(input: { readonly email: string; readonly error?: string }): Response {
 	const content = h`<div class="page-enter stack">${pageHeader({
+		eyebrow: "Console",
 		title: "New server",
 		description: "A server is one agent, its workspace, and every connection it can reach. Name it now; configure the rest from its console.",
 		back: backLink("/console", "All servers"),
@@ -372,5 +304,5 @@ export function newServerPage(input: {
 		body: h`<form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus><p class="hint">Used throughout the console. You can change it later.</p></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form>`,
 	})}</div>`;
 
-	return appShell({ title: "New server", email: input.email, servers: input.servers, content });
+	return appShell({ title: "New server", email: input.email, content });
 }

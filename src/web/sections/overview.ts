@@ -1,4 +1,4 @@
-/** The overview section: the state of a server and what it still needs. */
+/** The overview section: the state of a server, what it is doing, and what it still needs. */
 
 import { DEFAULT_MODEL } from "../../config.ts";
 import { alert, badge, codeChip, emptyState } from "../components.ts";
@@ -6,7 +6,8 @@ import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
-import { automationsRows, conversationRows, masthead, panel, stat } from "./shared.ts";
+import { automationsCard } from "./automations.ts";
+import { conversationRows, masthead, panel, stat } from "./shared.ts";
 import type { SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
 interface ChecklistStep {
@@ -54,12 +55,12 @@ function memberOverview(data: ServerPageData): Markup {
 		title: "Your account",
 		description: "The identities and machines that belong to you, not to this server.",
 		flush: true,
-		body: h`<div class="rows"><a class="row row-link" href="/console/account"><span class="mark">${icon("users")}</span><span class="row-main"><span class="row-title">Profile</span><span class="row-sub">Link a Discord or iMessage identity, so people know it is you.</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="/console/account/machines"><span class="mark">${icon("terminal")}</span><span class="row-main"><span class="row-title">Machines</span><span class="row-sub">Pair a computer the agent may use for its work.</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
+		body: h`<div class="rows"><a class="row row-link" href="/console/account"><span class="mark">${icon("users")}</span><span class="row-main"><span class="row-title">Profile</span><span class="row-sub">Link a Discord or iMessage identity, so people know it is you.</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="/console/account#machines"><span class="mark">${icon("terminal")}</span><span class="row-main"><span class="row-title">Machines</span><span class="row-sub">Pair a computer the agent may use for its work.</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
 	});
 
 	return h`<div class="page-enter stack">${masthead({
 		title: "Overview",
-		description: "Your view of this agent: your role, your connections, and your account.",
+		description: "Your role, your connections, and your account on this server.",
 		meta: badge(roleName, "info"),
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${rolePanel}<div class="split">${connectionsPanel}${accountPanel}</div></div>`;
 }
@@ -92,8 +93,8 @@ export function overview(data: ServerPageData): Markup {
 			done: accessChanged,
 			title: "Decide who may talk",
 			description: "Add a member or map a role, instead of leaving everyone on the default Blocked role.",
-			href: serverHref(data.id, "members"),
-			action: "Open members",
+			href: serverHref(data.id, "people"),
+			action: "Review",
 		},
 	];
 	const optional: ChecklistStep[] = [
@@ -101,14 +102,14 @@ export function overview(data: ServerPageData): Markup {
 			done: data.links.some((link) => link.scope === "personal"),
 			title: "Connect a personal MCP server",
 			description: "Let your own accounts' tools travel with you, without sharing them with the server.",
-			href: serverHref(data.id, "mcp"),
+			href: serverHref(data.id, "tools"),
 			action: "Connect",
 		},
 		{
 			done: false,
 			title: "Pair a machine",
 			description: "Run jobs on your own computer, not just in the cloud.",
-			href: "/console/account/machines",
+			href: "/console/account#machines",
 			action: "Pair",
 		},
 	];
@@ -124,13 +125,11 @@ export function overview(data: ServerPageData): Markup {
 
 	const conversations = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Conversations</div><div class="panel-desc">Where the agent can be reached.</div></div><span class="badge">${data.conversations.length}</span></div>${conversationRows(data)}</section>`;
 
-	const automations = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Automations</div><div class="panel-desc">${data.automations.length ? activeAutomations + " active of " + data.automations.length + "." : "Nothing scheduled yet."}</div></div><span class="badge">${data.automations.length}</span></div>${automationsRows(data, 3)}</section>`;
-
 	const content = h`<div class="page-enter stack">${masthead({
-		title: data.name,
-		description: "One agent, its workspace, and every conversation it can reach.",
+		title: "Overview",
+		description: "Whether this agent is working, the conversations it can reach, and what it still needs.",
 		meta: data.model ? codeChip(data.model) : badge("No model", "warning"),
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Channels", data.connections.length, data.connections.length ? "Discord, iMessage, prompt URLs" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}${automations}</div></div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Channels", data.connections.length, data.connections.length ? "Discord, iMessage, prompt URLs" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}${automationsCard(data)}</div></div>`;
 
 	return content;
 }

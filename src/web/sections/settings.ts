@@ -43,7 +43,7 @@ function detailsCard(data: ServerPageData): Markup {
 
 /** The keys in the config that also drive Eryn's own pages. */
 const keysHint = (data: ServerPageData): Markup =>
-	h`<p class="hint">Eryn also reads <code>permissions</code> (on <a href="${serverHref(data.id, "roles")}">Roles</a>), <code>plugins</code> (on <a href="${serverHref(data.id, "plugins")}">Plugins</a>), and the MCP servers and model, which have their own pages: <a href="${serverHref(data.id, "mcp")}">MCP servers</a> and <a href="${serverHref(data.id, "model")}">Model</a>.</p>`;
+	h`<p class="hint">Eryn also reads <code>permissions</code> (on <a href="${serverHref(data.id, "people")}">People</a>) and <code>plugins</code> (on <a href="${serverHref(data.id, "tools")}#plugins">Tools</a>). MCP servers are on <a href="${serverHref(data.id, "tools")}">Tools</a> too, and the model is on <a href="${serverHref(data.id, "model")}">Model</a>.</p>`;
 
 /** The JSONC document, the keys Eryn honours, and a reload. */
 function configCard(data: ServerPageData): Markup {
