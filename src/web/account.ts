@@ -9,8 +9,9 @@
 import { normaliseNumber } from "../core/identity.ts";
 import type { Identity } from "../core/schema.ts";
 import { identifyUrl } from "../discord/oauth.ts";
+import { control } from "../control/index.ts";
 import { botError, describeError } from "../errors.ts";
-import { pairingClient } from "../machines/binding.ts";
+import { createPairingCode, deviceApprove, deviceDeny } from "../machines/pairing.ts";
 import type { JobView, MachineView } from "../machines/schema.ts";
 import { currentUser, field, formFields, fromWorker } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
@@ -156,7 +157,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				const externalId = field(await formFields(request), "externalId").trim();
 
 				if (!externalId) throw botError("Pick a Discord account to unlink.");
-				await fromWorker(env, url.origin).control().unlinkIdentity(user.id, "discord", externalId);
+				await control(env).unlinkIdentity(user.id, "discord", externalId);
 
 				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent("Discord unlinked."));
 			}
@@ -164,7 +165,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				const number = field(await formFields(request), "number").trim();
 
 				if (!number) throw botError("Enter the phone number to link.");
-				const pending = await fromWorker(env, url.origin).control().startImessageLink(user.id, number);
+				const pending = await control(env).startImessageLink(user.id, number);
 
 				return await accountPage({
 					env,
@@ -177,7 +178,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				const externalId = field(await formFields(request), "externalId").trim();
 
 				if (!externalId) throw botError("Pick a number to unlink.");
-				await fromWorker(env, url.origin).control().unlinkIdentity(user.id, "imessage", externalId);
+				await control(env).unlinkIdentity(user.id, "imessage", externalId);
 
 				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent("Number unlinked."));
 			}
@@ -192,7 +193,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				return redirect(machinesPath("ok=" + encodeURIComponent("Allowed servers saved.")));
 			}
 			case MACHINES_PATH + "/pair": {
-				const code = await fromWorker(env, url.origin).machines(user.id).createPairingCode(user.id);
+				const code = await createPairingCode(env, user.id);
 				const query = new URLSearchParams({
 					pending: "1",
 					pair: code.code,
@@ -234,15 +235,13 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				const code = field(fields, "code").trim();
 
 				if (!code) throw botError("That device code is missing.");
-				const pairing = pairingClient(env, url.origin);
-
 				if (field(fields, "decision") === "deny") {
-					await pairing.deviceDeny(code);
+					await deviceDeny(env, code);
 
 					return redirect(machinesPath("ok=" + encodeURIComponent("Machine denied.")));
 				}
 
-				await pairing.deviceApprove(code, user.id);
+				await deviceApprove(env, code, user.id);
 
 				return redirect(machinesPath("ok=" + encodeURIComponent("Machine approved. It appears below when it connects.")));
 			}
@@ -294,10 +293,10 @@ async function accountPage(input: {
 	const { env, user, url } = input;
 	const client = fromWorker(env, url.origin).machines(user.id);
 	const [identities, machines, settings, servers] = await Promise.all([
-		fromWorker(env).control().identities(user.id).catch(() => []),
+		control(env).identities(user.id).catch(() => []),
 		client.machines().catch(() => []),
 		client.settings().catch(() => ({ allowedServers: [] })),
-		fromWorker(env).control().listServers(user.id).catch(() => []),
+		control(env).listServers(user.id).catch(() => []),
 	]);
 	const jobPairs = await Promise.all(
 		machines.map(async (machine) => [machine.id, await client.jobs(machine.id).catch(() => [])] as const),

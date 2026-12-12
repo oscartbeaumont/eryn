@@ -13,10 +13,13 @@ import { Hex } from "effect/encoding";
 import { brandAsset, isBrandAsset } from "./brand.ts";
 import { catalogueResponse, isCatalogueRequest } from "./catalogue.ts";
 import { configuredOrigin, INTERACTIONS_PATH, log, sessionSecret } from "./config.ts";
-import { Control } from "./control/do.ts";
+import { Control } from "./control/legacy.ts";
 import { verify } from "./crypto.ts";
+import { sweep } from "./db/index.ts";
 import { stringField, toJsonObject } from "./json.ts";
 import { application, applicationId, ensureEndpoint } from "./discord/application.ts";
+import { guildCount } from "./discord/guilds.ts";
+import { handleInteraction } from "./discord/interactions.ts";
 import type { DiscordInteraction } from "./discord/socket.ts";
 import { Gateway } from "./gateway/do.ts";
 import { Hub } from "./hub/do.ts";
@@ -117,10 +120,10 @@ async function handleInteractions(request: Request, env: Env, ctx: ExecutionCont
 		return new Response("bad request", { status: 400 });
 	}
 
+	const origin = new URL(request.url).origin;
+
 	ctx.waitUntil(
-		fromWorker(env, new URL(request.url).origin)
-			.gateway()
-			.interaction(interaction)
+		handleInteraction(env, interaction, { origin, server: (serverId) => fromWorker(env, origin).server(serverId) })
 			.catch((error: unknown) => log("interactions", "delivery failed: " + describeError(error))),
 	);
 
@@ -408,9 +411,17 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	if (web) return web;
 
 	if (path === "/health") {
-		const socket = await fromWorker(env, url.origin).gateway().wake().catch(() => undefined);
+		const [socket, guilds] = await Promise.all([
+			fromWorker(env, url.origin).gateway().wake().catch(() => undefined),
+			guildCount(env).catch(() => undefined),
+		]);
 
-		return Response.json({ ok: true, service: "eryn", deploy: env.CF_VERSION.id, gateway: socket ?? null });
+		return Response.json({
+			ok: true,
+			service: "eryn",
+			deploy: env.CF_VERSION.id,
+			gateway: socket ? { ...socket, guilds: guilds ?? null } : null,
+		});
 	}
 
 	return undefined;
@@ -435,5 +446,6 @@ export default {
 
 	scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
 		ctx.waitUntil(fromWorker(env, configuredOrigin(env)).gateway().wake().catch(() => undefined));
+		ctx.waitUntil(sweep(env).catch((error: unknown) => log("db", "sweep failed: " + describeError(error))));
 	},
 } satisfies ExportedHandler<Env>;

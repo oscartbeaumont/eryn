@@ -24,15 +24,16 @@ flowchart LR
         mcp[MCP endpoint]
     end
 
-    control[Control<br/>users, logins, servers]
+    db[(D1<br/>users, logins, servers,<br/>guilds, pairing)]
     server["Server<br/>OpenCode, files, models"]
     hub["Hub<br/>channels, policy, events"]
     gateway[Gateway<br/>Discord socket]
     machines["Machines<br/>paired computers, jobs"]
 
     discord --> gateway -->|inbound| server
+    discord -->|interactions| http
     imessage --> http -->|inbound| server
-    browser --> http --> control
+    browser --> http --> db
     browser --> http --> server
     browser --> http --> machines
     computers -->|WebSocket| machines
@@ -44,22 +45,28 @@ flowchart LR
     hub -->|MessagingProvider| imessage
 ```
 
-Five Durable Objects, each with one job:
+One D1 database and four Durable Objects, each with one job:
 
-| Object     | Owns                                                                                     |
+| Store      | Owns                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------- |
-| `Control`  | Users, email login codes, browser sessions, linked identities, the server registry       |
+| D1         | Users, email login codes, browser sessions, linked identities, the server registry, Discord guild bindings, machine pairing codes |
 | `Server`   | One Eryn server: settings, inference, MCP links, config, files, the embedded OpenCode host |
 | `Hub`      | Messaging connections, the access policy, conversation bindings, the event log, every surface action |
-| `Gateway`  | The singleton Discord gateway socket, routed by guild                                    |
+| `Gateway`  | The singleton Discord gateway socket                                                     |
 | `Machines` | One console user's paired computers, their tokens, and the job queue                     |
 
 The split is deliberate. `Server` never calls back into itself through the
 Worker, so the MCP endpoint can be a plain HTTP server. `Hub` never builds an
 agent, so a tool call cannot re-enter the object waiting on it. `Machines`
 never talks to a surface: it accepts work from a server and moves it to a
-computer. `Control` knows nothing about agents or files, so a login does not
-wake a host.
+computer.
+
+Anything every request may need and no one object owns lives in D1, read
+straight from the Worker or whichever object needs it. A singleton object would
+sit in one place, serve one call at a time, and restart on every deploy, so
+every login, signed-in page, and incoming message would queue behind it. The
+only singleton left is `Gateway`, because Discord allows one socket per shard.
+The schema is applied from code (`src/db`), so a fork needs no migration step.
 
 Every inbound message, whatever its surface, takes one path: the surface
 normalises it and calls the Server's `inbound` method. The Server checks for an
@@ -106,8 +113,11 @@ numbered text every approval carries anyway.
 ### Discord
 
 One bot application serves the whole deployment. Each Eryn server binds to one
-guild. The `Gateway` object holds the sharded socket, maps a guild to its Eryn
-server, and forwards normalised messages to that server's `inbound` method. The
+guild. The `Gateway` object holds the sharded socket, looks up the guild's Eryn
+server in D1, and forwards normalised messages to that server's `inbound`
+method. Slash commands and button presses arrive at the Worker's interaction
+endpoint and go straight to the server; permission checks run in the server's
+own Discord provider. The
 Discord provider is built for the bound guild, so a channel id from any other
 guild the bot is in is refused.
 
@@ -238,7 +248,7 @@ is refused, so two people cannot speak as each other.
 
 A server has an owner and members. Creating a server adds you as a member with
 the Owner role. Inviting someone by email creates their account if they do not
-have one, and adds them to the server with the role you pick. `Control` keeps an
+have one, and adds them to the server with the role you pick. D1 keeps an
 index of memberships, so the console lists every server a person owns or belongs
 to.
 
@@ -464,7 +474,7 @@ restarts, deploys, and eviction.
 ## The console
 
 Sign in with an email code; no password. A login creates a browser session in
-`Control`, signed by `SESSION_SECRET` (or a key derived from
+D1, signed by `SESSION_SECRET` (or a key derived from
 `ENCRYPTION_KEY`). Login codes are sent through Cloudflare Email Service by
 default, with Resend as a fallback.
 

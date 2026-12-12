@@ -3,6 +3,7 @@
 import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
 import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
+import { control } from "../control/index.ts";
 import { describeError } from "../errors.ts";
 import {
 	belongsToServer,
@@ -233,7 +234,7 @@ async function sendCode(request: Request, env: Env): Promise<Response> {
 	const email = field(await formFields(request), "email");
 
 	try {
-		const result = await fromWorker(env).control().requestCode(email);
+		const result = await control(env).requestCode(email);
 
 		if (!result.sent) {
 			return loginPage({ email, error: result.error ?? "The login email could not be sent. Try again." });
@@ -250,7 +251,7 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 	const fields = await formFields(request);
 
 	try {
-		const { session } = await fromWorker(env).control().verifyCode(
+		const { session } = await control(env).verifyCode(
 			field(fields, "email"),
 			field(fields, "code"),
 			request.headers.get("user-agent") ?? undefined,
@@ -268,7 +269,7 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 async function logout(request: Request, env: Env): Promise<Response> {
 	const id = sessionId(request);
 
-	if (id) await fromWorker(env).control().logout(id).catch(() => undefined);
+	if (id) await control(env).logout(id).catch(() => undefined);
 	const headers = new Headers({ location: "/" });
 	headers.append("set-cookie", clearSessionCookie());
 
@@ -311,7 +312,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 
 	if (!user) return redirect("/login");
 	const name = field(await formFields(request), "name").trim() || "My agent";
-	const created = await fromWorker(env).control()
+	const created = await control(env)
 		.createServer(user.id, name)
 		.catch(() => undefined);
 
@@ -434,8 +435,7 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 		try {
 			const identity = await exchangeIdentity(env, url.origin, code);
 
-			await fromWorker(env, url.origin)
-				.control()
+			await control(env)
 				.linkIdentity(state.userId, "discord", identity.userId, identity.username);
 
 			return redirect("/console/account?ok=" + encodeURIComponent("Discord linked."));
@@ -453,11 +453,11 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 
 		// Discord proved who installed the bot. Claim that identity for the
 		// installer when it is unlinked; an identity someone else owns stays theirs.
-		const control = fromWorker(env, url.origin).control();
-		const linked = await control.userForIdentity("discord", connection.userId).catch(() => undefined);
+		const plane = control(env);
+		const linked = await plane.userForIdentity("discord", connection.userId).catch(() => undefined);
 
 		if (linked === undefined) {
-			await control.linkIdentity(state.userId, "discord", connection.userId, connection.username).catch(() => undefined);
+			await plane.linkIdentity(state.userId, "discord", connection.userId, connection.username).catch(() => undefined);
 		}
 
 		await fromWorker(env, url.origin)

@@ -13,7 +13,8 @@ import { Option, Schema } from "effect";
 import pluginSource from "../../packages/opencode-eryn/dist/index.js?raw";
 import { log } from "../config.ts";
 import { BotError, botError, describeError } from "../errors.ts";
-import { machinesStub, pairingClient } from "./binding.ts";
+import { machinesStub } from "./binding.ts";
+import { deviceStart, deviceToken, pair } from "./pairing.ts";
 import {
 	DeviceStartRequestSchema,
 	DeviceTokenRequestSchema,
@@ -127,14 +128,10 @@ export async function handleMachinesRequest(
 
 	if (path === PAIR_PATH) {
 		if (request.method !== "POST") return methodNotAllowed();
-		const pairing = pairingClient(env, url.origin);
-
-		if (!pairing) return unavailable();
-
 		try {
 			const input = await body(request, PairRequestSchema);
 
-			return json(await pairing.pair(input.code, input.machine));
+			return json(await pair(env, input.code, input.machine, url.origin));
 		} catch (error) {
 			return failure(error);
 		}
@@ -142,14 +139,10 @@ export async function handleMachinesRequest(
 
 	if (path === DEVICE_PATH) {
 		if (request.method !== "POST") return methodNotAllowed();
-		const pairing = pairingClient(env, url.origin);
-
-		if (!pairing) return unavailable();
-
 		try {
 			const input = await body(request, DeviceStartRequestSchema);
 
-			return json(await pairing.deviceStart(input.machine));
+			return json(await deviceStart(env, input.machine, url.origin));
 		} catch (error) {
 			return failure(error);
 		}
@@ -157,14 +150,10 @@ export async function handleMachinesRequest(
 
 	if (path === DEVICE_TOKEN_PATH) {
 		if (request.method !== "POST") return methodNotAllowed();
-		const pairing = pairingClient(env, url.origin);
-
-		if (!pairing) return unavailable();
-
 		try {
 			const input = await body(request, DeviceTokenRequestSchema);
 
-			return json(await pairing.deviceToken(input.deviceCode));
+			return json(await deviceToken(env, input.deviceCode, url.origin));
 		} catch (error) {
 			return failure(error);
 		}

@@ -31,6 +31,8 @@ import type {
 import { recordStore } from "../core/store.ts";
 import type { RecordStore } from "../core/store.ts";
 import { discordRest } from "../discord/api.ts";
+import { control } from "../control/index.ts";
+import { registerGuild, unregisterGuild } from "../discord/guilds.ts";
 import { botError, describeError } from "../errors.ts";
 import { isHeaderName } from "../mcp/credentials.ts";
 import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, testLink } from "../mcp/links.ts";
@@ -484,7 +486,7 @@ export class Server extends RpcObject {
 		await this.store.putPlain(KEYS.server, ServerSettingsSchema, settings);
 		await this.hub().setPolicy(defaultPolicy({ userId: ownerId, email: ownerEmail }));
 		await this.hub().setOwner(ownerId);
-		await fromObject(this.env).control().addMembership(ownerId, this.serverId);
+		await control(this.env).addMembership(ownerId, this.serverId);
 		await seedServer(this.ctx.storage, this.serverId);
 		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
 
@@ -1632,7 +1634,7 @@ export class Server extends RpcObject {
 			let linked = false;
 
 			try {
-				linked = (await fromObject(this.env).control().confirmImessageLink(message.author.id, link[1] ?? "")).linked;
+				linked = (await control(this.env).confirmImessageLink(message.author.id, link[1] ?? "")).linked;
 			} catch (error) {
 				log("server", "could not confirm an iMessage link: " + describeError(error));
 			}
@@ -1841,7 +1843,9 @@ export class Server extends RpcObject {
 			scope,
 		});
 
-		await fromObject(this.env).gateway().register(guildId, this.serverId, connection.id);
+		await registerGuild(this.env, guildId, this.serverId, connection.id);
+		// The socket may be idle with no guild to serve; this one needs it now.
+		this.ctx.waitUntil(fromObject(this.env).gateway().wake().catch(() => undefined));
 		this.track("discord_connected");
 	}
 
@@ -1869,7 +1873,7 @@ export class Server extends RpcObject {
 			}
 		}
 
-		if (removed.guildId) await fromObject(this.env).gateway().unregister(removed.guildId);
+		if (removed.guildId) await unregisterGuild(this.env, removed.guildId, this.serverId);
 		this.track("connection_removed", { provider: removed.kind });
 	}
 
@@ -2000,9 +2004,9 @@ export class Server extends RpcObject {
 		const policy = await this.policy();
 
 		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
-		const user = await fromObject(this.env).control().ensureUser(email);
+		const user = await control(this.env).ensureUser(email);
 
-		await fromObject(this.env).control().addMembership(user.id, this.serverId);
+		await control(this.env).addMembership(user.id, this.serverId);
 		const member: Member = { userId: user.id, email: user.email, roleId, addedAt: Date.now() };
 		const members = policy.members.filter((entry) => entry.userId !== user.id);
 
@@ -2040,7 +2044,7 @@ export class Server extends RpcObject {
 
 		if (members.length === policy.members.length) return;
 		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
-		await fromObject(this.env).control().removeMembership(userId, this.serverId);
+		await control(this.env).removeMembership(userId, this.serverId);
 		this.track("member_removed");
 	}
 }
