@@ -167,6 +167,96 @@ While a conversation has no watch yet (for example before inference is
 configured), the Server prompts the session directly and tells the agent to
 create the watch. That is the bootstrap path, not the steady state.
 
+## Experimental decision models
+
+This is an experiment, not a core feature. It is behind the
+`EXPERIMENT_ACCOUNTS` allowlist (the hosted deployment starts with
+`oscar@otbeaumont.me`), has two independent toggles under **Settings →
+Experimental**, and is tracked for keep-or-remove in issue #14. When both
+toggles are off, the normal message path is unchanged.
+
+Not every message needs the full agent. Two small Workers AI models can run in
+front of it: Clef, a decision model that returns typed answers, and Clairic, an
+extraction model that fills in the arguments. Both are System One-style models
+that answer in one pass and cost $0.24 per million input tokens.
+
+```mermaid
+flowchart LR
+    message[Inbound message] --> admit[Hub admit<br/>access, record]
+    admit --> gate{Reply gate<br/>Clef noul}
+    gate -->|silent| history[(History only)]
+    gate -->|reply| fast{Fast path<br/>Clef choice}
+    fast -->|one tool| extract[Clairic arguments]
+    extract --> validate{Validate}
+    validate -->|safe| act[Run tool, confirm]
+    validate -->|uncertain| agent[Full agent]
+    fast -->|none| agent
+    agent --> watch[MCP watch event]
+```
+
+**The reply gate.** In a shared conversation, Hub admits a message, records it,
+and asks Clef whether Eryn should reply. A mention, a reply to a message, an
+attachment, or a direct message skips the gate and always reaches the agent.
+The model only sees ambient traffic in a group conversation, which is where a
+bot that answers every message is noise. A message the gate withholds stays in
+history for `read_history`, but no event is published, so the agent does not
+wake. Every failure, timeout, or malformed answer fails open: the message is
+delivered, exactly as it would have been before the gate existed.
+
+**The fast path.** If routing is enabled, Clef chooses one tool from a fixed
+catalogue, or `none` for the agent. Clairic then extracts that tool's arguments
+and Eryn validates them before doing anything: a missing title, an ambiguous
+hour such as "at 5", a date with no time, a past start, a recurring request, or
+an all-day request all fall back to the agent. A confident route and a valid
+argument set run the tool and post a short confirmation; everything else is a
+normal agent turn. The prototype tools are:
+
+- `calendar_add` and `calendar_list` — a small calendar at
+  `/workspace/.eryn/calendar.json`.
+- `remember` — a dated line appended to `/workspace/.eryn/memory.md`.
+
+They are deliberately local so the pattern can be measured without an outside
+account. A production deployment would replace the executor with the user's own
+calendar or an MCP tool; the routing and extraction prompts do not change.
+
+**Settings.** Both paths are off until an allowlisted admin enables them. A
+server's **Settings → Experimental** panel has the timezone and two separate
+toggles, **Automatic reply detection** and **Fast tool calling**, each with its
+own threshold. The gate is not the model alone: answers to
+Eryn's last question, corrections, follow-ups, and requests after Eryn spoke
+are delivered by `mustDeliver` without a model call, so the model only sees
+the remaining ambient traffic. The timezone turns
+"today", "tomorrow", and bare weekdays into explicit dates in every model
+request. The reply threshold controls how quiet the gate is; the fast threshold
+controls how confident a tool choice must be. Extraction has a lower fixed
+floor because Clairic's confidence on a correct date is often low by design;
+validation, not that number, is the safety net.
+
+**Why the split.** The full agent is good at conversation, tools the catalogue
+does not know, and anything that needs the workspace. It is expensive to wake
+for "lol", and it is slow for "add lunch with Sam tomorrow at 12:30". The two
+models turn those cases into a few hundred input tokens and one typed answer.
+
+**Measurements.** `pnpm eval:decisions` runs the curated examples;
+`pnpm eval:generated` runs a larger generated set and a full-model baseline.
+On the 34-message hand-written set the gate replied to 100% of messages that
+expected a reply and stayed quiet on 86.4% of the rest (91.2% overall, against
+35.3% for replying to everything). The three false positives were questions
+aimed at another person. On the 108-message generated set the model alone
+reached 81.7% recall: it missed short answers, corrections, and unaddressed
+requests. With the conversation rules it reached 100% precision and recall.
+That set informed the rules, so treat the 100% as optimistic; the hand-written
+set is the independent check.
+
+On the fast path, 17 of 18 hand-written and 55 of 64 generated single-tool
+requests were handled without the agent. No generated agent-only request was
+handled by mistake after the past-date, missing-date, missing-period, and
+explicit-time guards were added; the remaining misses fell back to the agent.
+See `evals/README.md` and `evals/RESULTS.md` for the rubric, per-category
+results, and the caveats. These are prototype numbers from one model family and
+a synthetic sample; every deployment should shadow the gate on its own
+messages before turning either path on.
+
 ## Access
 
 Access is expressed entirely in OpenCode permission rules. A role is a list of
@@ -635,6 +725,10 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
 | `CONTROL`/`SERVER`/`HUB`/`GATEWAY`/`MACHINES` | binding | The five Durable Object namespaces |
 | `ARTIFACTS`          | binding | The R2 bucket for shared files and installed plugin bundles    |
 | `LOADER`             | binding | The Worker Loader that runs each plugin in its own isolate     |
+| `AI`                 | binding | Workers AI, for the experimental Clef decisions and Clairic extraction |
+| `EXPERIMENT_ACCOUNTS` | var    | Comma-separated accounts that may see and enable the experiments. Clearing it turns them off. |
+| `ERYN_CLEF_MODEL`    | var     | Optional. Overrides the decision model, default `@cf/cloudflare/clef` |
+| `ERYN_CLAIRIC_MODEL` | var     | Optional. Overrides the extraction model, default `@cf/cloudflare/clairic` |
 
 ## Development
 

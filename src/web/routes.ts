@@ -21,6 +21,7 @@ import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } 
 import type { ServerSection } from "./pages.ts";
 import { actions as automationActions } from "./sections/automations.ts";
 import { actions as connectionActions, load as loadConnections, memberActions as connectionMemberActions } from "./sections/connections.ts";
+import { actions as experimentActions } from "./sections/experiments.ts";
 import { actions as mcpActions, mcpDetailPath, memberActions as mcpMemberActions } from "./sections/mcp.ts";
 import { actions as memberActions } from "./sections/members.ts";
 import { actions as modelActions, load as loadModel } from "./sections/model.ts";
@@ -369,10 +370,11 @@ async function serverSettings(
 	const attemptID = url.searchParams.get("oauth");
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.
-	const [current, sectionData, oauth] = await Promise.all([
+	const [current, sectionData, oauth, experiments] = await Promise.all([
 		status,
 		LOADERS[section](scope),
 		attemptID ? target.oauthAttempt(attemptID) : undefined,
+		target.experimentSettings(user.email),
 	]);
 
 	if (sectionData.missing) return new Response("Not found", { status: 404 });
@@ -382,6 +384,7 @@ async function serverSettings(
 		id,
 		name: current.server.name,
 		model: current.server.model,
+		experiments,
 		ready: current.ready,
 		conversations: sectionData.conversations ?? [],
 		connections: current.connections,
@@ -511,6 +514,7 @@ const MEMBER_ACTIONS: ReadonlySet<string> = new Set([...connectionMemberActions,
 const ACTIONS: ActionMap = {
 	...automationActions,
 	...connectionActions,
+	...experimentActions,
 	...memberActions,
 	...modelActions,
 	...mcpActions,
@@ -530,6 +534,7 @@ function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("mcp/") || action.startsWith("links/") || action.startsWith("plugins/")) return "mcp";
 	if (action.startsWith("connections/")) return "connections";
 	if (action.startsWith("access/")) return "permissions";
+	if (action.startsWith("experiments/")) return "settings";
 	if (action.startsWith("automations/")) return "overview";
 	if (action.startsWith("configuration/") || action === "rename" || action === "reset") return "settings";
 

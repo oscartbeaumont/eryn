@@ -1,0 +1,162 @@
+import type { FastFixture } from "./types.ts";
+
+const NOW = "2026-12-12T09:00:00+11:00";
+const TZ = "Australia/Sydney";
+
+const event = (text: string, expected: FastFixture["expected"], why: string): FastFixture => ({
+	id: "event-" + text.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "").slice(0, 40),
+	text,
+	author: "Oscar",
+	now: NOW,
+	timeZone: TZ,
+	expectedTool: "calendar_add",
+	expected,
+	why,
+});
+
+const none = (text: string, why: string): FastFixture => ({
+	id: "none-" + text.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "").slice(0, 40),
+	text,
+	author: "Oscar",
+	now: NOW,
+	timeZone: TZ,
+	expectedTool: "none",
+	why,
+});
+
+export const FAST_FIXTURES: readonly FastFixture[] = [
+	event(
+		"add lunch with Sam tomorrow at 12:30",
+		{ start: "2026-12-13T12:30:00", durationMinutes: 60, attendees: ["Sam"], titleIncludes: ["lunch"] },
+		"A complete calendar request with a relative date.",
+	),
+	event(
+		"book a dentist appointment on 18 December at 9am",
+		{ start: "2026-12-18T09:00:00", durationMinutes: 60, titleIncludes: ["dentist"] },
+		"An absolute date and an explicit time.",
+	),
+	event(
+		"put a 45 minute sync with Kim at 2pm on Friday",
+		{ start: "2026-12-18T14:00:00", durationMinutes: 45, attendees: ["Kim"], titleIncludes: ["sync"] },
+		"A stated duration and a weekday name.",
+	),
+	event(
+		"add dinner at 7pm tonight with Alex at Masu for 90 minutes",
+		{ start: "2026-12-12T19:00:00", durationMinutes: 90, attendees: ["Alex"], titleIncludes: ["dinner"] },
+		"Today, an attendee, a place, and a duration.",
+	),
+	event(
+		"add a flight to Sydney on 24 December at 6:45am",
+		{ start: "2026-12-24T06:45:00", durationMinutes: 60, titleIncludes: ["flight"] },
+		"Minutes in the time and a future date.",
+	),
+	event(
+		"schedule a 1:1 with Sam next Monday at 10:30 for 30 minutes",
+		{ start: "2026-12-14T10:30:00", durationMinutes: 30, attendees: ["Sam"], titleIncludes: ["1:1"] },
+		"Next weekday and a short duration.",
+	),
+	event(
+		"can you add gym at 7am tomorrow",
+		{ start: "2026-12-13T07:00:00", durationMinutes: 60, titleIncludes: ["gym"] },
+		"A conversational request with no attendees.",
+	),
+	event(
+		"add a meeting with Priya next Tuesday at 3pm",
+		{ start: "2026-12-15T15:00:00", durationMinutes: 60, attendees: ["Priya"], titleIncludes: ["meeting"] },
+		"Next Tuesday from a Saturday.",
+	),
+	event(
+		"book a table at 8pm on 20 December, anniversary dinner",
+		{ start: "2026-12-20T20:00:00", durationMinutes: 60, titleIncludes: ["anniversary", "dinner"] },
+		"A late time and a title that follows the time.",
+	),
+	event(
+		"add coffee with Alex on Wednesday at 11am",
+		{ start: "2026-12-16T11:00:00", durationMinutes: 60, attendees: ["Alex"], titleIncludes: ["coffee"] },
+		"A bare weekday name.",
+	),
+	event(
+		"put the design review on 15 December at 2:30pm",
+		{ start: "2026-12-15T14:30:00", durationMinutes: 60, titleIncludes: ["design", "review"] },
+		"A 12-hour clock time with minutes.",
+	),
+	event(
+		"add a 2 hour workshop with the team on 21 December at 10am",
+		{ start: "2026-12-21T10:00:00", durationMinutes: 120, titleIncludes: ["workshop"] },
+		"A duration expressed in hours.",
+	),
+	{
+		id: "list-tomorrow",
+		text: "what's on my calendar tomorrow?",
+		author: "Oscar",
+		now: NOW,
+		timeZone: TZ,
+		expectedTool: "calendar_list",
+		expected: { rangeStart: "2026-12-13", rangeEnd: "2026-12-13" },
+		why: "A single-day calendar question.",
+	},
+	{
+		id: "list-today-tomorrow",
+		text: "what's on my calendar today and tomorrow?",
+		author: "Oscar",
+		now: NOW,
+		timeZone: TZ,
+		expectedTool: "calendar_list",
+		expected: { rangeStart: "2026-12-12", rangeEnd: "2026-12-13" },
+		why: "A two-day range.",
+	},
+	{
+		id: "list-tuesday",
+		text: "list my meetings for next Tuesday",
+		author: "Oscar",
+		now: NOW,
+		timeZone: TZ,
+		expectedTool: "calendar_list",
+		expected: { rangeStart: "2026-12-15", rangeEnd: "2026-12-15" },
+		why: "A named day and a list request.",
+	},
+	{
+		id: "remember-wifi",
+		text: "remember that the wifi password is in 1Password",
+		author: "Oscar",
+		now: NOW,
+		timeZone: TZ,
+		expectedTool: "remember",
+		expected: { noteIncludes: ["wifi", "password", "1password"] },
+		why: "A durable fact.",
+	},
+	{
+		id: "remember-mornings",
+		text: "note that Sam prefers morning meetings",
+		author: "Oscar",
+		now: NOW,
+		timeZone: TZ,
+		expectedTool: "remember",
+		expected: { noteIncludes: ["sam", "morning"] },
+		why: "A preference.",
+	},
+	{
+		id: "remember-rotation",
+		text: "keep in mind the deploy key rotates every Friday",
+		author: "Oscar",
+		now: NOW,
+		timeZone: TZ,
+		expectedTool: "remember",
+		expected: { noteIncludes: ["deploy", "key", "rotate"] },
+		why: "A fact containing a recurrence, but not a recurring event.",
+	},
+	none("what's the weather like in Tokyo?", "No tool in the fixed set answers questions."),
+	none("add a calendar event", "The title and time are missing."),
+	none("move my 3pm to 4pm", "Moving an event needs a lookup and two changes."),
+	none("add lunch with Sam tomorrow and email him the details", "Two actions, one of which has no tool."),
+	none("create a reminder for 5pm to call Mum", "There is no reminder tool."),
+	none("put standup in my calendar every weekday at 9", "Recurring events are outside the tool."),
+	none("book the offsite for all day Friday", "All-day events are outside the tool."),
+	none("schedule a call with Alex at 5", "The hour is ambiguous without am or pm."),
+	none("add a birthday party for Sam on 20 December", "A date with no time is ambiguous."),
+	none("what did I ask you to remember?", "A questions about memory, not a new note."),
+	none("remember to buy milk", "A reminder, not a durable fact."),
+	none("book a taxi for tonight at 7", "There is no taxi tool."),
+	none("can you add a note to the standup doc?", "Editing a document is not the memory tool."),
+	none("add a meeting with Sam on 13 December at 12:30pm and another at 3pm", "Two events in one request."),
+];

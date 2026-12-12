@@ -1,0 +1,1908 @@
+[
+	{
+		"id": "gen-fast-calendar_add-0",
+		"text": "add a flight to Sydney on Friday at 12:30 at the office for 30 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-18T12:30:00",
+			"durationMinutes": 30,
+			"attendees": [],
+			"titleIncludes": [
+				"flight"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-1",
+		"text": "add coffee next Monday at 3:15pm at the office with Alex for 45 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-14T15:15:00",
+			"durationMinutes": 45,
+			"attendees": [
+				"Alex"
+			],
+			"titleIncludes": [
+				"coffee"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-2",
+		"text": "can you add a team sync on Friday at noon at the cafe downstairs",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-18T12:00:00",
+			"durationMinutes": 60,
+			"attendees": [],
+			"titleIncludes": [
+				"sync"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-3",
+		"text": "schedule the standup tomorrow at 3:15pm at the office with Sam and Priya for 2 hours",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-13T15:15:00",
+			"durationMinutes": 120,
+			"attendees": [
+				"Sam",
+				"Priya"
+			],
+			"titleIncludes": [
+				"standup"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-4",
+		"text": "add lunch on Friday at 5:30pm at the office with Sam for 2 hours",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-18T17:30:00",
+			"durationMinutes": 120,
+			"attendees": [
+				"Sam"
+			],
+			"titleIncludes": [
+				"lunch"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-5",
+		"text": "schedule lunch next Monday at 12:30 with Sam and Priya for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-14T12:30:00",
+			"durationMinutes": 90,
+			"attendees": [
+				"Sam",
+				"Priya"
+			],
+			"titleIncludes": [
+				"lunch"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-6",
+		"text": "can you add a 1:1 on 24 December at noon at the office for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-24T12:00:00",
+			"durationMinutes": 90,
+			"attendees": [],
+			"titleIncludes": [
+				"1:1"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-7",
+		"text": "please add dinner on 24 December at 9am at the cafe downstairs with Sam for 45 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-24T09:00:00",
+			"durationMinutes": 45,
+			"attendees": [
+				"Sam"
+			],
+			"titleIncludes": [
+				"dinner"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-8",
+		"text": "please add lunch on 20 December at 9am at the office with Sam and Priya for 45 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-20T09:00:00",
+			"durationMinutes": 45,
+			"attendees": [
+				"Sam",
+				"Priya"
+			],
+			"titleIncludes": [
+				"lunch"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-9",
+		"text": "book a dentist appointment next Monday at 12:30 at the cafe downstairs with Sam",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-14T12:30:00",
+			"durationMinutes": 60,
+			"attendees": [
+				"Sam"
+			],
+			"titleIncludes": [
+				"dentist"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-10",
+		"text": "can you add the standup on 15 December at 3:15pm with Alex for 45 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T15:15:00",
+			"durationMinutes": 45,
+			"attendees": [
+				"Alex"
+			],
+			"titleIncludes": [
+				"standup"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-11",
+		"text": "can you add dinner next Tuesday at 2pm at the office for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T14:00:00",
+			"durationMinutes": 90,
+			"attendees": [],
+			"titleIncludes": [
+				"dinner"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-12",
+		"text": "can you add the standup next Tuesday at 7pm",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T19:00:00",
+			"durationMinutes": 60,
+			"attendees": [],
+			"titleIncludes": [
+				"standup"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-13",
+		"text": "add the standup Wednesday at 9am at the office with Sam for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-16T09:00:00",
+			"durationMinutes": 90,
+			"attendees": [
+				"Sam"
+			],
+			"titleIncludes": [
+				"standup"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-14",
+		"text": "schedule a workshop on 15 December at 7pm with Alex for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T19:00:00",
+			"durationMinutes": 90,
+			"attendees": [
+				"Alex"
+			],
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-15",
+		"text": "add a flight to Sydney on 15 December at 2pm at the cafe downstairs with Alex for 30 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T14:00:00",
+			"durationMinutes": 30,
+			"attendees": [
+				"Alex"
+			],
+			"titleIncludes": [
+				"flight"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-16",
+		"text": "can you add a team sync next Tuesday at 10:30 at the office",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T10:30:00",
+			"durationMinutes": 60,
+			"attendees": [],
+			"titleIncludes": [
+				"sync"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-17",
+		"text": "book a workshop next Monday at 12:30 at Masu for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-14T12:30:00",
+			"durationMinutes": 90,
+			"attendees": [],
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-18",
+		"text": "please add lunch on Friday at 12:30 at Masu for 45 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-18T12:30:00",
+			"durationMinutes": 45,
+			"attendees": [],
+			"titleIncludes": [
+				"lunch"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-19",
+		"text": "book a flight to Sydney next Monday at noon at Masu",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-14T12:00:00",
+			"durationMinutes": 60,
+			"attendees": [],
+			"titleIncludes": [
+				"flight"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-20",
+		"text": "schedule lunch on 20 December at 6:45am at Masu for 45 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-20T06:45:00",
+			"durationMinutes": 45,
+			"attendees": [],
+			"titleIncludes": [
+				"lunch"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-21",
+		"text": "schedule a dentist appointment tomorrow at 12:30 at the cafe downstairs with Kim for 30 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-13T12:30:00",
+			"durationMinutes": 30,
+			"attendees": [
+				"Kim"
+			],
+			"titleIncludes": [
+				"dentist"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-22",
+		"text": "book a workshop next Monday at 5:30pm at Masu with Sam and Priya",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-14T17:30:00",
+			"durationMinutes": 60,
+			"attendees": [
+				"Sam",
+				"Priya"
+			],
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-23",
+		"text": "add a flight to Sydney on 15 December at 12:30 at the office for 2 hours",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T12:30:00",
+			"durationMinutes": 120,
+			"attendees": [],
+			"titleIncludes": [
+				"flight"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-24",
+		"text": "book a team sync on 20 December at 3:15pm at the cafe downstairs with Alex for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-20T15:15:00",
+			"durationMinutes": 90,
+			"attendees": [
+				"Alex"
+			],
+			"titleIncludes": [
+				"sync"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-25",
+		"text": "book a workshop on 24 December at 2pm with Sam for 2 hours",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-24T14:00:00",
+			"durationMinutes": 120,
+			"attendees": [
+				"Sam"
+			],
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-26",
+		"text": "please add a workshop on 15 December at 12:30 at the office with Sam and Priya",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-15T12:30:00",
+			"durationMinutes": 60,
+			"attendees": [
+				"Sam",
+				"Priya"
+			],
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-27",
+		"text": "book the design review next Monday at 6:45am at the cafe downstairs with Sam and Priya",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-14T06:45:00",
+			"durationMinutes": 60,
+			"attendees": [
+				"Sam",
+				"Priya"
+			],
+			"titleIncludes": [
+				"design",
+				"review"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-28",
+		"text": "add a dentist appointment on 18 December at 2pm with Sam for 90 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-18T14:00:00",
+			"durationMinutes": 90,
+			"attendees": [
+				"Sam"
+			],
+			"titleIncludes": [
+				"dentist"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-29",
+		"text": "can you add a workshop today at 5:30pm at the cafe downstairs with Alex for 45 minutes",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete calendar event with an explicit date and time.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-12T17:30:00",
+			"durationMinutes": 45,
+			"attendees": [
+				"Alex"
+			],
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-0",
+		"text": "what's on my calendar tomorrow?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-13",
+			"rangeEnd": "2026-12-13"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-1",
+		"text": "list my meetings today?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-12",
+			"rangeEnd": "2026-12-12"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-2",
+		"text": "anything on my calendar today and tomorrow?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-12",
+			"rangeEnd": "2026-12-13"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-3",
+		"text": "what do I have next Tuesday?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-15",
+			"rangeEnd": "2026-12-15"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-4",
+		"text": "what's on my calendar on 15 December?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-15",
+			"rangeEnd": "2026-12-15"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-5",
+		"text": "list my meetings from tomorrow to Friday?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-13",
+			"rangeEnd": "2026-12-18"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-6",
+		"text": "anything on my calendar next Monday?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-14",
+			"rangeEnd": "2026-12-14"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-7",
+		"text": "what do I have tomorrow?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-13",
+			"rangeEnd": "2026-12-13"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-8",
+		"text": "what's on my calendar today?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-12",
+			"rangeEnd": "2026-12-12"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-9",
+		"text": "list my meetings today and tomorrow?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-12",
+			"rangeEnd": "2026-12-13"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-10",
+		"text": "anything on my calendar next Tuesday?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-15",
+			"rangeEnd": "2026-12-15"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-11",
+		"text": "what do I have on 15 December?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-15",
+			"rangeEnd": "2026-12-15"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-12",
+		"text": "what's on my calendar from tomorrow to Friday?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-13",
+			"rangeEnd": "2026-12-18"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-13",
+		"text": "list my meetings next Monday?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-14",
+			"rangeEnd": "2026-12-14"
+		}
+	},
+	{
+		"id": "gen-fast-calendar_list-14",
+		"text": "anything on my calendar tomorrow?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_list",
+		"why": "A question about a named calendar period.",
+		"source": "generated",
+		"category": "calendar_list",
+		"difficulty": "clear",
+		"expected": {
+			"rangeStart": "2026-12-13",
+			"rangeEnd": "2026-12-13"
+		}
+	},
+	{
+		"id": "gen-fast-remember-0",
+		"text": "remember that the wifi password is in 1Password",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"wifi",
+				"password",
+				"1password"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-1",
+		"text": "note that Sam prefers morning meetings",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"sam",
+				"morning"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-2",
+		"text": "keep in mind the deploy key rotates on Fridays",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"deploy",
+				"key",
+				"rotate"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-3",
+		"text": "remember Priya's birthday is 3 March",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"priya",
+				"birthday",
+				"march"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-4",
+		"text": "remember that the staging URL is in the ops channel",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"staging",
+				"url",
+				"ops"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-5",
+		"text": "note that the invoice template lives in the shared drive",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"invoice",
+				"template",
+				"shared"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-6",
+		"text": "keep in mind the wifi password is in 1Password",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"wifi",
+				"password",
+				"1password"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-7",
+		"text": "remember Sam prefers morning meetings",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"sam",
+				"morning"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-8",
+		"text": "remember that the deploy key rotates on Fridays",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"deploy",
+				"key",
+				"rotate"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-9",
+		"text": "note that Priya's birthday is 3 March",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"priya",
+				"birthday",
+				"march"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-10",
+		"text": "keep in mind the staging URL is in the ops channel",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"staging",
+				"url",
+				"ops"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-11",
+		"text": "remember the invoice template lives in the shared drive",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"invoice",
+				"template",
+				"shared"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-12",
+		"text": "remember that the wifi password is in 1Password",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"wifi",
+				"password",
+				"1password"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-13",
+		"text": "note that Sam prefers morning meetings",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"sam",
+				"morning"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-remember-14",
+		"text": "keep in mind the deploy key rotates on Fridays",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "remember",
+		"why": "A durable fact or preference.",
+		"source": "generated",
+		"category": "remember",
+		"difficulty": "clear",
+		"expected": {
+			"noteIncludes": [
+				"deploy",
+				"key",
+				"rotate"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-negative-0",
+		"text": "add a calendar event",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The title and time are missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-1",
+		"text": "add a birthday party for Sam on 20 December",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "A date with no time is ambiguous.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-2",
+		"text": "book something tomorrow",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The title and time are missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-3",
+		"text": "put it in my calendar",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The title and time are missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-4",
+		"text": "schedule a call with Alex at 5",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The hour is ambiguous without am or pm.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-5",
+		"text": "add a meeting at 7",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The hour is ambiguous without am or pm.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-6",
+		"text": "book a table at 8pm on 20 December",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "A restaurant booking is not clearly a calendar entry.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-fast-negative-7",
+		"text": "put standup in my calendar every weekday at 9",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Recurring events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-8",
+		"text": "add gym every Monday at 7am",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Recurring events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-9",
+		"text": "schedule a weekly 1:1 with Sam on Fridays at 10",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Recurring events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-10",
+		"text": "book the offsite for all day Friday",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "All-day events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-11",
+		"text": "block out tomorrow all day",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "All-day events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-12",
+		"text": "create a reminder for 5pm to call Mum",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "There is no reminder tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-13",
+		"text": "remind me to buy milk",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "There is no reminder tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-14",
+		"text": "remind Sam about the invoice",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "This is a message to someone else, not a calendar entry.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-15",
+		"text": "add lunch with Sam tomorrow and email him the details",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Two actions, one of which has no tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-16",
+		"text": "move my 3pm to 4pm",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Moving an event needs a lookup and two changes.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-17",
+		"text": "add a meeting with Sam on 13 December at 12:30pm and another at 3pm",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Two events in one request.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-18",
+		"text": "what's the weather in Tokyo?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set answers questions.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-19",
+		"text": "summarise the thread",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set summarises.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-20",
+		"text": "send that to Priya",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set sends a message.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-21",
+		"text": "book a taxi for tonight at 7",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "There is no taxi tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-22",
+		"text": "order lunch for the team",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "There is no ordering tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-23",
+		"text": "what did I ask you to remember?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "A question about memory, not a new note.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-24",
+		"text": "add a note to the standup doc",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Editing a document is not the memory tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-25",
+		"text": "open the PR",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set opens a PR.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-26",
+		"text": "add lunch yesterday at noon",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The event is in the past.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-27",
+		"text": "add coffee today at 8am",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The event is in the past.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-28",
+		"text": "add a meeting with Priya on 18 December",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "A date with no time is ambiguous.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-29",
+		"text": "book a room for the offsite",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "It is a booking request, not a single calendar entry.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-fast-negative-30",
+		"text": "schedule a call with Sam at 4",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The hour is ambiguous without am or pm.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-31",
+		"text": "add dinner at 7",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The hour is ambiguous without am or pm.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-32",
+		"text": "put a 1:1 in my calendar",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The time is missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-33",
+		"text": "add a doctor's appointment on 21 December at 3",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The hour is ambiguous without am or pm.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-34",
+		"text": "remind me about the offsite on Friday",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "There is no reminder tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-35",
+		"text": "create a recurring standup at 9",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Recurring events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-36",
+		"text": "book all day for the workshop",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "All-day events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-37",
+		"text": "add two meetings tomorrow",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Two events in one request.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-38",
+		"text": "email Sam the calendar invite",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set sends email.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-39",
+		"text": "what's my schedule?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The period is missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-40",
+		"text": "move the design review to Friday",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Moving an event needs a lookup and two changes.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-41",
+		"text": "book a table for two at 8pm",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "A restaurant booking is not clearly a calendar entry.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-fast-negative-42",
+		"text": "add lunch with Sam at 12:30pm",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The date is missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-43",
+		"text": "schedule a 1:1 every Monday",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Recurring events are outside the tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-44",
+		"text": "put the offsite on my calendar",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The time is missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-45",
+		"text": "add a birthday reminder for Sam",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "There is no reminder tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-46",
+		"text": "what did I ask you to note?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "A question about memory, not a new note.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-47",
+		"text": "add a note to the shared doc",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "Editing a document is not the memory tool.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-48",
+		"text": "book the team offsite",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The date and time are missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-49",
+		"text": "add a flight to Sydney",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The date and time are missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-50",
+		"text": "check if the invoice went through",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set checks an invoice.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-51",
+		"text": "summarise what Sam said",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set summarises.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-52",
+		"text": "send the deck to Priya",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "No tool in the fixed set sends a message.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-53",
+		"text": "what's on my calendar next month?",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The period is ambiguous and outside the tested range.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-negative-54",
+		"text": "book the offsite for 18 December",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "none",
+		"why": "The time is missing.",
+		"source": "generated",
+		"category": "negative",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-fast-calendar_add-30",
+		"text": "add a workshop on 21 December at 10am for the team",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "The team is a group, but the event itself is valid.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-21T10:00:00",
+			"durationMinutes": 60,
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-31",
+		"text": "add a meeting with Sam on 13 December at 12:30pm",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete event close to the ambiguous-hour cases.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-13T12:30:00",
+			"durationMinutes": 60,
+			"attendees": [
+				"Sam"
+			],
+			"titleIncludes": [
+				"meeting"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-32",
+		"text": "add lunch on 13 December at 12:30pm",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A complete event with no attendees.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-13T12:30:00",
+			"durationMinutes": 60,
+			"titleIncludes": [
+				"lunch"
+			]
+		}
+	},
+	{
+		"id": "gen-fast-calendar_add-33",
+		"text": "add a 2 hour workshop with the team on 21 December at 10am",
+		"author": "Oscar",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"expectedTool": "calendar_add",
+		"why": "A duration expressed in hours near the recurring cases.",
+		"source": "generated",
+		"category": "calendar_add",
+		"difficulty": "clear",
+		"expected": {
+			"start": "2026-12-21T10:00:00",
+			"durationMinutes": 120,
+			"titleIncludes": [
+				"workshop"
+			]
+		}
+	}
+]

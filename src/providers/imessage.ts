@@ -41,7 +41,7 @@ interface SendBlueGroupBody {
  * message. A direct message is an E.164 number or an Apple ID email; SendBlue's
  * group ids (for example `iMessage;+;chat…`) look like neither.
  */
-function groupIdOf(channel: string): string | undefined {
+export function groupIdOf(channel: string): string | undefined {
 	if (channel.startsWith(GROUP_PREFIX)) return channel.slice(GROUP_PREFIX.length) || undefined;
 
 	if (/^\+?[0-9()\-.\s]+$/.test(channel) || channel.includes("@")) return undefined;

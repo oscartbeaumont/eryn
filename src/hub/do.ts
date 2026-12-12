@@ -57,7 +57,8 @@ type Frame =
 	| { type: "event"; eventId: string; name: string; timestamp: string; data: unknown; cursor: string }
 	| { type: "heartbeat"; cursor: string | null };
 
-interface RecordedEvent {
+/** One message as Hub stored it, before it is published to a watch. */
+export interface RecordedEvent {
 	readonly cursor: string;
 	readonly eventId: string;
 	readonly name: string;
@@ -71,6 +72,22 @@ interface Subscriber {
 	ready: boolean;
 	pending: Frame[];
 }
+
+/** Options for an admission that needs recent history. */
+export interface AdmissionOptions {
+	/** How many earlier messages to read. Omit for none. */
+	readonly historyLimit?: number;
+}
+
+/** A message Hub accepted and recorded, waiting to be published. */
+export interface Admission {
+	readonly event: RecordedEvent & { readonly channel: string };
+	readonly history: readonly InboundMessage[];
+	readonly conversationName: string;
+}
+
+/** What admission decided for one inbound message. */
+export type AdmissionResult = { readonly status: "ignored" } | { readonly status: "admitted"; readonly admission: Admission };
 
 /** The conversation and speaker behind a tool call, when it came from a turn. */
 interface Turn {
@@ -708,15 +725,35 @@ export class Hub extends RpcObject {
 	/**
 	 * Check, record, and publish one inbound message.
 	 *
-	 * Returns false when the message is not for the agent: the sender is not
+	 * This is the path every message takes when no experiment is enabled. It is
+	 * a wrapper over {@link admit} and {@link publishAdmission} so the normal
+	 * behaviour stays one call.
+	 */
+	async ingest(message: InboundMessage): Promise<boolean> {
+		const result = await this.admit(message);
+
+		if (result.status === "ignored") return false;
+		await this.publishAdmission(result.admission);
+
+		return true;
+	}
+
+	/**
+	 * Check and record one inbound message, without publishing it yet.
+	 *
+	 * Returns "ignored" when the message is not for the agent: the sender is not
 	 * linked to a console user, a personal connection does not belong to them,
 	 * the policy does not let them invoke the conversation, the conversation is
 	 * not open, or the message is a repeat.
+	 *
+	 * An experiment may read the recent history, decide to withhold the message,
+	 * handle it with a fast tool, or publish it to the agent. Pass a history
+	 * limit only on that experimental path; the normal path does not pay for it.
 	 */
-	async ingest(message: InboundMessage): Promise<boolean> {
+	async admit(message: InboundMessage, options: AdmissionOptions = {}): Promise<AdmissionResult> {
 		const connection = await this.connectionForMessage(message);
 
-		if (!connection) return false;
+		if (!connection) return { status: "ignored" };
 		const received: InboundMessage = { ...message, connectionId: connection.id };
 		const policy = await this.policy();
 		const userId = await this.userFor(received.provider, received.author.id);
@@ -724,7 +761,9 @@ export class Hub extends RpcObject {
 
 		// A personal connection is one person's own line: a sender whose identity
 		// is not linked to its owner is not heard at all.
-		if (connection.scope === "personal" && (userId === undefined || userId !== connection.ownerUserId)) return false;
+		if (connection.scope === "personal" && (userId === undefined || userId !== connection.ownerUserId)) {
+			return { status: "ignored" };
+		}
 
 		const role = owner
 			? roleFor(policy, "owner")
@@ -733,14 +772,14 @@ export class Hub extends RpcObject {
 				: resolveRole(policy, { userId, subjects: this.subjectsFor(connection, received) });
 		const rules = speakerRules(policy, role, received.channel);
 
-		if (!mayInvoke(rules, received.channel)) return false;
+		if (!mayInvoke(rules, received.channel)) return { status: "ignored" };
 
 		let binding = await this.binding(received.channel);
 
 		if (!binding) {
 			// A mention in a channel opens a binding; an iMessage conversation
 			// opens once its sender is allowed to speak.
-			if (received.addressed !== true && received.provider !== "imessage") return false;
+			if (received.addressed !== true && received.provider !== "imessage") return { status: "ignored" };
 			binding = newBinding(
 				connection.kind,
 				connection.id,
@@ -751,7 +790,7 @@ export class Hub extends RpcObject {
 			await this.putBinding(binding);
 		}
 
-		if (!binding.enabled || received.outbound === true) return false;
+		if (!binding.enabled || received.outbound === true) return { status: "ignored" };
 
 		await this.store.putPlain(KEYS.principal + received.channel, PrincipalSchema, {
 			channel: received.channel,
@@ -770,22 +809,37 @@ export class Hub extends RpcObject {
 		const key = received.provider + ":" + received.id;
 		const recent = (await this.ctx.storage.get<string[]>("recent:events")) ?? [];
 
-		if (recent.includes(key)) return false;
+		if (recent.includes(key)) return { status: "ignored" };
 
 		recent.push(key);
 		if (recent.length > 500) recent.splice(0, recent.length - 500);
 		await this.ctx.storage.put("recent:events", recent);
 
+		const history = options.historyLimit ? this.recent(received.channel, options.historyLimit) : [];
 		const stored = this.record(received);
+		const event = { ...stored, channel: received.channel };
 
-		this.publish({ ...stored, channel: received.channel });
 		this.track("message_received", {
 			provider: received.provider,
 			attachments: received.attachments.length,
 			addressed: received.addressed === true,
 		});
 
-		return true;
+		return {
+			status: "admitted",
+			admission: { event, history, conversationName: binding.name ?? received.channel },
+		};
+	}
+
+	/**
+	 * Publish a message Hub admitted earlier.
+	 *
+	 * Publishing is separate so a fast path can handle the message without the
+	 * agent watching it. The record already exists, so history is complete even
+	 * when a message is withheld or answered directly.
+	 */
+	async publishAdmission(admission: Admission): Promise<void> {
+		this.publish(admission.event);
 	}
 
 	private record(message: InboundMessage): RecordedEvent {
@@ -879,10 +933,20 @@ export class Hub extends RpcObject {
 
 		if (!binding || !(await this.mayReach(turn, binding, "read"))) return [];
 
+		return this.recent(target, limit);
+	}
+
+	/**
+	 * The latest messages in one conversation, oldest first.
+	 *
+	 * Admission has already checked access, so this read is used where a turn
+	 * does not exist yet: the reply gate and a bootstrap prompt.
+	 */
+	private recent(channel: string, limit: number): InboundMessage[] {
 		const rows = this.ctx.storage.sql
 			.exec<{ payload: string }>(
 				"SELECT payload FROM event WHERE channel = ? ORDER BY seq DESC LIMIT ?",
-				target,
+				channel,
 				Math.min(Math.max(limit, 1), 200),
 			)
 			.toArray();

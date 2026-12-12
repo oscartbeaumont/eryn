@@ -9,6 +9,7 @@ import type { PublicLink } from "../../core/schema.ts";
 import type { ProbeResult } from "../../mcp/probe.ts";
 import type { BrowserUser } from "../../platform/clients.ts";
 import type { Client } from "../../platform/rpc.ts";
+import type { ExperimentSettings } from "../../experiments/config.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
 import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, ModelView, ProviderView, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
@@ -27,6 +28,8 @@ export interface ServerPageData {
 	readonly id: string;
 	readonly name: string;
 	readonly model: string;
+	/** Present only when this account may see the experimental settings. */
+	readonly experiments?: ExperimentSettings;
 	readonly ready: boolean;
 	readonly conversations: readonly Conversation[];
 	readonly connections: readonly ConnectionView[];

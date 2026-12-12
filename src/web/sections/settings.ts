@@ -6,6 +6,7 @@ import { alert, card } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
+import { experiments as experimentsPanel } from "./experiments.ts";
 import { base, masthead } from "./shared.ts";
 import type { ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
@@ -54,6 +55,13 @@ function configCard(data: ServerPageData): Markup {
 	});
 }
 
+/** The allowlisted experimental settings, shown only to an admin. */
+function experimentalCard(data: ServerPageData): Markup {
+	return data.experiments && data.viewer.admin
+		? experimentsPanel({ ...data, experiments: data.experiments })
+		: h``;
+}
+
 /** Destructive controls, kept apart from everything else. */
 function dangerCard(data: ServerPageData): Markup {
 	return h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">The server's shared files and conversation workspaces live in durable storage. Resetting removes every file and restores the seeded defaults. Credentials and conversation history are kept.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/reset"><button class="btn btn-danger" type="submit">${icon("refresh")} Reset files</button></form></div></section>`;
@@ -63,7 +71,7 @@ export function settings(data: ServerPageData): Markup {
 	return h`<div class="page-enter stack">${masthead({
 		title: "Settings",
 		description: "The server's name and the OpenCode config behind this agent.",
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${generalCard(data)}${configCard(data)}${data.viewer.admin ? dangerCard(data) : ""}</div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${generalCard(data)}${experimentalCard(data)}${configCard(data)}${data.viewer.admin ? dangerCard(data) : ""}</div>`;
 }
 
 export async function load({ target }: SectionScope): Promise<SectionData> {

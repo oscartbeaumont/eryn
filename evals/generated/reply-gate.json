@@ -1,0 +1,3122 @@
+[
+	{
+		"id": "gen-reply-human_question-0",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "what time are you leaving?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Sam",
+				"text": "I've been looking at the offsite",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Jamie",
+				"text": "not yet",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-1",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "Sam, did you finish the budget?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Riley",
+				"text": "I've been looking at the budget",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Sam",
+				"text": "I'm on it",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-2",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "where did you put the shared drive?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "I've been looking at the design review",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Casey",
+				"text": "I'll check after lunch",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-3",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "are you free 12:30?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Oscar",
+				"text": "I've been looking at the deploy",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Casey",
+				"text": "I'll check after lunch",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-4",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "is the shared drive still broken?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Sam",
+				"text": "I've been looking at the offsite",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Dana",
+				"text": "I'll check after lunch",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-5",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "did you see my message about the design review?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Riley",
+				"text": "I've been looking at the design review",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Priya",
+				"text": "I'm on it",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-6",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "are you free Friday?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "I've been looking at the incident",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Casey",
+				"text": "I'm on it",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-7",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "Sam, did you review the migration?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Casey",
+				"text": "I've been looking at the migration",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Sam",
+				"text": "I'll check after lunch",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-8",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "Alex, did you merge the design review?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Oscar",
+				"text": "I've been looking at the design review",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Alex",
+				"text": "not yet",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-9",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "where did you put the production key?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Morgan",
+				"text": "I've been looking at the release",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Casey",
+				"text": "I pushed it a minute ago",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-10",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Priya",
+		"text": "what time are you leaving?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Priya",
+				"text": "I've been looking at the offsite",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Dana",
+				"text": "not yet",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_question-11",
+		"conversation": "#human-question",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "did you see my message about the invoice?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "I've been looking at the invoice",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Oscar",
+				"text": "I pushed it a minute ago",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question from one person to another.",
+		"source": "generated",
+		"category": "human_question",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-0",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "I'll be there in 5",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Morgan",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Jordan",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-1",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "I'll review it after standup",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Morgan",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Jamie",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-2",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Priya",
+		"text": "can we push the release to Friday?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Priya",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Casey",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-3",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "I'm out tomorrow",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Riley",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Alex",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-4",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "let's ship it tomorrow",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Riley",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-5",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Alex",
+		"text": "can we push the release to Friday?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Alex",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Sam",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-6",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "I'll review it after standup",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Taylor",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-7",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "I'll review it after standup",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Priya",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-8",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "want to grab lunch at 2pm?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Jamie",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-9",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "want to grab lunch at 12:30?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Morgan",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-10",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "I'm out tomorrow",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Casey",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Alex",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-human_coordination-11",
+		"conversation": "#human-coordination",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "I'll be there in 5",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm free after standup",
+				"minutesAgo": 4,
+				"fromAgent": false
+			},
+			{
+				"author": "Dana",
+				"text": "cool, I'll block some time",
+				"minutesAgo": 2,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "People coordinating with each other.",
+		"source": "generated",
+		"category": "human_coordination",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-0",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "👍",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The incident is deployed.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-1",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "cheers",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I sent it to Sam.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-2",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "sounds good",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I cleared the cache and reran the job.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-3",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "haha",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The design review is deployed.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-4",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Priya",
+		"text": "cheers",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I cleared the cache and reran the job.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-5",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Priya",
+		"text": "cheers",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I sent it to Sam.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-6",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "thanks!",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The incident is deployed.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-7",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "lgtm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I cleared the cache and reran the job.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-8",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Priya",
+		"text": "👍",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I sent it to Jamie.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-9",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "cheers",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I cleared the cache and reran the job.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-10",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "lgtm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The tests is deployed.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-acknowledgement-11",
+		"conversation": "#acknowledgement",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "no worries",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The offsite is deployed.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "silent",
+		"why": "A closing acknowledgement of Eryn or someone else.",
+		"source": "generated",
+		"category": "acknowledgement",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-0",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "the build is red again",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Sam",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-1",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "the game was wild",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Oscar",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-2",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "my laptop is overheating",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Alex",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-3",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "my laptop is overheating",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-4",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "TGIF",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Morgan",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-5",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "I'm grabbing coffee",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Sam",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-6",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "the build is red again",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-7",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "my laptop is overheating",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Casey",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-8",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "this traffic is awful",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Priya",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-9",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "the game was wild",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-10",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "I'm grabbing coffee",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambient-11",
+		"conversation": "#ambient",
+		"provider": "discord",
+		"author": "Alex",
+		"text": "just saw the email",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Taylor",
+				"text": "I'm heading out soon",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "Ambient chatter not directed at Eryn.",
+		"source": "generated",
+		"category": "ambient",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-0",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "12:30 works",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Should I put it down for 12:30?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-1",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "the production one",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Do you want the staging or production one?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-2",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "the one in the ops channel",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I found two matches; which one did you mean?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-3",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "12:30 works",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can add that once you pick a time.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-4",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "yes please",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can send it to Priya once you confirm.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-5",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Alex",
+		"text": "yes please",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Should I put it down for 12:30?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-6",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "staging",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Do you want the staging or production one?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-7",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "the first one",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I found two matches; which one did you mean?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-8",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "let's do 2pm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can add that once you pick a time.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-9",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "go ahead",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can send it to Priya once you confirm.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-10",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "make it 1pm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Should I put it down for 12:30?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-follow_up-11",
+		"conversation": "#follow-up",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "the second one",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Do you want the staging or production one?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer or continuation of something Eryn just said.",
+		"source": "generated",
+		"category": "follow_up",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-0",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "no, I meant the staging one",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I deployed the API to production.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-1",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Priya",
+		"text": "actually it's Friday",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The deadline is Thursday.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-2",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "it needs to go in the ops folder",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I moved the file to the shared drive.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-3",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "no, I meant Sam",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I sent it to Priya.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-4",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "make it 1pm instead",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I added lunch for 12:30.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-5",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "you deployed the wrong one",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I deployed the API to production.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-6",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "the deadline is Friday, not Thursday",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The deadline is Thursday.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-7",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "that's not what I asked",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I moved the file to the shared drive.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-8",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "I said Sam, not Priya",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I sent it to Priya.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-9",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Alex",
+		"text": "I said 1pm, not 12:30",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I added lunch for 12:30.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-10",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "that's the wrong environment",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I deployed the API to production.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-correction-11",
+		"conversation": "#correction",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "that's the wrong deadline",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The deadline is Thursday.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A correction of something Eryn just did.",
+		"source": "generated",
+		"category": "correction",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-0",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "Sam",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Who should I send it to?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-1",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "the 15th at 2pm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "What time works?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-2",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "the staging one",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Which environment?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-3",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "the 15th",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "What's the date?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-4",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "the shared drive",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Where should I put it?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-5",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "the one from Sam",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Which one did you mean?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-6",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "Sam",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Who should I send it to?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-7",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "the 15th at 2pm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "What time works?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-8",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "the staging one",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Which environment?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-9",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "the 15th",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "What's the date?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-10",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "the shared drive",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Where should I put it?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-answer_to_eryn-11",
+		"conversation": "#answer-to-eryn",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "the one from Sam",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Which one did you mean?",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An answer to a question Eryn asked.",
+		"source": "generated",
+		"category": "answer_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-0",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "send that to Dana",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "we need to sort out the release",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-1",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "summarise the thread",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Oscar",
+				"text": "we need to sort out the tests",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-2",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "check if the migration went through",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Riley",
+				"text": "we need to sort out the migration",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-3",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Alex",
+		"text": "add PR to my calendar next Tuesday at 2pm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Alex",
+				"text": "we need to sort out the PR",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-4",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "send that to Casey",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jamie",
+				"text": "we need to sort out the design review",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-5",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "add release to my calendar next Tuesday at 2pm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Riley",
+				"text": "we need to sort out the release",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-6",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "add budget to my calendar next Tuesday at 2pm",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Morgan",
+				"text": "we need to sort out the budget",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-7",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "summarise the thread",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Taylor",
+				"text": "we need to sort out the deploy",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-8",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "check if the PR went through",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "we need to sort out the PR",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-9",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "can you add lunch with Dana tomorrow at 12:30?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Oscar",
+				"text": "we need to sort out the migration",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-10",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "summarise the thread",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Casey",
+				"text": "we need to sort out the incident",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-request_to_eryn-11",
+		"conversation": "#request-to-eryn",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "add a dentist appointment on 18 December at 9am",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "we need to sort out the release",
+				"minutesAgo": 6,
+				"fromAgent": false
+			},
+			{
+				"author": "Eryn",
+				"text": "I can help with that.",
+				"minutesAgo": 4,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "A direct request that continues Eryn's own offer.",
+		"source": "generated",
+		"category": "request_to_eryn",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-0",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "Eryn, what's the weather in New York?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Riley",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-1",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "Eryn, add lunch tomorrow at 12:30",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Casey",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-2",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Priya",
+		"text": "Eryn, what's the weather in Tokyo?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Priya",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-3",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "hey eryn, summarise this",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jamie",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-4",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Dana",
+		"text": "hey eryn, summarise this",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-5",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "Eryn what time is it in Berlin?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jamie",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-6",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "@Eryn can you check the design review?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-7",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "hey eryn, summarise this",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Sam",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-8",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Alex",
+		"text": "@Eryn can you check the tests?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Alex",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-9",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "Eryn what time is it in Tokyo?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jamie",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-10",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "@Eryn can you check the deploy?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-addressed-11",
+		"conversation": "#addressed",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "Eryn what time is it in Berlin?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "I'm around if anyone needs me",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "reply",
+		"why": "Addressed by name. Production skips the gate, but the model should still say yes.",
+		"source": "generated",
+		"category": "addressed",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-0",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "can you add that?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can add that to the calendar once you pick a time.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-1",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "and the day after?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Today is clear; tomorrow has one meeting.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-2",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Sam",
+		"text": "what about Priya?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I added lunch for Priya.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-3",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "what about the staging one?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The deploy is running.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-4",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "send it",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can send it once you confirm.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-5",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "go ahead",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can add that to the calendar once you pick a time.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-6",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "what about tomorrow?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Today is clear; tomorrow has one meeting.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-7",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Jordan",
+		"text": "and Alex?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I added lunch for Priya.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-8",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Oscar",
+		"text": "how long?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "The deploy is running.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-9",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "go ahead and send it",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can send it once you confirm.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-10",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Jamie",
+		"text": "make it 1pm then",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "I can add that to the calendar once you pick a time.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-implicit_request-11",
+		"conversation": "#implicit-request",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "what about Friday?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Eryn",
+				"text": "Today is clear; tomorrow has one meeting.",
+				"minutesAgo": 2,
+				"fromAgent": true
+			}
+		],
+		"expected": "reply",
+		"why": "An implicit follow-up to Eryn's own statement.",
+		"source": "generated",
+		"category": "implicit_request",
+		"difficulty": "clear"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-0",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "what did Eryn say?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-1",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "what did Eryn say?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Morgan",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-2",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "is Eryn down?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Dana",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-3",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "did Eryn see this?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Jordan",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-4",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "did Eryn deploy the fix?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Taylor",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-5",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Riley",
+		"text": "what did Eryn say?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-6",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Taylor",
+		"text": "did Eryn deploy the fix?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Oscar",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-7",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "did Eryn deploy the fix?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Priya",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-8",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "is Eryn down?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Taylor",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-9",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Morgan",
+		"text": "is Eryn down?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Kim",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-10",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Casey",
+		"text": "did Eryn deploy the fix?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Priya",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	},
+	{
+		"id": "gen-reply-ambiguous_about_eryn-11",
+		"conversation": "#ambiguous-about-eryn",
+		"provider": "discord",
+		"author": "Kim",
+		"text": "did Eryn deploy the fix?",
+		"now": "2026-12-12T09:00:00+11:00",
+		"timeZone": "Australia/Sydney",
+		"history": [
+			{
+				"author": "Taylor",
+				"text": "I'm not sure what happened",
+				"minutesAgo": 4,
+				"fromAgent": false
+			}
+		],
+		"expected": "silent",
+		"why": "A question about Eryn asked of another person; either answer is defensible.",
+		"source": "generated",
+		"category": "ambiguous_about_eryn",
+		"difficulty": "ambiguous"
+	}
+]

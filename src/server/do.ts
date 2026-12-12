@@ -50,6 +50,9 @@ import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
 import { parseWebhook } from "../providers/imessage.ts";
 import type { ChannelRef } from "../providers/types.ts";
+import { experimentSettingsFor, experimentState, saveExperimentSettings } from "../experiments/config.ts";
+import type { ExperimentInput, ExperimentSettings } from "../experiments/config.ts";
+import { inboundWithExperiments } from "../experiments/ingress.ts";
 import { ServerAgent } from "./agent.ts";
 import type { ApprovalField } from "./approvals.ts";
 import {
@@ -587,6 +590,20 @@ export class Server extends RpcObject {
 		const slash = model.indexOf("/");
 
 		this.track("model_selected", { provider: slash > 0 ? model.slice(0, slash) : undefined, model });
+	}
+
+	/** The experimental settings the console may show, when the account is allowed. */
+	async experimentSettings(email: string): Promise<ExperimentSettings | undefined> {
+		return await experimentSettingsFor(this.env, this.store, email);
+	}
+
+	/** Save the two experiments from the console. */
+	async configureExperiments(email: string, input: ExperimentInput): Promise<void> {
+		await saveExperimentSettings(this.env, this.store, email, input);
+		this.track("experiments_changed", {
+			replyGate: input.replyGateEnabled,
+			fastTools: input.fastToolsEnabled,
+		});
 	}
 
 	async reset(): Promise<number> {
@@ -1623,7 +1640,9 @@ export class Server extends RpcObject {
 	 * watch yet is prompted directly; once the watch exists the event drives the
 	 * turn and `prompt` stands down.
 	 */
-	async inbound(message: InboundMessage): Promise<"consumed" | "ignored" | "prompted" | "published"> {
+	async inbound(
+		message: InboundMessage,
+	): Promise<"consumed" | "ignored" | "withheld" | "fast" | "prompted" | "published"> {
 		// Proving an iMessage number is the one message that is not a turn: the
 		// sender texts the code the console showed them, and the identity is
 		// linked before approvals or the event log ever see it.
@@ -1654,6 +1673,22 @@ export class Server extends RpcObject {
 
 		if (message.text && (await this.agent.consumeText(message.channel, message.text, message.author.id))) {
 			return "consumed";
+		}
+
+		const experiments = await experimentState(this.env, this.store);
+
+		if (experiments.replyGate.enabled || experiments.fastTools.enabled) {
+			return await inboundWithExperiments(
+				{
+					env: this.env,
+					storage: this.ctx.storage,
+					hub: () => this.hub(),
+					prompt: async (inbound) => await this.agent.prompt(inbound),
+					track: (event, properties) => this.track(event, properties),
+				},
+				message,
+				experiments,
+			);
 		}
 
 		if (!(await this.hub().ingest(message))) return "ignored";
