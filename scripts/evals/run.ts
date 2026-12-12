@@ -27,16 +27,16 @@ import { FAST_FIXTURES } from "../../evals/fast-path.ts";
 import { REPLY_FIXTURES } from "../../evals/reply-gate.ts";
 import type { FastFixture, FastExpected, ReplyFixture } from "../../evals/types.ts";
 import type { Mutable } from "../../src/mutable.ts";
-import { FAST_TOOLS, fastTool } from "../../src/decide/catalogue.ts";
-import { DEFAULT_DECISION_MODEL, DEFAULT_EXTRACTION_MODEL } from "../../src/decide/models.ts";
-import { mustDeliver } from "../../src/decide/gate.ts";
-import type { GateBypass } from "../../src/decide/gate.ts";
-import { DEFAULT_FAST_THRESHOLD, EXTRACTION_FLOOR } from "../../src/decide/settings.ts";
-import type { ModelRequest, ModelRunner } from "../../src/decide/models.ts";
-import { decideReply } from "../../src/decide/reply.ts";
-import type { Arguments, RouteDecision } from "../../src/decide/route.ts";
-import { chooseTool, extractArguments } from "../../src/decide/route.ts";
-import { fastValidation } from "../../src/server/fast.ts";
+import { FAST_TOOLS, fastTool } from "../../src/experiments/catalogue.ts";
+import { DEFAULT_DECISION_MODEL, DEFAULT_EXTRACTION_MODEL } from "../../src/experiments/models.ts";
+import { mustDeliver } from "../../src/experiments/gate.ts";
+import type { GateBypass } from "../../src/experiments/gate.ts";
+import { DEFAULT_FAST_THRESHOLD, EXTRACTION_FLOOR } from "../../src/experiments/thresholds.ts";
+import type { ModelRequest, ModelRunner } from "../../src/experiments/models.ts";
+import { decideReply } from "../../src/experiments/reply.ts";
+import type { Arguments, RouteDecision } from "../../src/experiments/route.ts";
+import { chooseTool, extractArguments } from "../../src/experiments/route.ts";
+import { fastValidation } from "../../src/experiments/fast.ts";
 
 const execFileAsync = promisify(execFile);
 

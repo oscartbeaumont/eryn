@@ -79,6 +79,10 @@ export default defineConfig({
 			// models: Clef answers questions and Clairic extracts arguments.
 			AI: bindings.ai(),
 
+			// Accounts that may see and enable the experimental settings. Clearing
+			// this also turns off settings a server saved earlier.
+			EXPERIMENT_ACCOUNTS: bindings.text("oscar@otbeaumont.me"),
+
 			// Transactional email for login codes. The EMAIL_FROM domain must be
 			// onboarded under Email Service > Email Sending.
 			EMAIL: bindings.sendEmail(),

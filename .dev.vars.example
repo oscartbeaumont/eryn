@@ -7,6 +7,11 @@ ENCRYPTION_KEY=
 # that omits it learns its URL from the first request it serves.
 PUBLIC_ORIGIN=http://localhost:5173
 
+# Optional. Comma-separated accounts allowed to see and enable the experimental
+# decision models. The hosted deployment sets this in cloudflare.config.ts; a
+# fork normally leaves it unset. Clearing it turns the experiments off.
+# EXPERIMENT_ACCOUNTS=you@example.com
+
 # Optional. The System One models behind the reply gate and fast path. The
 # Workers AI binding supplies the account; these only change which model it
 # calls. Leave unset for the defaults.

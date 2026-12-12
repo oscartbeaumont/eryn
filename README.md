@@ -157,10 +157,16 @@ While a conversation has no watch yet (for example before inference is
 configured), the Server prompts the session directly and tells the agent to
 create the watch. That is the bootstrap path, not the steady state.
 
-## Fast decisions
+## Experimental decision models
 
-Not every message needs the full agent. Two small Workers AI models run in front
-of it: Clef, a decision model that returns typed answers, and Clairic, an
+This is an experiment, not a core feature. It is behind the
+`EXPERIMENT_ACCOUNTS` allowlist (the hosted deployment starts with
+`oscar@otbeaumont.me`), has two independent toggles under **Settings →
+Experimental**, and is tracked for keep-or-remove in issue #14. When both
+toggles are off, the normal message path is unchanged.
+
+Not every message needs the full agent. Two small Workers AI models can run in
+front of it: Clef, a decision model that returns typed answers, and Clairic, an
 extraction model that fills in the arguments. Both are System One-style models
 that answer in one pass and cost $0.24 per million input tokens.
 
@@ -203,9 +209,10 @@ They are deliberately local so the pattern can be measured without an outside
 account. A production deployment would replace the executor with the user's own
 calendar or an MCP tool; the routing and extraction prompts do not change.
 
-**Settings.** Both paths are off until an admin enables them. A server's
-**Settings** page has the timezone, a reply-gate toggle and threshold, and a
-fast-path toggle and threshold. The gate is not the model alone: answers to
+**Settings.** Both paths are off until an allowlisted admin enables them. A
+server's **Settings → Experimental** panel has the timezone and two separate
+toggles, **Automatic reply detection** and **Fast tool calling**, each with its
+own threshold. The gate is not the model alone: answers to
 Eryn's last question, corrections, follow-ups, and requests after Eryn spoke
 are delivered by `mustDeliver` without a model call, so the model only sees
 the remaining ambient traffic. The timezone turns
@@ -703,7 +710,8 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
 | `CONTROL`/`SERVER`/`HUB`/`GATEWAY`/`MACHINES` | binding | The five Durable Object namespaces |
 | `ARTIFACTS`          | binding | The R2 bucket for shared files and installed plugin bundles    |
 | `LOADER`             | binding | The Worker Loader that runs each plugin in its own isolate     |
-| `AI`                 | binding | Workers AI, for Clef decisions and Clairic extraction          |
+| `AI`                 | binding | Workers AI, for the experimental Clef decisions and Clairic extraction |
+| `EXPERIMENT_ACCOUNTS` | var    | Comma-separated accounts that may see and enable the experiments. Clearing it turns them off. |
 | `ERYN_CLEF_MODEL`    | var     | Optional. Overrides the decision model, default `@cf/cloudflare/clef` |
 | `ERYN_CLAIRIC_MODEL` | var     | Optional. Overrides the extraction model, default `@cf/cloudflare/clairic` |
 

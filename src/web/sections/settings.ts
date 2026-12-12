@@ -3,8 +3,9 @@
 import { field, fromWorker } from "../../platform/clients.ts";
 import { alert, badge } from "../components.ts";
 import { icon } from "../icons.ts";
-import { h, raw } from "../markup.ts";
+import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
+import { experiments as experimentsPanel } from "./experiments.ts";
 import { base, masthead, panel } from "./shared.ts";
 import type { ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
@@ -15,12 +16,7 @@ export function settings(data: ServerPageData): Markup {
 		body: h`<form method="post" action="${base(data)}/rename" class="form-grid"><div class="field"><label class="label" for="name">Server name</label><input class="input" id="name" name="name" value="${data.name}" required maxlength="80"></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save name</button></div></form>`,
 	});
 
-	const decisions = panel({
-		title: "Decision models",
-		description:
-			"Workers AI decides whether Eryn should reply, and routes simple tool requests before the full agent runs.",
-		body: h`<form method="post" action="${base(data)}/decisions" class="form-grid"><div class="field"><label class="label" for="timezone">Timezone</label><input class="input" id="timezone" name="timezone" value="${data.timezone}" placeholder="Australia/Sydney" required><p class="hint">How &quot;today&quot;, &quot;tomorrow&quot;, and calendar times are read.</p></div><div class="form-grid two"><div class="field"><label class="check"><input type="hidden" name="gate" value="off"><input type="checkbox" name="gate" value="on"${data.decisions.gate.enabled ? raw(" checked") : ""}> Reply gate</label><p class="hint">Stay quiet on ambient messages in group conversations. Mentions and replies always reach the agent.</p></div><div class="field"><label class="label" for="gateThreshold">Reply threshold</label><input class="input" id="gateThreshold" name="gateThreshold" type="number" min="0" max="1" step="0.05" value="${data.decisions.gate.threshold}"><p class="hint">Higher is quieter.</p></div></div><div class="form-grid two"><div class="field"><label class="check"><input type="hidden" name="fast" value="off"><input type="checkbox" name="fast" value="on"${data.decisions.fast.enabled ? raw(" checked") : ""}> Fast path</label><p class="hint">Answer simple calendar and note requests without starting the agent. Anything uncertain falls back.</p></div><div class="field"><label class="label" for="fastThreshold">Fast threshold</label><input class="input" id="fastThreshold" name="fastThreshold" type="number" min="0" max="1" step="0.05" value="${data.decisions.fast.threshold}"><p class="hint">Higher sends more messages to the agent.</p></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save decisions</button></div></form>`,
-	});
+	const experimental = data.experiments && data.viewer.admin ? experimentsPanel({ ...data, experiments: data.experiments }) : "";
 
 	const details = panel({
 		title: "Server details",
@@ -39,7 +35,7 @@ export function settings(data: ServerPageData): Markup {
 		eyebrow: "Server",
 		title: "Settings",
 		description: "Names, identifiers, and the workspace behind this agent.",
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${general}${decisions}${details}${files}</div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${general}${experimental}${details}${files}</div>`;
 }
 
 export async function load({ target }: SectionScope): Promise<SectionData> {
@@ -56,22 +52,5 @@ export const actions: ActionMap = {
 		await fromWorker(env, origin).server(id).reset();
 
 		return { ok: "Files reset." };
-	},
-	decisions: async ({ env, id, origin, fields }) => {
-		const number = (name: string): number => {
-			const value = field(fields, name);
-
-			return value === "" ? Number.NaN : Number(value);
-		};
-
-		await fromWorker(env, origin).server(id).configureDecisions({
-			timezone: field(fields, "timezone"),
-			gateEnabled: field(fields, "gate") === "on",
-			gateThreshold: number("gateThreshold"),
-			fastEnabled: field(fields, "fast") === "on",
-			fastThreshold: number("fastThreshold"),
-		});
-
-		return { ok: "Decision settings saved." };
 	},
 };

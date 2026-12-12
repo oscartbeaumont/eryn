@@ -215,15 +215,6 @@ export const ServerSettingsSchema = Schema.Struct({
 	name: Schema.String,
 	ownerId: Schema.String,
 	model: Schema.String,
-	/** The timezone the decision models and calendar read a message in. */
-	timezone: Schema.optional(Schema.String),
-	/** Which decision-model paths run before the full agent. */
-	decisions: Schema.optional(
-		Schema.Struct({
-			gate: Schema.optional(Schema.Struct({ enabled: Schema.Boolean, threshold: Schema.Finite })),
-			fast: Schema.optional(Schema.Struct({ enabled: Schema.Boolean, threshold: Schema.Finite })),
-		}),
-	),
 	createdAt: Schema.Finite,
 	updatedAt: Schema.Finite,
 });

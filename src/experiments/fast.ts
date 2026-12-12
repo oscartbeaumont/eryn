@@ -15,13 +15,12 @@ import { classifyError, describeError } from "../errors.ts";
 import type { Mutable } from "../mutable.ts";
 import type { InboundMessage } from "../core/schema.ts";
 import type { FileStore } from "../plugins/workspace/store.ts";
-import { FAST_TOOLS } from "../decide/catalogue.ts";
-import { routeFast } from "../decide/route.ts";
-import type { ConversationMessage } from "../decide/reply.ts";
-import { EXTRACTION_FLOOR } from "../decide/settings.ts";
-import type { ResolvedDecisions } from "../decide/settings.ts";
-import { decisionModel, extractionModel, workersAi } from "../decide/models.ts";
-import { addDays, localDate, localTime, normalizeDate, normalizeLocalDateTime } from "../decide/time.ts";
+import { FAST_TOOLS } from "./catalogue.ts";
+import { routeFast } from "./route.ts";
+import type { ConversationMessage } from "./reply.ts";
+import { EXTRACTION_FLOOR } from "./thresholds.ts";
+import { decisionModel, extractionModel, workersAi } from "./models.ts";
+import { addDays, localDate, localTime, normalizeDate, normalizeLocalDateTime } from "./time.ts";
 import {
 	addCalendarEvent,
 	appendMemory,
@@ -42,7 +41,8 @@ export interface FastPathDeps {
 export interface FastAttempt {
 	readonly message: InboundMessage;
 	readonly history: readonly InboundMessage[];
-	readonly decisions: ResolvedDecisions;
+	readonly timeZone: string;
+	readonly threshold: number;
 }
 
 export type FastOutcome =
@@ -249,10 +249,10 @@ function history(input: FastAttempt): ConversationMessage[] {
 
 /** Run the fast path for one message. */
 export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Promise<FastOutcome> {
-	const { message, decisions } = attempt;
+	const { message, timeZone, threshold } = attempt;
 	const runner = workersAi(deps.env);
 	const now = Date.now();
-	const local = localTime(now, decisions.timeZone);
+	const local = localTime(now, timeZone);
 	const input = {
 		conversation: message.channelName ?? message.channel,
 		provider: message.provider,
@@ -260,7 +260,7 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 		text: message.text,
 		history: history(attempt),
 		now,
-		timeZone: decisions.timeZone,
+		timeZone,
 	};
 
 	const result = await routeFast(
@@ -269,7 +269,7 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 		extractionModel(deps.env),
 		input,
 		FAST_TOOLS,
-		decisions.fast.threshold,
+		threshold,
 		2_000,
 	);
 
@@ -278,7 +278,7 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 		return skipped(deps, result.route.failed ? "model_failed" : "low_confidence");
 	}
 	if (!result.tool || !result.args || result.args.failed || result.args.truncated) return skipped(deps, "model_failed");
-	if (result.route.confidence < decisions.fast.threshold) return skipped(deps, "low_confidence");
+	if (result.route.confidence < threshold) return skipped(deps, "low_confidence");
 
 	const tool = result.tool;
 
@@ -291,7 +291,7 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 	if (!present) return skipped(deps, "missing_argument");
 	if (result.args.confidence < EXTRACTION_FLOOR) return skipped(deps, "low_confidence");
 
-	const checked = validate(tool.name, result.args.values, message.text, input.now, decisions.timeZone);
+	const checked = validate(tool.name, result.args.values, message.text, input.now, timeZone);
 
 	if (!checked.ok) {
 		deps.track("fast_path_skipped", { tool: tool.name, reason: checked.reason });
@@ -303,7 +303,7 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 	let confirmation: string;
 
 	try {
-		confirmation = await execute(deps, checked.args, local.date, decisions.timeZone);
+		confirmation = await execute(deps, checked.args, local.date, timeZone);
 	} catch (error) {
 		deps.track("fast_path_failed", { tool: tool.name, error_class: classifyError(error) });
 		log("decide", "fast path could not run " + tool.name + ": " + describeError(error));

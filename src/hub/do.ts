@@ -43,15 +43,11 @@ import type {
 	ProviderKind,
 } from "../core/schema.ts";
 import type { RecordStore } from "../core/store.ts";
-import type { Mutable } from "../mutable.ts";
 import { recordStore } from "../core/store.ts";
 import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
 import { discordProvider } from "../providers/discord.ts";
-import { groupIdOf, imessageProvider } from "../providers/imessage.ts";
-import { mustDeliver } from "../decide/gate.ts";
-import { decisionModel, workersAi } from "../decide/models.ts";
-import { shouldReply } from "../decide/reply.ts";
+import { imessageProvider } from "../providers/imessage.ts";
 import type { Capability, ChannelRef, MessageAction, MessagingProvider } from "../providers/types.ts";
 import { BotError, botError, classifyError, describeError } from "../errors.ts";
 
@@ -77,15 +73,9 @@ interface Subscriber {
 	pending: Frame[];
 }
 
-/** The gate settings the caller carries in for one message. */
+/** Options for an admission that needs recent history. */
 export interface AdmissionOptions {
-	readonly gate?: {
-		readonly threshold: number;
-		readonly timeZone: string;
-		/** A Workers AI model to use instead of the default Clef. */
-		readonly model?: string;
-	};
-	/** How many earlier messages the gate may read. */
+	/** How many earlier messages to read. Omit for none. */
 	readonly historyLimit?: number;
 }
 
@@ -93,13 +83,11 @@ export interface AdmissionOptions {
 export interface Admission {
 	readonly event: RecordedEvent & { readonly channel: string };
 	readonly history: readonly InboundMessage[];
+	readonly conversationName: string;
 }
 
 /** What admission decided for one inbound message. */
-export type AdmissionResult =
-	| { readonly status: "ignored" }
-	| { readonly status: "withheld"; readonly probability?: number; readonly intent?: string }
-	| { readonly status: "admitted"; readonly admission: Admission };
+export type AdmissionResult = { readonly status: "ignored" } | { readonly status: "admitted"; readonly admission: Admission };
 
 /** The conversation and speaker behind a tool call, when it came from a turn. */
 interface Turn {
@@ -735,6 +723,22 @@ export class Hub extends RpcObject {
 	// --- Inbound --------------------------------------------------------------
 
 	/**
+	 * Check, record, and publish one inbound message.
+	 *
+	 * This is the path every message takes when no experiment is enabled. It is
+	 * a wrapper over {@link admit} and {@link publishAdmission} so the normal
+	 * behaviour stays one call.
+	 */
+	async ingest(message: InboundMessage): Promise<boolean> {
+		const result = await this.admit(message);
+
+		if (result.status === "ignored") return false;
+		await this.publishAdmission(result.admission);
+
+		return true;
+	}
+
+	/**
 	 * Check and record one inbound message, without publishing it yet.
 	 *
 	 * Returns "ignored" when the message is not for the agent: the sender is not
@@ -742,10 +746,9 @@ export class Hub extends RpcObject {
 	 * the policy does not let them invoke the conversation, the conversation is
 	 * not open, or the message is a repeat.
 	 *
-	 * The caller decides what happens next. An admitted message can be published
-	 * to the agent, or handled by a fast path first. A message the reply gate
-	 * withholds is recorded in history but never published, so a busy channel
-	 * cannot wake the agent for every remark between other people.
+	 * An experiment may read the recent history, decide to withhold the message,
+	 * handle it with a fast tool, or publish it to the agent. Pass a history
+	 * limit only on that experimental path; the normal path does not pay for it.
 	 */
 	async admit(message: InboundMessage, options: AdmissionOptions = {}): Promise<AdmissionResult> {
 		const connection = await this.connectionForMessage(message);
@@ -812,14 +815,7 @@ export class Hub extends RpcObject {
 		if (recent.length > 500) recent.splice(0, recent.length - 500);
 		await this.ctx.storage.put("recent:events", recent);
 
-		const gate = options.gate && this.gateApplies(received) ? options.gate : undefined;
-		const history = gate ? this.recent(received.channel, options.historyLimit ?? 8) : [];
-		const conversation = history.map((entry) => ({
-			author: entry.author.name,
-			text: entry.text || (entry.attachments.length > 0 ? "[attachment]" : ""),
-			at: entry.createdAt,
-			fromAgent: entry.outbound === true,
-		}));
+		const history = options.historyLimit ? this.recent(received.channel, options.historyLimit) : [];
 		const stored = this.record(received);
 		const event = { ...stored, channel: received.channel };
 
@@ -829,48 +825,10 @@ export class Hub extends RpcObject {
 			addressed: received.addressed === true,
 		});
 
-		const bypass = gate ? mustDeliver({ text: received.text, history: conversation }) : undefined;
-
-		if (gate && bypass) {
-			this.track("message_gate_bypassed", { provider: received.provider, reason: bypass });
-		} else if (gate) {
-			const decision = await shouldReply(
-				workersAi(this.env),
-				gate.model ?? decisionModel(this.env),
-				{
-					conversation: binding.name ?? received.channel,
-					provider: received.provider,
-					author: received.author.name,
-					text: received.text,
-					history: conversation,
-					now: Date.now(),
-					timeZone: gate.timeZone,
-				},
-				gate.threshold,
-			);
-
-			if (!decision.reply) {
-				this.track("message_withheld", {
-					provider: received.provider,
-					probability: decision.probability ?? 0,
-					intent: decision.intent ?? "unknown",
-					failed: decision.failed === true,
-				});
-				log(
-					"hub",
-					"withheld a message in " + received.channel + " (p=" + (decision.probability ?? 0).toFixed(3) + ")",
-				);
-
-				const withheld: Mutable<Extract<AdmissionResult, { status: "withheld" }>> = { status: "withheld" };
-
-				if (decision.probability !== undefined) withheld.probability = decision.probability;
-				if (decision.intent !== undefined) withheld.intent = decision.intent;
-
-				return withheld;
-			}
-		}
-
-		return { status: "admitted", admission: { event, history } };
+		return {
+			status: "admitted",
+			admission: { event, history, conversationName: binding.name ?? received.channel },
+		};
 	}
 
 	/**
@@ -882,22 +840,6 @@ export class Hub extends RpcObject {
 	 */
 	async publishAdmission(admission: Admission): Promise<void> {
 		this.publish(admission.event);
-	}
-
-	/**
-	 * Whether the reply gate may consider this message.
-	 *
-	 * A mention, a reply, an attachment, or an empty message is always delivered:
-	 * those are addressed to Eryn or need the agent. Only ambient traffic in a
-	 * group conversation is gated, which is where the cost and the noise are.
-	 */
-	private gateApplies(message: InboundMessage): boolean {
-		if (message.addressed === true || message.replyTo !== undefined || message.attachments.length > 0) return false;
-		if (message.author.bot === true || message.text.trim() === "") return false;
-		if (message.provider === "discord") return true;
-		if (message.provider === "imessage") return groupIdOf(message.channel) !== undefined;
-
-		return false;
 	}
 
 	private record(message: InboundMessage): RecordedEvent {

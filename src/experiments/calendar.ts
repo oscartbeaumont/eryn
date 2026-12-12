@@ -13,7 +13,7 @@ import { newId } from "../core/ids.ts";
 import { base64ToBytes, bytesToBase64, bytesToText, textToBytes } from "../plugins/workspace/bytes.ts";
 import type { Mutable } from "../mutable.ts";
 import type { FileStore } from "../plugins/workspace/store.ts";
-import { addMinutes, formatLocalDate, formatLocalDateTime } from "../decide/time.ts";
+import { addMinutes, formatLocalDate, formatLocalDateTime } from "./time.ts";
 
 export const CALENDAR_PATH = "/workspace/.eryn/calendar.json";
 

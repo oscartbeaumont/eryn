@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fastTool } from "../decide/catalogue.ts";
+import { fastTool } from "./catalogue.ts";
 import { fastValidation } from "./fast.ts";
 
 const NOW = Date.parse("2026-12-12T09:00:00+11:00");

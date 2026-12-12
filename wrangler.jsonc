@@ -41,6 +41,7 @@
 		}
 	],
 	"ai": { "binding": "AI" },
+	"vars": { "EXPERIMENT_ACCOUNTS": "oscar@otbeaumont.me" },
 	"r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "eryn-artifacts" }],
 	"worker_loaders": [{ "binding": "LOADER" }],
 	"send_email": [{ "name": "EMAIL" }],

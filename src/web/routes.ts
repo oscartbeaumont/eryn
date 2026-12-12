@@ -4,7 +4,6 @@ import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
 import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
 import { describeError } from "../errors.ts";
-import { DEFAULT_TIME_ZONE, resolveDecisions } from "../decide/settings.ts";
 import {
 	belongsToServer,
 	clearSessionCookie,
@@ -22,6 +21,7 @@ import type { ServerSection } from "./pages.ts";
 import { actions as accessActions, load as loadAccess } from "./sections/access.ts";
 import { actions as automationActions, load as loadAutomations } from "./sections/automations.ts";
 import { actions as configurationActions, load as loadConfiguration } from "./sections/configuration.ts";
+import { actions as experimentActions } from "./sections/experiments.ts";
 import { actions as connectionActions, load as loadConnections, memberActions as connectionMemberActions } from "./sections/connections.ts";
 import { actions as inferenceActions, load as loadInference } from "./sections/inference.ts";
 import { actions as mcpActions, load as loadMcp, mcpDetailPath, memberActions as mcpMemberActions, prepare as prepareMcp } from "./sections/mcp.ts";
@@ -322,10 +322,11 @@ async function serverSettings(
 	const attemptID = url.searchParams.get("oauth");
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.
-	const [current, sectionData, oauth] = await Promise.all([
+	const [current, sectionData, oauth, experiments] = await Promise.all([
 		status,
 		LOADERS[section](scope),
 		attemptID ? target.oauthAttempt(attemptID) : undefined,
+		target.experimentSettings(user.email),
 	]);
 
 	if (sectionData.missing) return new Response("Not found", { status: 404 });
@@ -335,8 +336,7 @@ async function serverSettings(
 		id,
 		name: current.server.name,
 		model: current.server.model,
-		timezone: current.server.timezone ?? DEFAULT_TIME_ZONE,
-		decisions: resolveDecisions(current.server),
+		experiments,
 		ready: current.ready,
 		conversations: sectionData.conversations ?? [],
 		connections: current.connections,
@@ -469,6 +469,7 @@ const ACTIONS: ActionMap = {
 	...automationActions,
 	...configurationActions,
 	...connectionActions,
+	...experimentActions,
 	...inferenceActions,
 	...mcpActions,
 	...settingsActions,
@@ -484,11 +485,12 @@ function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("inference/")) return "inference";
 	if (action.startsWith("links/") || action.startsWith("mcp/")) return "mcp";
 	if (action.startsWith("configuration/")) return "configuration";
+	if (action.startsWith("experiments/")) return "settings";
 	if (action.startsWith("plugins/")) return "plugins";
 	if (action.startsWith("connections/")) return "connections";
 	if (action.startsWith("access/")) return "access";
 	if (action.startsWith("automations/")) return "automations";
-	if (action === "rename" || action === "reset" || action === "decisions") return "settings";
+	if (action === "rename" || action === "reset") return "settings";
 
 	return "overview";
 }
