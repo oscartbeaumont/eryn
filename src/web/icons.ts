@@ -47,6 +47,7 @@ const PATHS = {
 	mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
 	code: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/>',
 	terminal: '<path d="m5 7 5 5-5 5M12 17h7"/>',
+	menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 	discord:
 		'<path d="M8.5 7.5A14 14 0 0 1 12 7a14 14 0 0 1 3.5.5M6.5 17.5 5 19a17 17 0 0 1-2-9c1-2 3-3 5-3.5l1 1.5M17.5 17.5 19 19a17 17 0 0 0 2-9c-1-2-3-3-5-3.5l-1 1.5"/><circle cx="9.5" cy="12.5" r="1"/><circle cx="14.5" cy="12.5" r="1"/>',
 	imessage:

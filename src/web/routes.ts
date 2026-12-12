@@ -18,14 +18,14 @@ import {
 } from "../platform/clients.ts";
 import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
-import { actions as accessActions, load as loadAccess } from "./sections/access.ts";
 import { actions as automationActions, load as loadAutomations } from "./sections/automations.ts";
-import { actions as configurationActions, load as loadConfiguration } from "./sections/configuration.ts";
-import { actions as connectionActions, load as loadConnections, memberActions as connectionMemberActions } from "./sections/connections.ts";
-import { actions as inferenceActions, load as loadInference } from "./sections/inference.ts";
+import { actions as channelActions, load as loadChannels, memberActions as channelMemberActions } from "./sections/channels.ts";
 import { actions as mcpActions, load as loadMcp, mcpDetailPath, memberActions as mcpMemberActions, prepare as prepareMcp } from "./sections/mcp.ts";
+import { actions as memberActions, load as loadMembers } from "./sections/members.ts";
+import { actions as modelActions, load as loadModel } from "./sections/model.ts";
 import { load as loadOverview } from "./sections/overview.ts";
 import { actions as pluginActions, load as loadPlugins } from "./sections/plugins.ts";
+import { actions as roleActions, load as loadRoles } from "./sections/roles.ts";
 import { actions as settingsActions, load as loadSettings } from "./sections/settings.ts";
 import type {
 	ActionInput,
@@ -58,6 +58,16 @@ function serverUrl(
 
 	return serverHref(id, section) + suffix;
 }
+
+/** Section paths that moved, so bookmarks and old links keep working. */
+const LEGACY_SECTIONS = new Map<string, ServerSection>([
+	["connections", "channels"],
+	["inference", "model"],
+	["access", "members"],
+	["configuration", "settings"],
+	["messaging", "channels"],
+	["triggers", "channels"],
+]);
 
 /** Same-origin check for a form post. */
 function sameOrigin(request: Request): boolean {
@@ -109,25 +119,37 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 
 		const section = parts[1];
 
-		// These sections were split, merged, or removed. Keep their URLs alive.
-		if (parts.length === 2 && request.method === "GET" && section) {
-			if (section === "messaging" || section === "triggers") {
-				return redirect(serverHref(id, "connections") + url.search);
-			}
-
+		// The provider sign-in poll stays under /inference even though its page moved.
+		if (
+			parts.length === 4 &&
+			parts[1] === "inference" &&
+			parts[2] === "oauth" &&
+			parts[3] === "check" &&
+			request.method === "GET"
+		) {
+			return await oauthCheck(request, env, id);
 		}
 
-		if (parts.length === 3 && parts[1] === "connections" && request.method === "GET") {
+		// These sections were split, merged, or renamed. Keep their URLs alive.
+		const legacySection = section ? LEGACY_SECTIONS.get(section) : undefined;
+
+		if (legacySection && request.method === "GET") {
+			const rest = parts.slice(2).filter((part) => part !== "");
+
+			return redirect(serverHref(id, legacySection) + (rest.length ? "/" + rest.join("/") : "") + url.search);
+		}
+
+		if (parts.length === 3 && parts[1] === "channels" && request.method === "GET") {
 			const sub = decodeURIComponent(parts[2] ?? "");
 
 			if (sub === "new") {
-				return await serverSettings(request, env, id, "connections", {
+				return await serverSettings(request, env, id, "channels", {
 					connectionNew: true,
 					connectionType: url.searchParams.get("type") ?? undefined,
 				});
 			}
 
-			return await serverSettings(request, env, id, "connections", { connectionId: sub });
+			return await serverSettings(request, env, id, "channels", { connectionId: sub });
 		}
 
 		if (parts[1] === "mcp" && request.method === "GET") {
@@ -158,16 +180,6 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 
 		if (parts.length === 2 && request.method === "GET" && section && isServerSection(section)) {
 			return await serverSettings(request, env, id, section);
-		}
-
-		if (
-			parts.length === 4 &&
-			parts[1] === "inference" &&
-			parts[2] === "oauth" &&
-			parts[3] === "check" &&
-			request.method === "GET"
-		) {
-			return await oauthCheck(request, env, id);
 		}
 
 		if (parts.length > 1 && request.method === "POST") {
@@ -248,9 +260,11 @@ async function newServer(request: Request, env: Env): Promise<Response> {
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
+	const servers = await ownedServers(env, user.id);
 
 	return newServerPage({
 		email: user.email,
+		servers,
 		error: new URL(request.url).searchParams.get("error") ?? undefined,
 	});
 }
@@ -281,13 +295,13 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 /** The loaders each section contributes, and any step before its data is read. */
 const LOADERS: Record<ServerSection, (scope: SectionScope) => Promise<SectionData>> = {
 	overview: loadOverview,
-	connections: loadConnections,
-	access: loadAccess,
-	automations: loadAutomations,
-	inference: loadInference,
+	model: loadModel,
 	mcp: loadMcp,
 	plugins: loadPlugins,
-	configuration: loadConfiguration,
+	channels: loadChannels,
+	automations: loadAutomations,
+	members: loadMembers,
+	roles: loadRoles,
 	settings: loadSettings,
 };
 
@@ -321,16 +335,18 @@ async function serverSettings(
 	const attemptID = url.searchParams.get("oauth");
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.
-	const [current, sectionData, oauth] = await Promise.all([
+	const [current, sectionData, oauth, servers] = await Promise.all([
 		status,
 		LOADERS[section](scope),
 		attemptID ? target.oauthAttempt(attemptID) : undefined,
+		ownedServers(env, user.id),
 	]);
 
 	if (sectionData.missing) return new Response("Not found", { status: 404 });
 
 	return serverPage({
 		email: user.email,
+		servers,
 		id,
 		name: current.server.name,
 		model: current.server.model,
@@ -397,7 +413,7 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 
 	// A guild connection is a server mutation, so only an admin may finish one.
 	if (!(await serverAccess(env, user.id, state.serverId)).admin) return redirect("/console");
-	if (!code) return redirect(serverUrl(state.serverId, "connections", { error: "Discord was not connected." }));
+	if (!code) return redirect(serverUrl(state.serverId, "channels", { error: "Discord was not connected." }));
 
 	try {
 		const connection = await exchange(env, url.origin, code);
@@ -415,9 +431,9 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 			.server(state.serverId)
 			.connectDiscord(connection.guildId, connection.guildName, connection.userId, state.userId, "shared");
 
-		return redirect(serverUrl(state.serverId, "connections", { ok: "Discord server connected." }));
+		return redirect(serverUrl(state.serverId, "channels", { ok: "Discord server connected." }));
 	} catch (error) {
-		return redirect(serverUrl(state.serverId, "connections", { error: describeError(error) }));
+		return redirect(serverUrl(state.serverId, "channels", { error: describeError(error) }));
 	}
 }
 
@@ -432,7 +448,7 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 	const attemptID = url.searchParams.get("attemptID");
 
 	if (!integrationID || !attemptID) {
-		return redirect(serverUrl(id, "inference", { error: "That sign-in is no longer available." }));
+		return redirect(serverUrl(id, "model", { error: "That sign-in is no longer available." }));
 	}
 
 	try {
@@ -440,34 +456,34 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 
 		if (status.status === "complete") {
 			return redirect(
-				serverUrl(id, "inference", {
+				serverUrl(id, "model", {
 					ok: integrationID === "opencode" ? "OpenCode Console connected." : "Provider connected.",
 				}),
 			);
 		}
 
 		if (status.status === "failed") {
-			return redirect(serverUrl(id, "inference", { error: status.message ?? "The provider sign-in failed." }));
+			return redirect(serverUrl(id, "model", { error: status.message ?? "The provider sign-in failed." }));
 		}
 
-		return redirect(serverUrl(id, "inference", { oauth: attemptID }));
+		return redirect(serverUrl(id, "model", { oauth: attemptID }));
 	} catch (error) {
-		return redirect(serverUrl(id, "inference", { error: describeError(error) }));
+		return redirect(serverUrl(id, "model", { error: describeError(error) }));
 	}
 }
 
 /** Every settings form, by its path under `/console/servers/<id>/`. */
 /** Actions a non-admin member may run; each section exports its own. */
-const MEMBER_ACTIONS: ReadonlySet<string> = new Set([...connectionMemberActions, ...mcpMemberActions]);
+const MEMBER_ACTIONS: ReadonlySet<string> = new Set([...channelMemberActions, ...mcpMemberActions]);
 
 const ACTIONS: ActionMap = {
 	...pluginActions,
-	...accessActions,
+	...memberActions,
 	...automationActions,
-	...configurationActions,
-	...connectionActions,
-	...inferenceActions,
+	...channelActions,
+	...modelActions,
 	...mcpActions,
+	...roleActions,
 	...settingsActions,
 };
 
@@ -478,12 +494,15 @@ function actionFor(name: string): ((input: ActionInput) => Promise<Done>) | unde
 
 /** The section an action belongs to, so its result lands on the right page. */
 function sectionForAction(action: string): ServerSection {
-	if (action.startsWith("inference/")) return "inference";
+	if (action.startsWith("inference/")) return "model";
 	if (action.startsWith("links/") || action.startsWith("mcp/")) return "mcp";
-	if (action.startsWith("configuration/")) return "configuration";
+	if (action.startsWith("configuration/")) return "settings";
 	if (action.startsWith("plugins/")) return "plugins";
-	if (action.startsWith("connections/")) return "connections";
-	if (action.startsWith("access/")) return "access";
+	if (action.startsWith("connections/")) return "channels";
+	if (action.startsWith("access/members/") || action === "access/default" || action === "access/assignments") {
+		return "members";
+	}
+	if (action.startsWith("access/")) return "roles";
 	if (action.startsWith("automations/")) return "automations";
 	if (action === "rename" || action === "reset") return "settings";
 

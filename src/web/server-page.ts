@@ -8,14 +8,14 @@
 import type { Markup } from "./markup.ts";
 import { appShell, sectionLabel } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
-import { access } from "./sections/access.ts";
 import { automations } from "./sections/automations.ts";
-import { configuration } from "./sections/configuration.ts";
-import { connections } from "./sections/connections.ts";
-import { inference } from "./sections/inference.ts";
+import { channels } from "./sections/channels.ts";
 import { mcp } from "./sections/mcp.ts";
+import { members } from "./sections/members.ts";
+import { model } from "./sections/model.ts";
 import { overview } from "./sections/overview.ts";
 import { plugins } from "./sections/plugins.ts";
+import { roles } from "./sections/roles.ts";
 import { settings } from "./sections/settings.ts";
 import { base, humanize } from "./sections/shared.ts";
 import type { ServerPageData } from "./sections/shared.ts";
@@ -24,13 +24,13 @@ export type { ServerPageData } from "./sections/shared.ts";
 
 const RENDERERS: Record<ServerSection, (data: ServerPageData) => Markup> = {
 	overview,
-	connections,
-	access,
-	automations,
-	inference,
+	model,
 	mcp,
 	plugins,
-	configuration,
+	channels,
+	automations,
+	members,
+	roles,
 	settings,
 };
 
@@ -51,9 +51,11 @@ export function serverPage(data: ServerPageData): Response {
 	return appShell({
 		title: data.section === "overview" ? data.name : data.name + " · " + sectionTitle,
 		email: data.email,
-		server: { id: data.id, name: data.name },
+		servers: data.servers,
+		server: { id: data.id, name: data.name, admin: data.viewer.admin },
 		section: data.section,
 		content: RENDERERS[data.section](data),
+		wide: data.section === "overview",
 		refresh: data.oauth ? 5 : undefined,
 		refreshUrl: data.oauth ? oauthCheckUrl : undefined,
 	});

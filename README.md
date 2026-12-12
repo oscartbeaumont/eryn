@@ -473,21 +473,21 @@ create another. Opening one shows these sections:
 
 - **Overview** — the state of the server, a setup checklist, and for a member,
   their own role and connections.
-- **Channels** — Discord guilds, iMessage numbers, and MCP prompt URLs, each
-  marked Shared or Personal, with the conversations attached to them. Attaching a
-  Discord channel creates a conversation and an OpenCode project.
-- **Access** — members and their roles, roles as editable rule tables, Discord
-  role assignments, the default role, and per-conversation rules.
-- **Models** — inference providers and the model that answers.
+- **Model** — inference providers and the model that answers.
 - **MCP servers** — shared and personal remote MCP servers. A personal row shows
   whether your own account is connected.
 - **Plugins** — the config's plugins with their resolved version and status,
   plus add, remove, and update.
-- **Config** — the raw JSONC document and a reload button.
+- **Channels** — Discord guilds, iMessage numbers, and MCP prompt URLs, each
+  marked Shared or Personal, with the conversations attached to them. Attaching a
+  Discord channel creates a conversation and an OpenCode project.
 - **Automations** — every automation in the server, grouped by conversation,
   with pause, resume, and delete.
-- **Settings** — the server name, its identifiers and agent status, and a
-  workspace file reset.
+- **Members** — members and their roles, the default role, and Discord role
+  assignments.
+- **Roles** — roles as editable rule tables, with per-conversation rules.
+- **Settings** — the server name, its identifiers and agent status, the OpenCode
+  config document with a reload button, and a workspace file reset.
 
 `/console/account` holds the things that belong to you rather than a server:
 your email, linked Discord and iMessage identities, and machines.
@@ -496,8 +496,8 @@ or revoke them, and see recent jobs.
 
 A non-admin member sees a reduced version of all this. The overview shows their
 role and their own personal connections, and they may add and manage their own
-connections and personal MCP accounts. Changing access, server settings, plugins,
-or config is an admin action, and the forms refuse it.
+connections and personal MCP accounts. Changing members and roles, server
+settings, plugins, or the config is an admin action, and the forms refuse it.
 
 ## Inference
 

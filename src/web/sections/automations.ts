@@ -21,7 +21,6 @@ export function automations(data: ServerPageData): Markup {
 			})}</div>`;
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Server",
 		title: "Automations",
 		description: "Scheduled work the agent runs in a conversation, and the runs it has made.",
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">All automations</div><div class="panel-desc">Creation stays with the agent; this page is for oversight.</div></div><span class="badge">${data.automations.length}</span></div><div class="rows">${rows}</div></section></div>`;

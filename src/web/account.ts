@@ -12,9 +12,9 @@ import { identifyUrl } from "../discord/oauth.ts";
 import { botError, describeError } from "../errors.ts";
 import { pairingClient } from "../machines/binding.ts";
 import type { JobView, MachineView } from "../machines/schema.ts";
-import { currentUser, field, formFields, fromWorker } from "../platform/clients.ts";
+import { currentUser, field, formFields, fromWorker, ownedServers } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
-import { alert, backLink, badge, emptyState, pageHeader } from "./components.ts";
+import { alert, badge, emptyState, pageHeader } from "./components.ts";
 import { brandIcon, icon } from "./icons.ts";
 import { h, raw } from "./markup.ts";
 import type { Markup } from "./markup.ts";
@@ -250,23 +250,30 @@ async function accountPage(input: {
 	readonly pending?: PendingImessage;
 }): Promise<Response> {
 	const { env, user, url } = input;
-	const identities = await fromWorker(env).control().identities(user.id).catch(() => []);
+	const [identities, servers] = await Promise.all([
+		fromWorker(env).control().identities(user.id).catch(() => []),
+		ownedServers(env, user.id).catch(() => []),
+	]);
 	const discord = identities.filter((identity) => identity.kind === "discord");
 	const numbers = identities.filter((identity) => identity.kind === "imessage");
 	const ok = url.searchParams.get("ok") ?? undefined;
 	const error = url.searchParams.get("error") ?? undefined;
 
 	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Account",
-		title: "Your account",
+		title: "Profile",
 		description: "How Eryn knows it is you when you write from Discord or iMessage.",
-		actions: h`<a class="btn btn-outline" href="${MACHINES_PATH}">${icon("terminal")} Machines</a>`,
 	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${alert(
 		"info",
 		"Linked identities make your messages speak as you: your role in each server, your personal connections, and your machines.",
 	)}${h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Email</div><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${user.email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`}${discordPanel(discord)}${imessagePanel(numbers, input.pending)}</div>`;
 
-	return appShell({ title: "Account", email: user.email, content });
+	return appShell({
+		title: "Profile",
+		email: user.email,
+		servers,
+		account: "profile",
+		content,
+	});
 }
 
 function discordPanel(identities: readonly Identity[]): Markup {
@@ -324,16 +331,16 @@ async function machinesPage(env: Env, user: BrowserUser, url: URL): Promise<Resp
 	if (pending && pairingVisible && expiresAt > now) refresh = 5;
 
 	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Account",
 		title: "Machines",
 		description:
 			"Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.",
-		back: backLink(ACCOUNT_PATH, "Account"),
 	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</div>`;
 
 	return appShell({
 		title: "Machines",
 		email: user.email,
+		servers: servers.map((server) => ({ id: server.id, name: server.name })),
+		account: "machines",
 		content,
 		refresh,
 		refreshUrl: refresh === undefined || pair === undefined ? undefined : refreshUrl(pair, expiresAt, since),

@@ -52,6 +52,8 @@ export interface ServerPageData {
 	readonly automations: readonly Automation[];
 	readonly oauth?: PendingOAuth;
 	readonly configuration: ServerConfiguration;
+	/** Every server the viewer can open, for the sidebar's switcher. */
+	readonly servers: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 	readonly section: ServerSection;
 	readonly error?: string;
 	readonly ok?: string;
@@ -106,7 +108,7 @@ export function conversationRows(
 			icon: "message",
 			title: "No conversations yet",
 			description: "Connect a Discord channel or an iMessage number to give the agent somewhere to talk.",
-			action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "connections")}">Connect a conversation</a>`,
+			action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "channels")}">Connect a conversation</a>`,
 		})}</div>`;
 	}
 

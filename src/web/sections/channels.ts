@@ -1,4 +1,4 @@
-/** The connections section: the list, the new-connection flow, and each detail page. */
+/** The channels section: the list, the new-channel flow, and each detail page. */
 
 import type { ConnectionScope } from "../../core/schema.ts";
 import { authorizeUrl } from "../../discord/oauth.ts";
@@ -18,7 +18,7 @@ function connectionKindBadge(kind: ConnectionView["kind"]): Markup {
 	if (kind === "discord") return badge("Discord", "info");
 	if (kind === "imessage") return badge("iMessage", "success");
 
-	return badge("MCP", "default");
+	return badge("Prompt URL", "default");
 }
 
 function connectionBrand(kind: ConnectionView["kind"]): BrandName {
@@ -30,7 +30,7 @@ function connectionMark(kind: ConnectionView["kind"]): Markup {
 }
 
 function connectionKindLabel(kind: ConnectionView["kind"]): string {
-	return kind === "discord" ? "Discord" : kind === "imessage" ? "iMessage" : "MCP URL";
+	return kind === "discord" ? "Discord" : kind === "imessage" ? "iMessage" : "Prompt URL";
 }
 
 /** Shared connections belong to the server; personal ones belong to the person who added them. */
@@ -55,21 +55,20 @@ function connectionList(data: ServerPageData): Markup {
 	const rows = data.connections.length
 		? h`<div class="rows">${data.connections.map(
 				(connection) =>
-					h`<div class="row connection-row">${connectionMark(connection.kind)}<div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}</div><div class="row-sub">${connectionKindLabel(connection.kind)} · ${connection.summary}</div></div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${base(data)}/connections/${encodeURIComponent(connection.id)}">Configure</a></div></div>`,
+					h`<div class="row connection-row">${connectionMark(connection.kind)}<div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}</div><div class="row-sub">${connectionKindLabel(connection.kind)} · ${connection.summary}</div></div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${base(data)}/channels/${encodeURIComponent(connection.id)}">Configure</a></div></div>`,
 			)}</div>`
 		: h`<div class="panel-body">${emptyState({
 				icon: "link",
 				title: "No connections yet",
-				description: "Add a Discord guild, an iMessage number, or an MCP URL to give the agent somewhere to talk.",
-				action: h`<a class="btn btn-primary btn-sm" href="${base(data)}/connections/new">${icon("plus")} Add connection</a>`,
+				description: "Add a Discord guild, an iMessage number, or a Prompt URL to give the agent somewhere to talk.",
+				action: h`<a class="btn btn-primary btn-sm" href="${base(data)}/channels/new">${icon("plus")} Add connection</a>`,
 			})}</div>`;
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Server",
 		title: "Channels",
-		description: "Discord, iMessage, and MCP URLs that can reach this agent. Shared connections belong to the server; personal ones belong to you.",
-		actions: h`<a class="btn btn-primary" href="${base(data)}/connections/new">${icon("plus")} Add connection</a>`,
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Connected</div><div class="panel-desc">Open a connection to configure its surface, credentials, or target conversation.</div></div><span class="badge">${data.connections.length}</span></div>${rows}<div class="panel-foot"><a class="btn-link" href="${base(data)}/connections/new">${icon("plus")} Add another connection</a></div></section></div>`;
+		description: "Discord, iMessage, and prompt URLs that can reach this agent. Shared connections belong to the server; personal ones belong to you.",
+		actions: h`<a class="btn btn-primary" href="${base(data)}/channels/new">${icon("plus")} Add connection</a>`,
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Connected</div><div class="panel-desc">Open a connection to configure its surface, credentials, or target conversation.</div></div><span class="badge">${data.connections.length}</span></div>${rows}<div class="panel-foot"><a class="btn-link" href="${base(data)}/channels/new">${icon("plus")} Add another connection</a></div></section></div>`;
 }
 
 function connectionTypeRow(input: {
@@ -98,7 +97,7 @@ function identityHint(): Markup {
 
 function connectionNew(data: ServerPageData): Markup {
 	const type = data.connectionType;
-	const back = backLink(base(data) + "/connections", "All channels");
+	const back = backLink(base(data) + "/channels", "Channels");
 	let body: Markup;
 
 	if (type === "discord") {
@@ -107,25 +106,24 @@ function connectionNew(data: ServerPageData): Markup {
 			: h`<section class="panel"><div class="panel-body">${emptyState({
 					icon: "shield",
 					title: "Discord is shared",
-					description: "A Discord guild serves the whole server, so an admin connects it. You can add a personal iMessage number or MCP URL instead.",
-					action: h`<a class="btn btn-outline btn-sm" href="${base(data)}/connections/new">Choose another type</a>`,
+					description: "A Discord guild serves the whole server, so an admin connects it. You can add a personal iMessage number or Prompt URL instead.",
+					action: h`<a class="btn btn-outline btn-sm" href="${base(data)}/channels/new">Choose another type</a>`,
 				})}</div></section>`;
 	} else if (type === "imessage") {
 		body = h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-imessage">${brandIcon("imessage")}</span><div><div class="provider-name">iMessage</div><div class="provider-meta">A SendBlue account and number</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/imessage/add" class="form-grid"><div class="field"><label class="label" for="imessageName">Name</label><input class="input" id="imessageName" name="name" placeholder="Personal iMessage" autocomplete="off"></div>${scopeChoice(data)}<div class="field"><label class="label" for="apiKeyId">SendBlue API key id</label><input class="input" id="apiKeyId" name="apiKeyId" required autocomplete="off"></div><div class="field"><label class="label" for="apiSecret">SendBlue API secret</label><input class="input" id="apiSecret" name="apiSecret" type="password" required autocomplete="off"></div><div class="field"><label class="label" for="fromNumber">SendBlue number</label><input class="input" id="fromNumber" name="fromNumber" placeholder="+15551234567" required></div>${identityHint()}<p class="hint">The webhook URL is shown after the connection is created.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add iMessage</button></div></form></div></section>`;
 	} else if (type === "mcp") {
 		body = data.conversations.length === 0
-			? h`<section class="panel"><div class="panel-body">${emptyState({ icon: "message", title: "Attach a conversation first", description: "An MCP URL targets an existing conversation. Add a Discord channel or iMessage number first." })}</div></section>`
-			: h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div><div class="provider-name">MCP URL</div><div class="provider-meta">A bearer URL for another agent</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/add" class="form-grid"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" placeholder="Laptop" required maxlength="80" autocomplete="off"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider)))}</select></div></div><p class="hint">MCP prompt URLs are shared. The URL speaks as the person who created it, with this conversation's rules, and anyone with it can prompt the conversation.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create MCP URL</button></div></form></div></section>`;
+			? h`<section class="panel"><div class="panel-body">${emptyState({ icon: "message", title: "Attach a conversation first", description: "A Prompt URL targets an existing conversation. Add a Discord channel or iMessage number first." })}</div></section>`
+			: h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div><div class="provider-name">Prompt URL</div><div class="provider-meta">A bearer URL for another agent</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/add" class="form-grid"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" placeholder="Laptop" required maxlength="80" autocomplete="off"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider)))}</select></div></div><p class="hint">Prompt URLs are shared. The URL speaks as the person who created it, with this conversation's rules, and anyone with it can prompt the conversation.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create Prompt URL</button></div></form></div></section>`;
 	} else {
 		const discordNote = data.viewer.admin
 			? ""
-			: h`<div class="panel-body"><p class="hint">Discord guilds are shared, so an admin adds them. You can add a personal iMessage number or MCP URL.</p></div>`;
-		body = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Connection types</div><div class="panel-desc">Choose what this server should be reachable through.</div></div></div><div class="rows">${data.viewer.admin ? connectionTypeRow({ href: base(data) + "/connections/new?type=discord", brand: "discord", kind: "discord", name: "Discord", description: "Connect a guild the bot can see. Shared with the server.", action: "Add" }) : ""}${connectionTypeRow({ href: base(data) + "/connections/new?type=imessage", brand: "imessage", kind: "imessage", name: "iMessage", description: "Connect a SendBlue account and number.", action: "Add" })}${connectionTypeRow({ href: base(data) + "/connections/new?type=mcp", brand: "mcp", kind: "mcp", name: "MCP URL", description: "Let another agent prompt a conversation as you.", action: "Add" })}</div>${discordNote}</section>`;
+			: h`<div class="panel-body"><p class="hint">Discord guilds are shared, so an admin adds them. You can add a personal iMessage number or Prompt URL.</p></div>`;
+		body = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Connection types</div><div class="panel-desc">Choose what this server should be reachable through.</div></div></div><div class="rows">${data.viewer.admin ? connectionTypeRow({ href: base(data) + "/channels/new?type=discord", brand: "discord", kind: "discord", name: "Discord", description: "Connect a guild the bot can see. Shared with the server.", action: "Add" }) : ""}${connectionTypeRow({ href: base(data) + "/channels/new?type=imessage", brand: "imessage", kind: "imessage", name: "iMessage", description: "Connect a SendBlue account and number.", action: "Add" })}${connectionTypeRow({ href: base(data) + "/channels/new?type=mcp", brand: "mcp", kind: "mcp", name: "Prompt URL", description: "Let another agent prompt a conversation as you.", action: "Add" })}</div>${discordNote}</section>`;
 	}
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Channels",
-		title: type === "discord" ? "Add Discord" : type === "imessage" ? "Add iMessage" : type === "mcp" ? "Add MCP URL" : "Add connection",
+		title: type === "discord" ? "Add Discord" : type === "imessage" ? "Add iMessage" : type === "mcp" ? "Add Prompt URL" : "Add connection",
 		description: type ? "Configure the new connection before it starts receiving." : "Choose what to connect to this server.",
 		back,
 	})}${data.error ? alert("destructive", data.error) : ""}${body}</div>`;
@@ -135,7 +133,7 @@ function connectionDetail(data: ServerPageData): Markup {
 	const connection = data.connection;
 
 	if (!connection) return h`${emptyState({ icon: "link", title: "Connection not found", description: "It may have been removed." })}`;
-	const back = backLink(base(data) + "/connections", "All channels");
+	const back = backLink(base(data) + "/channels", "Channels");
 	const editable = canChange(data, connection);
 	const owner = ownerName(data, connection);
 	const namePanel = connection.id.startsWith("legacy-") || !editable
@@ -178,17 +176,16 @@ function connectionDetail(data: ServerPageData): Markup {
 	} else {
 		const trigger = connection.trigger;
 		details = editable
-			? h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div><div class="provider-name">MCP URL</div><div class="provider-meta">Prompts ${trigger?.channelName ?? trigger?.channelId ?? ""}</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/update" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" value="${connection.name}" required maxlength="80"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider), conversation.channelId === trigger?.channelId))}</select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save trigger</button></div></form><div class="field" style="margin-top:14px"><div class="label">MCP URL</div><label class="sr-only" for="triggerUrl">MCP URL</label><input class="input mono" id="triggerUrl" value="${trigger?.url ?? ""}" readonly spellcheck="false"><p class="hint">A bearer URL: anyone with it can prompt this conversation, and it speaks as ${owner}. Treat it like a password.</p></div></div></section>`
-			: h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div><div class="provider-name">MCP URL</div><div class="provider-meta">Prompts ${trigger?.channelName ?? trigger?.channelId ?? ""}</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><p class="hint">The URL is shown to its creator and to admins. Anyone with it can prompt the conversation, and it speaks as ${owner}.</p></div></section>`;
-		removeLabel = "Remove MCP URL";
+			? h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div><div class="provider-name">Prompt URL</div><div class="provider-meta">Prompts ${trigger?.channelName ?? trigger?.channelId ?? ""}</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/update" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" value="${connection.name}" required maxlength="80"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId" required>${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider), conversation.channelId === trigger?.channelId))}</select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save trigger</button></div></form><div class="field" style="margin-top:14px"><div class="label">Prompt URL</div><label class="sr-only" for="triggerUrl">Prompt URL</label><input class="input mono" id="triggerUrl" value="${trigger?.url ?? ""}" readonly spellcheck="false"><p class="hint">A bearer URL: anyone with it can prompt this conversation, and it speaks as ${owner}. Treat it like a password.</p></div></div></section>`
+			: h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-mcp">${brandIcon("mcp")}</span><div><div class="provider-name">Prompt URL</div><div class="provider-meta">Prompts ${trigger?.channelName ?? trigger?.channelId ?? ""}</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><p class="hint">The URL is shown to its creator and to admins. Anyone with it can prompt the conversation, and it speaks as ${owner}.</p></div></section>`;
+		removeLabel = "Remove Prompt URL";
 	}
 
 	const remove = editable
-		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Remove</div><div class="panel-desc">${connection.kind === "discord" ? "Detaches every channel in this guild and unroutes its messages." : connection.kind === "imessage" ? "Stops this number from reaching the agent. The SendBlue account is not changed." : "Revokes the URL immediately."}</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/remove"><input type="hidden" name="id" value="${connection.id}"><button class="btn btn-danger" type="submit">${icon("trash")} ${removeLabel}</button></form></div></section>`
+		? h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">${connection.kind === "discord" ? "Detaches every channel in this guild and unroutes its messages." : connection.kind === "imessage" ? "Stops this number from reaching the agent. The SendBlue account is not changed." : "Revokes the URL immediately."}</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/connections/remove"><input type="hidden" name="id" value="${connection.id}"><button class="btn btn-danger" type="submit">${icon("trash")} ${removeLabel}</button></form></div></section>`
 		: h``;
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Channel",
 		title: connection.name,
 		description: connection.summary,
 		meta: h`${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}`,
@@ -196,7 +193,7 @@ function connectionDetail(data: ServerPageData): Markup {
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${namePanel}${ownership}${details}${remove}</div>`;
 }
 
-export function connections(data: ServerPageData): Markup {
+export function channels(data: ServerPageData): Markup {
 	if (data.connectionNew) return connectionNew(data);
 	if (data.connection) return connectionDetail(data);
 
@@ -248,22 +245,22 @@ function required(input: { readonly fields: Record<string, string> }, name: stri
 
 export const actions: ActionMap = {
 	"connections/trigger/add": async ({ env, id, origin, fields, user }) => {
-		const name = required({ fields }, "name", "Give the MCP URL a name.");
+		const name = required({ fields }, "name", "Give the prompt URL a name.");
 
 		await fromWorker(env, origin).server(id).addTrigger(name, required({ fields }, "channelId", "Choose a conversation."), user.id);
 
-		return { ok: "MCP URL created." };
+		return { ok: "Prompt URL created." };
 	},
 	"connections/trigger/remove": async (input) => {
 		const connection = await ownedConnection(input);
 
 		await fromWorker(input.env, input.origin).server(input.id).removeConnection(connection.id);
 
-		return { ok: "MCP URL removed." };
+		return { ok: "Prompt URL removed." };
 	},
 	"connections/trigger/update": async (input) => {
 		const connection = await ownedConnection(input);
-		const name = required(input, "name", "Give the MCP URL a name.");
+		const name = required(input, "name", "Give the prompt URL a name.");
 
 		await fromWorker(input.env, input.origin).server(input.id).updateTrigger(
 			connection.id,
@@ -271,7 +268,7 @@ export const actions: ActionMap = {
 			required(input, "channelId", "Choose a conversation."),
 		);
 
-		return { ok: "MCP URL updated." };
+		return { ok: "Prompt URL updated." };
 	},
 	"connections/attach": async ({ env, id, origin, fields, access }) => {
 		if (!access.admin) throw botError("Only an admin can attach a channel.");

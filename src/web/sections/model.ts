@@ -1,4 +1,4 @@
-/** The models section: the model that answers, and the providers the host may use. */
+/** The model section: the model that answers, and the providers the host may use. */
 
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
@@ -71,7 +71,7 @@ function providerRows(
 	)}</div>`;
 }
 
-export function inference(data: ServerPageData): Markup {
+export function model(data: ServerPageData): Markup {
 	const others = data.providers.filter((provider) => provider.integrationID !== "opencode");
 	const consoleConnected = data.providers.some((provider) => provider.integrationID === "opencode");
 
@@ -82,8 +82,7 @@ export function inference(data: ServerPageData): Markup {
 		: "";
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Server",
-		title: "Models",
+		title: "Model",
 		description: "The model that answers, and the sign-ins the agent uses to reach it.",
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${oauthCard(data)}<div class="grid-2">${consolePanel(data)}${modelPanel(data)}</div>${providers}${another}</div>`;
 }

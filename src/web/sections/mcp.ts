@@ -135,10 +135,9 @@ function mcpList(data: ServerPageData): Markup {
 
 	const consoleNote = consoleConnected
 		? h`<div class="panel-foot"><span class="hint">Remote MCP servers in your OpenCode Console account are loaded automatically. <a class="btn-link" href="https://opencode.ai/console" target="_blank" rel="noreferrer">Open Console ${icon("external")}</a></span></div>`
-		: h`<div class="panel-foot"><span class="hint">${data.viewer.admin ? "Connect" : "An admin can connect"} OpenCode Console under <a class="btn-link" href="${serverHref(data.id, "inference")}">Models</a> to load its remote MCP servers automatically.</span></div>`;
+		: h`<div class="panel-foot"><span class="hint">${data.viewer.admin ? "Connect" : "An admin can connect"} OpenCode Console under <a class="btn-link" href="${serverHref(data.id, "model")}">Model</a> to load its remote MCP servers automatically.</span></div>`;
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Server",
 		title: "MCP servers",
 		description: "MCP servers give the agent extra tools, like searching Linear or reading a Notion page.",
 		actions: h`${mcpSearchForm(base(data) + "/mcp", data.mcpQuery, "Search servers")}${data.viewer.admin ? h`<form class="inline" method="post" action="${base(data)}/mcp/refresh"><button class="btn btn-outline" type="submit">${icon("refresh")} Refresh</button></form><a class="btn btn-primary" href="${base(data)}/mcp/connect">${icon("plus")} Connect</a>` : ""}`,
@@ -181,15 +180,13 @@ function mcpConnect(data: ServerPageData): Markup {
 
 	if (!data.viewer.admin) {
 		return h`<div class="page-enter stack">${masthead({
-			eyebrow: "MCP",
-			title: "Connect a server",
+				title: "Connect a server",
 			description: "Only an admin can add servers to this agent.",
 			back: backLink(base(data) + "/mcp", "MCP servers"),
 		})}${data.error ? alert("destructive", data.error) : ""}${alert("info", "Ask an admin of this server to add it.")}</div>`;
 	}
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "MCP",
 		title: "Connect a server",
 		description: "Use a server's tools in OpenCode.",
 		back: backLink(base(data) + "/mcp", "MCP servers"),
@@ -217,15 +214,13 @@ function mcpCustom(data: ServerPageData): Markup {
 
 	if (!data.viewer.admin) {
 		return h`<div class="page-enter stack">${masthead({
-			eyebrow: "MCP",
-			title,
+				title,
 			description: "Only an admin can add servers to this agent.",
 			back: backLink(base(data) + "/mcp", "MCP servers"),
 		})}${data.error ? alert("destructive", data.error) : ""}${alert("info", "Ask an admin of this server to add it.")}</div>`;
 	}
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "MCP",
 		title,
 		description: entry?.description ?? "Point the agent at any remote MCP endpoint.",
 		back: backLink(base(data) + "/mcp/connect", "Connect a server"),
@@ -328,11 +323,10 @@ function mcpDetail(data: ServerPageData): Markup {
 		? serverSettingsPanel(data, link)
 		: h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Server</div><div class="panel-desc">How this server appears in the console.</div></div></div><div class="rows"><div class="row"><div class="row-main"><div class="row-title">Name</div><div class="row-sub">${link.title ?? humanize(link.name)}</div></div></div><div class="row"><div class="row-main"><div class="row-title">Description</div><div class="row-sub">${link.description ?? "No description."}</div></div></div><div class="row"><div class="row-main"><div class="row-title">Approvals</div><div class="row-sub">${humanize(link.elicitation ?? "chat")}</div></div></div></div></section>`;
 	const remove = admin
-		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Remove</div><div class="panel-desc">Deleting revokes the credentials and removes the tools immediately.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/remove"><input type="hidden" name="id" value="${link.id}"><button class="btn btn-danger" type="submit">${icon("trash")} Delete server</button></form></div></section>`
+		? h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">Deleting revokes the credentials and removes the tools immediately.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/remove"><input type="hidden" name="id" value="${link.id}"><button class="btn btn-danger" type="submit">${icon("trash")} Delete server</button></form></div></section>`
 		: "";
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "MCP",
 		title: link.title ?? humanize(link.name),
 		description: link.description ?? link.url,
 		meta: h`${enabled ? badge("Enabled", "success") : badge("Disabled")}${scopeBadge(link)}${badge(mcpAuthLabel(link), "outline")}${host ? mcpStatusBadge(host.status) : ""}`,
