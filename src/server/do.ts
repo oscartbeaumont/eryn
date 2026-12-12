@@ -349,6 +349,8 @@ export class Server extends RpcObject {
 	private readonly agent: ServerAgent;
 	private inFlight = 0;
 	private lastActivityAt = Date.now();
+	/** When each conversation last got the no-inference notice. */
+	private readonly inferenceNotices = new Map<string, number>();
 
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env);
@@ -1789,6 +1791,26 @@ export class Server extends RpcObject {
 		}
 
 		if (!(await this.hub().ingest(message))) return "ignored";
+		const providers = await this.store.listSealed(KEYS.provider, ProviderConnectionSchema);
+
+		// Without any inference credential the agent cannot answer, and silence
+		// looks like a broken bot. Say what is missing once a minute instead.
+		if (providers.length === 0 && message.connectionId) {
+			const last = this.inferenceNotices.get(message.channel) ?? 0;
+
+			if (Date.now() - last > 60_000) {
+				this.inferenceNotices.set(message.channel, Date.now());
+				await this.hub()
+					.sendDirect(
+						message.connectionId,
+						message.channel,
+						"I don't have a model connected yet. Open this server's Inference page in the Eryn console and sign in to a provider.",
+					)
+					.catch((error: unknown) => log("server", "could not send the inference notice: " + describeError(error)));
+			}
+
+			return "prompted";
+		}
 
 		return (await this.agent.prompt(message)) ? "prompted" : "published";
 	}
