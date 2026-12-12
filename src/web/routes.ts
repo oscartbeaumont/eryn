@@ -374,7 +374,7 @@ async function serverSettings(
 		status,
 		LOADERS[section](scope),
 		attemptID ? target.oauthAttempt(attemptID) : undefined,
-		target.experimentSettings(user.email),
+		section === "settings" ? target.experimentSettings(user.email).catch(() => undefined) : undefined,
 	]);
 
 	if (sectionData.missing) return new Response("Not found", { status: 404 });
