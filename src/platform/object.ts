@@ -24,14 +24,19 @@ export abstract class RpcObject extends DurableObject<Env> {
 	/** A newer deploy has called in; the alarm restarts into it. */
 	protected restartPending = false;
 
+	/** Calls still running. A restart aborts them, so it waits for none. */
+	private calls = 0;
+
 	/** The one RPC entry point. Every client call arrives here. */
 	async invoke(call: CallContext, method: string, args: readonly unknown[]): Promise<unknown> {
 		const target: unknown = method in RpcObject.prototype ? undefined : Reflect.get(this, method);
 
 		if (typeof target !== "function") throw new Error("Unknown method: " + method);
-		await this.enter(call);
+		this.calls += 1;
 
 		try {
+			await this.enter(call);
+
 			return await this.around(async (): Promise<unknown> => await Reflect.apply(target, this, args));
 		} catch (error) {
 			// A refusal is for the person who asked; anything else is a bug, and
@@ -40,6 +45,8 @@ export abstract class RpcObject extends DurableObject<Env> {
 			log(this.constructor.name.toLowerCase(), method + " failed: " + describeError(error));
 
 			throw new Error("Eryn could not complete that. Try again shortly.", { cause: error });
+		} finally {
+			this.calls -= 1;
 		}
 	}
 
@@ -48,10 +55,16 @@ export abstract class RpcObject extends DurableObject<Env> {
 		return await run();
 	}
 
-	/** Restart into a newer deploy. An object with work in flight overrides this to wait. */
+	/** Restart into a newer deploy once no call is running. An object with other work in flight overrides this to wait for it too. */
 	async alarm(): Promise<void> {
+		if (!this.restartPending) return;
+
+		// Aborting fails every call in flight, such as a login whose email is
+		// still sending, so wait until the object is quiet.
+		if (this.calls > 0) return await this.ctx.storage.setAlarm(Date.now() + RESTART_DELAY_MS);
+
 		// The retried alarm runs in the new instance, which re-arms its own schedule.
-		if (this.restartPending) this.ctx.abort("deploy changed", { retryAlarm: true });
+		this.ctx.abort("deploy changed", { retryAlarm: true });
 	}
 
 	/** The public origin, after a restart has cleared it from memory. */

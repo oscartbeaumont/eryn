@@ -222,7 +222,7 @@ function CallToAction() {
 function PageFooter() {
 	return (
 		<footer class="mt-24 border-t border-line">
-			<Container class="flex flex-col gap-4 py-7 pb-12 text-[13px] sm:flex-row sm:items-center sm:justify-between">
+			<Container class="flex flex-col-reverse items-center gap-5 py-10 text-[13px] sm:flex-row sm:justify-between sm:py-7 sm:pb-12">
 				<p class="text-faint">
 					Created by{" "}
 					<a
@@ -233,7 +233,7 @@ function PageFooter() {
 						Oscar Beaumont
 					</a>
 				</p>
-				<nav aria-label="Footer" class="flex flex-wrap gap-5 text-muted">
+				<nav aria-label="Footer" class="flex flex-wrap justify-center gap-x-6 gap-y-3 text-muted">
 					<a class="transition-colors hover:text-ink" href="/terms">
 						Terms
 					</a>
