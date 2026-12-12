@@ -28,7 +28,7 @@ test("a complete event is accepted", () => {
 test("an hour without a meridiem is ambiguous", () => {
 	const result = check(
 		{ title: "Call", start: "2026-12-12T17:00:00", duration_minutes: 30, attendees: [], location: null },
-		"schedule a call at 5",
+		"schedule a call tomorrow at 5",
 	);
 
 	assert.equal(result.ok, false);
@@ -53,6 +53,49 @@ test("an event in the past falls back", () => {
 
 	assert.equal(result.ok, false);
 	if (!result.ok) assert.equal(result.reason, "past_event");
+});
+
+test("a date the message does not name falls back", () => {
+	const result = check(
+		{ title: "Lunch", start: "2026-12-12T12:30:00", duration_minutes: 60, attendees: ["Sam"], location: null },
+		"add lunch with Sam at 12:30pm",
+	);
+
+	assert.equal(result.ok, false);
+	if (!result.ok) assert.equal(result.reason, "missing_date");
+});
+
+test("a past date word falls back", () => {
+	const result = check(
+		{ title: "Lunch", start: "2026-12-12T12:00:00", duration_minutes: 60, attendees: [], location: null },
+		"add lunch yesterday at noon",
+	);
+
+	assert.equal(result.ok, false);
+	if (!result.ok) assert.equal(result.reason, "past_event");
+});
+
+test("an explicit time overrides a slightly wrong extraction", () => {
+	const result = check(
+		{ title: "Design review", start: "2026-12-14T06:05:00", duration_minutes: 60, attendees: [], location: null },
+		"book the design review next Monday at 6:45am",
+	);
+
+	assert.equal(result.ok, true);
+	if (result.ok && result.args.kind === "calendar_add") assert.equal(result.args.start, "2026-12-14T06:45:00");
+});
+
+test("a listing with no named period falls back", () => {
+	const result = fastValidation.validate(
+		"calendar_list",
+		{ range_start: "2026-12-12", range_end: "2026-12-12" },
+		"what's my schedule?",
+		NOW,
+		"Australia/Sydney",
+	);
+
+	assert.equal(result.ok, false);
+	if (!result.ok) assert.equal(result.reason, "missing_period");
 });
 
 test("a missing title falls back", () => {

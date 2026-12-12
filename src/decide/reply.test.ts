@@ -35,7 +35,8 @@ test("the state shows the conversation, history, and new message", () => {
 	assert.match(state, /Conversation: #dev \(discord\)/);
 	assert.match(state, /\[Sat 12 Dec, 08:58\] Oscar: the build is red/);
 	assert.match(state, /\[Sat 12 Dec, 08:59\] Eryn: Looking at it now\./);
-	assert.match(state, /New message, not addressed to Eryn:/);
+	assert.match(state, /The last message was from Eryn\./);
+	assert.match(state, /New message:/);
 	assert.match(state, /\[Sat 12 Dec, 09:00\] Sam: did you push the fix\?/);
 });
 
@@ -50,7 +51,6 @@ test("a confident no withholds the message", async () => {
 
 	assert.equal(decision.reply, false);
 	assert.equal(decision.probability, 0.12);
-	assert.equal(decision.intent, "human_conversation");
 });
 
 test("a probability at the threshold replies", async () => {

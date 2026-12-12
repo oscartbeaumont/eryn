@@ -78,6 +78,33 @@ const AMBIGUOUS_HOUR = /\bat\s+(\d{1,2})\b(?!\s*(?::\d{2}|am|pm|a\.m\.|p\.m\.))/
 /** A start of midnight is only a real time when the message names one. */
 const NAMED_TIME = /\b(midnight|noon|\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)|\d{1,2}:\d{2})\b/i;
 
+/** A date the message actually names, rather than one the model inferred. */
+const DATE_EVIDENCE =
+	/\b(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|this|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december))\b/i;
+
+/** A period the message actually names, for a calendar listing. */
+const PERIOD_EVIDENCE =
+	/\b(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december))\b/i;
+
+/** A date in the past is not something the fast path may create. */
+const PAST_EVIDENCE = /\b(yesterday|last night|last week|last month|last year|last (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i;
+
+/** A clock time written in the message, which is more reliable than extraction. */
+function explicitTime(message: string): string | undefined {
+	const match = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)\b/i.exec(message);
+
+	if (!match) return undefined;
+	let hour = Number(match[1]);
+	const minute = Number(match[2] ?? "0");
+	const meridiem = (match[3] ?? "").toLowerCase();
+
+	if (meridiem.startsWith("p") && hour < 12) hour += 12;
+	if (meridiem.startsWith("a") && hour === 12) hour = 0;
+	if (hour > 23 || minute > 59) return undefined;
+
+	return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0") + ":00";
+}
+
 function text(value: unknown): string | undefined {
 	if (typeof value !== "string") return undefined;
 	const trimmed = value.trim();
@@ -140,15 +167,21 @@ function validate(
 ): Validation {
 	if (toolName === "calendar_add") {
 		const title = text(values.title);
-		const start = normalizeLocalDateTime(values.start);
+		let start = normalizeLocalDateTime(values.start);
 
 		if (!title) return { ok: false, reason: "invalid_arguments", detail: "no title" };
 		if (title.length > 200) return { ok: false, reason: "invalid_arguments", detail: "title too long" };
 		if (!start) return { ok: false, reason: "invalid_arguments", detail: "no start" };
+		if (PAST_EVIDENCE.test(message)) return { ok: false, reason: "past_event", detail: "the message names a past date" };
+		if (!DATE_EVIDENCE.test(message)) return { ok: false, reason: "missing_date", detail: "no date in the message" };
 		if (AMBIGUOUS_HOUR.test(message)) return { ok: false, reason: "ambiguous_time", detail: "hour without meridiem" };
 		if (start.endsWith("T00:00:00") && !NAMED_TIME.test(message)) {
 			return { ok: false, reason: "ambiguous_time", detail: "date without a time" };
 		}
+
+		const clock = explicitTime(message);
+
+		if (clock) start = start.slice(0, 11) + clock;
 
 		const local = localTime(now, timeZone);
 		const startAt = Date.parse(start + "Z");
@@ -181,6 +214,7 @@ function validate(
 	}
 
 	if (toolName === "calendar_list") {
+		if (!PERIOD_EVIDENCE.test(message)) return { ok: false, reason: "missing_period", detail: "no period in the message" };
 		const extractedStart = normalizeDate(values.range_start);
 		const extractedEnd = normalizeDate(values.range_end) ?? extractedStart;
 

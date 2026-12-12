@@ -13,9 +13,12 @@ reaches.
 
 ```sh
 cf auth login                 # once, if the CLI is not signed in
-pnpm eval:decisions
+pnpm eval:decisions           # the curated set
+pnpm eval:generated           # the generated set, with a full-model baseline
+pnpm eval:generate            # regenerate the JSON from its seed
 pnpm eval:decisions -- --reply-only
 pnpm eval:decisions -- --fast-only --limit 5
+pnpm eval:generated -- --reply-only --no-baseline
 ```
 
 The account must be able to run `@cf/cloudflare/clef` and
@@ -63,6 +66,32 @@ negative examples cover the cases that must fall back:
 A wrong route is counted as unsafe. So is a confident extraction that would run
 with the wrong arguments. A low-confidence or invalid extraction is a miss, not
 a mistake: the agent gets the message.
+
+## The generated set
+
+`generate.ts` writes `generated/reply-gate.json` and
+`generated/fast-path.json` from scenario templates with a fixed seed. It
+covers 132 reply messages and 119 fast-path messages. The reply categories are
+human questions, human coordination, acknowledgements, ambient chatter, Eryn
+follow-ups, corrections, answers to Eryn's questions, requests to Eryn, implicit
+requests, addressed messages, and ambiguous questions about Eryn. The fast set
+carries exact expected dates, durations, and attendees.
+
+The generated text is a stress set, not a sample of real chat. It is useful for
+finding gaps the hand-written set hides, and the fast set's arguments are exact
+by construction. It is not a substitute for labelling a real channel.
+
+The generated set is also where the conversation rules in `mustDeliver` were
+designed, so its result is optimistic. The hand-written set is the independent
+check. A second seed (or a real channel) is the next holdout.
+
+## What the gate actually does
+
+The model-only numbers are not the production policy. The production gate
+first runs `mustDeliver`: if Eryn spoke last and the new message is an answer to
+Eryn's question, a correction, a follow-up, or a request, the message is
+delivered without asking the model. Only the remaining messages go to Clef. This
+is why the generated set reports both a model-only row and a composed row.
 
 ## What this does not measure
 

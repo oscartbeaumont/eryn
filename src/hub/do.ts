@@ -49,6 +49,7 @@ import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
 import { discordProvider } from "../providers/discord.ts";
 import { groupIdOf, imessageProvider } from "../providers/imessage.ts";
+import { mustDeliver } from "../decide/gate.ts";
 import { decisionModel, workersAi } from "../decide/models.ts";
 import { shouldReply } from "../decide/reply.ts";
 import type { Capability, ChannelRef, MessageAction, MessagingProvider } from "../providers/types.ts";
@@ -813,6 +814,12 @@ export class Hub extends RpcObject {
 
 		const gate = options.gate && this.gateApplies(received) ? options.gate : undefined;
 		const history = gate ? this.recent(received.channel, options.historyLimit ?? 8) : [];
+		const conversation = history.map((entry) => ({
+			author: entry.author.name,
+			text: entry.text || (entry.attachments.length > 0 ? "[attachment]" : ""),
+			at: entry.createdAt,
+			fromAgent: entry.outbound === true,
+		}));
 		const stored = this.record(received);
 		const event = { ...stored, channel: received.channel };
 
@@ -822,7 +829,11 @@ export class Hub extends RpcObject {
 			addressed: received.addressed === true,
 		});
 
-		if (gate) {
+		const bypass = gate ? mustDeliver({ text: received.text, history: conversation }) : undefined;
+
+		if (gate && bypass) {
+			this.track("message_gate_bypassed", { provider: received.provider, reason: bypass });
+		} else if (gate) {
 			const decision = await shouldReply(
 				workersAi(this.env),
 				gate.model ?? decisionModel(this.env),
@@ -831,12 +842,7 @@ export class Hub extends RpcObject {
 					provider: received.provider,
 					author: received.author.name,
 					text: received.text,
-					history: history.map((entry) => ({
-						author: entry.author.name,
-						text: entry.text || (entry.attachments.length > 0 ? "[attachment]" : ""),
-						at: entry.createdAt,
-						fromAgent: entry.outbound === true,
-					})),
+					history: conversation,
 					now: Date.now(),
 					timeZone: gate.timeZone,
 				},

@@ -205,7 +205,10 @@ calendar or an MCP tool; the routing and extraction prompts do not change.
 
 **Settings.** Both paths are off until an admin enables them. A server's
 **Settings** page has the timezone, a reply-gate toggle and threshold, and a
-fast-path toggle and threshold. The timezone turns
+fast-path toggle and threshold. The gate is not the model alone: answers to
+Eryn's last question, corrections, follow-ups, and requests after Eryn spoke
+are delivered by `mustDeliver` without a model call, so the model only sees
+the remaining ambient traffic. The timezone turns
 "today", "tomorrow", and bare weekdays into explicit dates in every model
 request. The reply threshold controls how quiet the gate is; the fast threshold
 controls how confident a tool choice must be. Extraction has a lower fixed
@@ -217,19 +220,25 @@ does not know, and anything that needs the workspace. It is expensive to wake
 for "lol", and it is slow for "add lunch with Sam tomorrow at 12:30". The two
 models turn those cases into a few hundred input tokens and one typed answer.
 
-**Measurements.** `pnpm eval:decisions` runs the production prompts against
-frozen examples and prints the confusion matrix, a threshold sweep, and the
-token cost. With the 34-message reply set, Clef at a 0.75 threshold replied to
-100% of messages that expected a reply and stayed quiet on 91% of the rest
-(94.1% overall, against 35.3% for replying to everything). The two false
-positives were both aimed at someone else ("did you push the fix?" and "can you
-two stop spamming"). With the 32-message fast set at a 0.6
-threshold, 17 of 18 single-tool requests were handled without the agent, none
-of 14 agent-only requests were handled by mistake, and the one miss was a
-restaurant booking the router was unsure about. See `evals/README.md` for the
-rubric and how to extend the set. These are prototype numbers from one model
-family and a small sample; every deployment should label its own messages
-before turning either path on.
+**Measurements.** `pnpm eval:decisions` runs the curated examples;
+`pnpm eval:generated` runs a larger generated set and a full-model baseline.
+On the 34-message hand-written set the gate replied to 100% of messages that
+expected a reply and stayed quiet on 86.4% of the rest (91.2% overall, against
+35.3% for replying to everything). The three false positives were questions
+aimed at another person. On the 108-message generated set the model alone
+reached 81.7% recall: it missed short answers, corrections, and unaddressed
+requests. With the conversation rules it reached 100% precision and recall.
+That set informed the rules, so treat the 100% as optimistic; the hand-written
+set is the independent check.
+
+On the fast path, 17 of 18 hand-written and 55 of 64 generated single-tool
+requests were handled without the agent. No generated agent-only request was
+handled by mistake after the past-date, missing-date, missing-period, and
+explicit-time guards were added; the remaining misses fell back to the agent.
+See `evals/README.md` and `evals/RESULTS.md` for the rubric, per-category
+results, and the caveats. These are prototype numbers from one model family and
+a synthetic sample; every deployment should shadow the gate on its own
+messages before turning either path on.
 
 ## Access
 

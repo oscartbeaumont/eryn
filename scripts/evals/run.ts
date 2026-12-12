@@ -29,6 +29,8 @@ import type { FastFixture, FastExpected, ReplyFixture } from "../../evals/types.
 import type { Mutable } from "../../src/mutable.ts";
 import { FAST_TOOLS, fastTool } from "../../src/decide/catalogue.ts";
 import { DEFAULT_DECISION_MODEL, DEFAULT_EXTRACTION_MODEL } from "../../src/decide/models.ts";
+import { mustDeliver } from "../../src/decide/gate.ts";
+import type { GateBypass } from "../../src/decide/gate.ts";
 import { DEFAULT_FAST_THRESHOLD, EXTRACTION_FLOOR } from "../../src/decide/settings.ts";
 import type { ModelRequest, ModelRunner } from "../../src/decide/models.ts";
 import { decideReply } from "../../src/decide/reply.ts";
@@ -145,20 +147,25 @@ interface ReplyResult {
 	readonly probability?: number;
 	readonly intent?: string;
 	readonly failed?: boolean;
+	readonly bypassed?: GateBypass;
 }
 
 function predictsReply(result: ReplyResult, threshold: number): boolean {
 	return result.probability === undefined || result.failed === true || result.probability >= threshold;
 }
 
-function confusion(results: readonly ReplyResult[], threshold: number) {
+function predictsComposed(result: ReplyResult, threshold: number): boolean {
+	return result.bypassed !== undefined || predictsReply(result, threshold);
+}
+
+function confusion(results: readonly ReplyResult[], threshold: number, mode: "model" | "composed" = "model") {
 	let tp = 0;
 	let fp = 0;
 	let fn = 0;
 	let tn = 0;
 
 	for (const result of results) {
-		const yes = predictsReply(result, threshold);
+		const yes = mode === "composed" ? predictsComposed(result, threshold) : predictsReply(result, threshold);
 		const actual = result.fixture.expected === "reply";
 
 		if (yes && actual) tp += 1;
@@ -218,16 +225,19 @@ async function evalReply(): Promise<void> {
 		);
 
 		const result: Mutable<ReplyResult> = { fixture };
+		const bypass = mustDeliver({ text: fixture.text, history: history(fixture) });
 
 		if (decision.probability !== undefined) result.probability = decision.probability;
 		if (decision.intent !== undefined) result.intent = decision.intent;
 		if (decision.failed) result.failed = true;
+		if (bypass) result.bypassed = bypass;
 
 		return result;
 	});
 
 	const threshold = 0.75;
 	const chosen = confusion(results, threshold);
+	const composed = confusion(results, threshold, "composed");
 
 	out("## Reply gate");
 	out();
@@ -246,6 +256,17 @@ async function evalReply(): Promise<void> {
 			percent(chosen.specificity) +
 			" |",
 	);
+	out(
+		"| Clef + conversation rules | " +
+			percent(composed.accuracy) +
+			" | " +
+			percent(composed.precision) +
+			" | " +
+			percent(composed.recall) +
+			" | " +
+			percent(composed.specificity) +
+			" |",
+	);
 	out("| always reply (today) | " + percent(results.filter((result) => result.fixture.expected === "reply").length / results.length) + " | 100.0% | 100.0% | 0.0% |");
 	const keyword = results.filter((result) => heuristicReply(result.fixture.text) === (result.fixture.expected === "reply"));
 	out("| keyword heuristic | " + percent(keyword.length / results.length) + " | - | - | - |");
@@ -256,7 +277,7 @@ async function evalReply(): Promise<void> {
 	out("| --- | ---: | ---: | ---: | ---: |");
 
 	for (const point of [0.3, 0.4, 0.5, 0.55, 0.6, 0.7, 0.75, 0.8, 0.9]) {
-		const row = confusion(results, point);
+		const row = confusion(results, point, "composed");
 		out(
 			"| " +
 				point.toFixed(2) +
@@ -277,7 +298,7 @@ async function evalReply(): Promise<void> {
 	out();
 
 	for (const result of results) {
-		if (predictsReply(result, threshold) === (result.fixture.expected === "reply")) continue;
+		if (predictsComposed(result, threshold) === (result.fixture.expected === "reply")) continue;
 
 		const probability = result.probability === undefined ? "failed" : result.probability.toFixed(3);
 		out(

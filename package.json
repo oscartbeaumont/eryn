@@ -17,6 +17,8 @@
     "lint": "effect-tsgo oxlint --deny-warnings",
     "lint:fix": "effect-tsgo oxlint --fix",
     "eval:decisions": "node --experimental-strip-types scripts/evals/run.ts",
+    "eval:generate": "node --experimental-strip-types scripts/evals/generate.ts",
+    "eval:generated": "node --experimental-strip-types scripts/evals/generated.ts",
     "test": "node --experimental-strip-types --test src/analytics.test.ts src/core/*.test.ts src/control/*.test.ts src/decide/*.test.ts src/server/*.test.ts src/plugins/*.test.ts src/plugins/remote/*.test.ts src/plugins/machines/*.test.ts src/machines/*.test.ts src/providers/*.test.ts src/mcp/*.test.ts src/platform/*.test.ts packages/opencode-eryn/src/*.test.ts"
   },
   "dependencies": {

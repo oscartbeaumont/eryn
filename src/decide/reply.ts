@@ -8,10 +8,9 @@
 
 import { log } from "../config.ts";
 import { describeError } from "../errors.ts";
-import { askClef, choiceAnswer, noulProbability, within } from "./models.ts";
+import { askClef, noulProbability, within } from "./models.ts";
 import type { ClefQuestion, ModelRunner } from "./models.ts";
 import { describeLocalTime } from "./time.ts";
-import type { Mutable } from "../mutable.ts";
 
 /** One message the model may use as context. */
 export interface ConversationMessage {
@@ -48,19 +47,7 @@ const REPLY_QUESTIONS = {
 	reply: {
 		type: "noul",
 		instructions:
-			"Eryn is a participant in this conversation, but the people here also talk to each other. Answer yes when a reasonable person would expect Eryn specifically to reply: the message asks Eryn something, answers or corrects Eryn, continues or clarifies a task Eryn is doing, or clearly requests an action from Eryn. Answer no when the message is between other people, thanks or acknowledges something, or is ambient chatter that Eryn should not interrupt.",
-	},
-	intent: {
-		type: "choice",
-		instructions: "Classify what the new message is doing in the conversation.",
-		criteria: {
-			question_for_eryn: "A question whose answer is meant for Eryn, including a follow-up to something Eryn said.",
-			task_for_eryn: "An instruction or request for Eryn to do something.",
-			follow_up: "A correction, clarification, addition, or continuation of work Eryn is doing.",
-			human_conversation: "People talking to each other; Eryn is not expected to answer.",
-			acknowledgement: "A thanks, reaction, or short acknowledgement of something Eryn or someone else did.",
-			ambient: "A side conversation, joke, link, or status update not directed at Eryn.",
-		},
+			"Eryn is an active participant in this conversation, but the people here also talk to each other. Eryn does not need to be named. Answer yes when Eryn is the natural person to respond: the message asks for something Eryn can do, answers or corrects Eryn, continues or clarifies a task Eryn is doing, or is a short confirmation of something Eryn proposed. The previous message often tells you which: a short \"yes\", a name, a time, or a correction after Eryn spoke is usually for Eryn. Answer no when the message is clearly between other people, is a reaction or thanks with no new information, or is ambient chatter that Eryn should not interrupt.",
 	},
 } satisfies Readonly<Record<string, ClefQuestion>>;
 
@@ -79,6 +66,7 @@ function clock(at: number, timeZone: string): string {
 /** The state the gate reads: who is here, what was just said, and what is new. */
 export function renderReplyState(input: ReplyInput): string {
 	const lines = [
+		"Eryn is an active participant in this conversation.",
 		"Conversation: " + input.conversation + " (" + input.provider + ").",
 		describeLocalTime(input.now, input.timeZone),
 		"",
@@ -91,11 +79,14 @@ export function renderReplyState(input: ReplyInput): string {
 			lines.push("[" + clock(message.at, input.timeZone) + "] " + (message.fromAgent ? "Eryn" : message.author) + ": " + message.text);
 		}
 
+		const last = input.history.at(-1);
+
+		if (last) lines.push("", "The last message was from " + (last.fromAgent ? "Eryn" : last.author) + ".");
 		lines.push("");
 	}
 
 	lines.push(
-		"New message, not addressed to Eryn:",
+		"New message:",
 		"[" + clock(input.now, input.timeZone) + "] " + input.author + ": " + input.text,
 	);
 
@@ -121,12 +112,7 @@ export async function decideReply(
 			return { reply: true, failed: true };
 		}
 
-		const intent = choiceAnswer(answers.intent)?.option;
-		const decision: Mutable<ReplyDecision> = { reply: probability >= threshold, probability };
-
-		if (intent) decision.intent = intent;
-
-		return decision;
+		return { reply: probability >= threshold, probability };
 	} catch (error) {
 		log("decide", "the reply gate failed open: " + describeError(error));
 
