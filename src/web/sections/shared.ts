@@ -46,7 +46,7 @@ export interface ServerPageData {
 	readonly viewer: ServerAccess & { readonly userId: string };
 	/** The config's plugins with install and runtime state. */
 	readonly plugins: readonly PluginStatus[];
-	/** Channels and roles for each Discord connection, keyed by connection id. */
+	/** Discord channels and roles for each Discord connection, keyed by connection id. */
 	readonly discordDirectories: Readonly<Record<string, DiscordDirectory>>;
 	readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 	readonly automations: readonly Automation[];
@@ -105,8 +105,8 @@ export function conversationRows(
 		return h`<div class="panel-body">${emptyState({
 			icon: "message",
 			title: "No conversations yet",
-			description: "Connect a Discord channel or an iMessage number to give the agent somewhere to talk.",
-			action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "connections")}">Connect a conversation</a>`,
+			description: "Connect a Discord server or an iMessage number to give the agent somewhere to talk.",
+			action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "connections")}">Add a connection</a>`,
 		})}</div>`;
 	}
 

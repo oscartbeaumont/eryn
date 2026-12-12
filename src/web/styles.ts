@@ -380,7 +380,10 @@ img { display: block; max-width: 100%; }
 	box-shadow: var(--shadow);
 	overflow: hidden;
 }
-.panel[id], .card[id] { scroll-margin-top: 66px; }
+.panel[id], .card[id], .stack[id] { scroll-margin-top: 66px; }
+.card-danger { border-color: rgba(229, 100, 90, 0.3); }
+.card-danger .card-header { border-bottom-color: rgba(229, 100, 90, 0.18); }
+.card-danger .card-title { color: var(--danger); }
 .panel-head, .card-header {
 	display: flex;
 	align-items: flex-start;

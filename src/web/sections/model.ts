@@ -1,8 +1,8 @@
-/** The models section: the model that answers, and the providers the host may use. */
+/** The model section: the model that answers, and the providers the host may use. */
 
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import { alert, badge, codeChip, emptyState } from "../components.ts";
+import { alert, badge, card, codeChip, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
@@ -41,10 +41,16 @@ function consolePanel(data: ServerPageData): Markup {
 function modelPanel(data: ServerPageData): Markup {
 	const head = data.model ? codeChip(data.model) : badge("Not chosen", "warning");
 	const body = data.viewer.admin
-		? h`<form method="post" action="${base(data)}/inference/model" class="form-grid"><div class="field"><label class="label" for="model">Model</label>${data.models.length ? h`<select class="select" id="model" name="model">${data.models.map((model) => option(model.id, model.name + " (" + model.id + ")", data.model === model.id))}</select>` : h`<input class="input" id="model" name="model" value="${data.model}" required placeholder="provider/model">`}<p class="hint">${data.models.length ? "The list comes from the providers connected below." : "The list fills in once a provider is connected."}</p></div><button class="btn btn-primary" type="submit">Save model</button></form>`
+		? h`<form id="model-form" method="post" action="${base(data)}/inference/model" class="form-grid"><div class="field"><label class="label" for="model">Model</label>${data.models.length ? h`<select class="select" id="model" name="model">${data.models.map((model) => option(model.id, model.name + " (" + model.id + ")", data.model === model.id))}</select>` : h`<input class="input" id="model" name="model" value="${data.model}" required placeholder="provider/model">`}<p class="hint">${data.models.length ? "The list comes from the providers connected below." : "The list fills in once a provider is connected."}</p></div></form>`
 		: h`<p class="hint">An admin chooses the model for this server. It is passed to the embedded host.</p>`;
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Model</div><div class="panel-desc">What answers in this server's conversations.</div></div>${head}</div><div class="panel-body">${body}</div></section>`;
+	return card({
+		title: "Model",
+		description: "What answers in this server's conversations.",
+		action: head,
+		body,
+		footer: data.viewer.admin ? h`<button class="btn btn-primary" type="submit" form="model-form">Save model</button>` : undefined,
+	});
 }
 
 function providerRows(
@@ -71,7 +77,7 @@ function providerRows(
 	)}</div>`;
 }
 
-export function inference(data: ServerPageData): Markup {
+export function model(data: ServerPageData): Markup {
 	const others = data.providers.filter((provider) => provider.integrationID !== "opencode");
 	const consoleConnected = data.providers.some((provider) => provider.integrationID === "opencode");
 
@@ -82,8 +88,7 @@ export function inference(data: ServerPageData): Markup {
 		: "";
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Server",
-		title: "Models",
+		title: "Model",
 		description: "The model that answers, and the sign-ins the agent uses to reach it.",
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${oauthCard(data)}<div class="grid-2">${consolePanel(data)}${modelPanel(data)}</div>${providers}${another}</div>`;
 }

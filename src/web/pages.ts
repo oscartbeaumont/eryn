@@ -18,17 +18,17 @@ export { alert, badge, emptyState, escapeHtml };
 /** The settings sections, and where each one lives under a server. */
 export const SERVER_SECTIONS = [
 	{ id: "overview", label: "Overview", icon: "servers" },
-	{ id: "connections", label: "Channels", icon: "link" },
-	{ id: "access", label: "Access", icon: "shield" },
-	{ id: "inference", label: "Models", icon: "sparkles" },
-	{ id: "mcp", label: "MCP servers", icon: "plug" },
-	{ id: "plugins", label: "Plugins", icon: "puzzle" },
-	{ id: "configuration", label: "Config", icon: "code" },
-	{ id: "automations", label: "Automations", icon: "clock" },
+	{ id: "connections", label: "Connections", icon: "link" },
+	{ id: "people", label: "People", icon: "users" },
+	{ id: "model", label: "Model", icon: "sparkles" },
+	{ id: "tools", label: "Tools", icon: "plug" },
 	{ id: "settings", label: "Settings", icon: "settings" },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName }>;
 
 export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
+
+/** The sections a non-admin member still sees; the rest stay reachable by URL. */
+const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "connections", "people", "tools"]);
 
 export function isServerSection(value: string): value is ServerSection {
 	return SERVER_SECTIONS.some((section) => section.id === value);
@@ -135,7 +135,7 @@ export interface AppShellInput {
 	readonly refresh?: number;
 	readonly refreshUrl?: string;
 	/** The server whose console is open; absent on the server list. */
-	readonly server?: ShellServer;
+	readonly server?: ShellServer & { readonly admin: boolean };
 	readonly section?: ServerSection;
 }
 
@@ -147,11 +147,11 @@ export function appShell(input: AppShellInput): Response {
 	const serverHeader = server
 		? h`<div class="server-head"><div class="server-head-inner"><a class="server-back" href="/console">${icon("arrow-right", "flip")} All servers</a><div class="server-title-row"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><div class="server-identity"><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><div class="server-meta"><span class="mono">${server.id}</span></div></div></div>${tabs({
 				label: "Server sections",
-				items: SERVER_SECTIONS.map((entry) => ({
-					href: serverHref(server.id, entry.id),
-					label: entry.label,
-					active: entry.id === current,
-				})),
+				items: SERVER_SECTIONS.flatMap((entry) =>
+					server.admin || MEMBER_SECTIONS.has(entry.id)
+						? [{ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }]
+						: [],
+				),
 			})}</div></div>`
 		: "";
 	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}${serverHeader}<main id="main" class="content">${input.content}</main></div>`;

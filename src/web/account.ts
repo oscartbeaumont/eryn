@@ -1,5 +1,5 @@
 /**
- * The account pages: a console user's linked identities and their machines.
+ * The account page: a console user's linked identities and their machines.
  *
  * These belong to the person, not to a server, so they live outside the
  * server console under `/console/account`. Everything is server-rendered, and
@@ -14,7 +14,7 @@ import { pairingClient } from "../machines/binding.ts";
 import type { JobView, MachineView } from "../machines/schema.ts";
 import { currentUser, field, formFields, fromWorker } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
-import { alert, backLink, badge, emptyState, pageHeader } from "./components.ts";
+import { alert, badge, emptyState, pageHeader } from "./components.ts";
 import { brandIcon, icon } from "./icons.ts";
 import { h, raw } from "./markup.ts";
 import type { Markup } from "./markup.ts";
@@ -103,9 +103,19 @@ function unfinished(status: JobView["status"]): boolean {
 	return status === "queued" || status === "sent" || status === "running";
 }
 
+/** The account page, with the machines cards below the identities. */
+function accountPath(query = ""): string {
+	return ACCOUNT_PATH + (query ? "?" + query : "");
+}
+
+/** The machines cards are one group at the bottom of the account page. */
+function machinesPath(query = ""): string {
+	return accountPath(query) + "#machines";
+}
+
 /**
- * The account routes: linked identities at `/console/account` and machines at
- * `/console/account/machines`.
+ * The account routes: linked identities and machines on one page at
+ * `/console/account`. The old machines URL redirects to its section there.
  *
  * Signing in is required for every request, and a mutation must come from this
  * site. Unknown paths and actions fall through as not found.
@@ -115,26 +125,27 @@ export async function handleAccount(request: Request, env: Env, url: URL): Promi
 
 	if (!user) return redirect("/login");
 
-	const back = url.pathname.startsWith(MACHINES_PATH) ? MACHINES_PATH : ACCOUNT_PATH;
-
 	if (request.method === "POST") {
 		if (!sameOrigin(request)) {
-			return redirect(back + "?error=" + encodeURIComponent("That request did not come from this site."));
+			const back = url.pathname.startsWith(MACHINES_PATH)
+				? machinesPath("error=" + encodeURIComponent("That request did not come from this site."))
+				: accountPath("error=" + encodeURIComponent("That request did not come from this site."));
+
+			return redirect(back);
 		}
 
 		return await post(request, env, url, user);
 	}
 
 	if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
+	if (url.pathname === MACHINES_PATH) return redirect(accountPath(url.search.slice(1)) + "#machines");
 	if (url.pathname === ACCOUNT_PATH) return await accountPage({ env, user, url });
-	if (url.pathname === MACHINES_PATH) return await machinesPage(env, user, url);
 
 	return new Response("Not found", { status: 404 });
 }
 
 async function post(request: Request, env: Env, url: URL, user: BrowserUser): Promise<Response> {
 	const route = url.pathname;
-	const back = route.startsWith(MACHINES_PATH) ? MACHINES_PATH : ACCOUNT_PATH;
 
 	try {
 		switch (route) {
@@ -178,7 +189,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 
 				await fromWorker(env, url.origin).machines(user.id).setSettings({ allowedServers });
 
-				return redirect(MACHINES_PATH + "?ok=" + encodeURIComponent("Allowed servers saved."));
+				return redirect(machinesPath("ok=" + encodeURIComponent("Allowed servers saved.")));
 			}
 			case MACHINES_PATH + "/pair": {
 				const code = await fromWorker(env, url.origin).machines(user.id).createPairingCode(user.id);
@@ -189,7 +200,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 					since: String(Date.now()),
 				});
 
-				return redirect(MACHINES_PATH + "?" + query.toString());
+				return redirect(machinesPath(query.toString()));
 			}
 			case MACHINES_PATH + "/rename": {
 				const fields = await formFields(request);
@@ -200,7 +211,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				if (!name) throw botError("Give the machine a name.");
 				await fromWorker(env, url.origin).machines(user.id).rename(id, name);
 
-				return redirect(MACHINES_PATH + "?ok=" + encodeURIComponent("Machine renamed."));
+				return redirect(machinesPath("ok=" + encodeURIComponent("Machine renamed.")));
 			}
 			case MACHINES_PATH + "/remove": {
 				const id = field(await formFields(request), "id").trim();
@@ -208,7 +219,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				if (!id) throw botError("Pick a machine to remove.");
 				await fromWorker(env, url.origin).machines(user.id).revoke(id);
 
-				return redirect(MACHINES_PATH + "?ok=" + encodeURIComponent("Machine revoked. Pair it again to reconnect."));
+				return redirect(machinesPath("ok=" + encodeURIComponent("Machine revoked. Pair it again to reconnect.")));
 			}
 			case MACHINES_PATH + "/cancel": {
 				const id = field(await formFields(request), "id").trim();
@@ -216,7 +227,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				if (!id) throw botError("Pick a job to cancel.");
 				await fromWorker(env, url.origin).machines(user.id).cancel(id);
 
-				return redirect(MACHINES_PATH + "?ok=" + encodeURIComponent("Job cancelled."));
+				return redirect(machinesPath("ok=" + encodeURIComponent("Job cancelled.")));
 			}
 			case MACHINES_PATH + "/device": {
 				const fields = await formFields(request);
@@ -228,45 +239,25 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				if (field(fields, "decision") === "deny") {
 					await pairing.deviceDeny(code);
 
-					return redirect(MACHINES_PATH + "?ok=" + encodeURIComponent("Machine denied."));
+					return redirect(machinesPath("ok=" + encodeURIComponent("Machine denied.")));
 				}
 
 				await pairing.deviceApprove(code, user.id);
 
-				return redirect(MACHINES_PATH + "?ok=" + encodeURIComponent("Machine approved. It appears below when it connects."));
+				return redirect(machinesPath("ok=" + encodeURIComponent("Machine approved. It appears below when it connects.")));
 			}
 			default:
 				return new Response("Not found", { status: 404 });
 		}
 	} catch (error) {
-		return redirect(back + "?error=" + encodeURIComponent(describeError(error)));
+		const message = "error=" + encodeURIComponent(describeError(error));
+
+		return redirect(route.startsWith(MACHINES_PATH) ? machinesPath(message) : accountPath(message));
 	}
 }
 
-async function accountPage(input: {
-	readonly env: Env;
-	readonly user: BrowserUser;
-	readonly url: URL;
-	readonly pending?: PendingImessage;
-}): Promise<Response> {
-	const { env, user, url } = input;
-	const identities = await fromWorker(env).control().identities(user.id).catch(() => []);
-	const discord = identities.filter((identity) => identity.kind === "discord");
-	const numbers = identities.filter((identity) => identity.kind === "imessage");
-	const ok = url.searchParams.get("ok") ?? undefined;
-	const error = url.searchParams.get("error") ?? undefined;
-
-	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Account",
-		title: "Your account",
-		description: "How Eryn knows it is you when you write from Discord or iMessage.",
-		actions: h`<a class="btn btn-outline" href="${MACHINES_PATH}">${icon("terminal")} Machines</a>`,
-	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${alert(
-		"info",
-		"Linked identities make your messages speak as you: your role in each server, your personal connections, and your machines.",
-	)}${h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Email</div><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${user.email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`}${discordPanel(discord)}${imessagePanel(numbers, input.pending)}</div>`;
-
-	return appShell({ title: "Account", email: user.email, content });
+function emailPanel(email: string): Markup {
+	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Email</div><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`;
 }
 
 function discordPanel(identities: readonly Identity[]): Markup {
@@ -294,9 +285,16 @@ function imessagePanel(identities: readonly Identity[], pending?: PendingImessag
 	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">iMessage</div><div class="panel-desc">Numbers you have proved you own. A message from one speaks as you.</div></div><span class="badge">${identities.length}</span></div>${rows}<div class="panel-body"><div class="stack-sm">${waiting}<form method="post" action="${ACCOUNT_PATH}/imessage" class="form-grid"><div class="field field-narrow"><label class="label" for="imessageNumber">Phone number</label><input class="input" id="imessageNumber" name="number" type="tel" placeholder="+1 555 010 4477" required autocomplete="tel"><p class="hint">You prove the number by texting a short code back, so nothing is sent until you do.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add number</button></div></form></div></div></section>`;
 }
 
-async function machinesPage(env: Env, user: BrowserUser, url: URL): Promise<Response> {
+async function accountPage(input: {
+	readonly env: Env;
+	readonly user: BrowserUser;
+	readonly url: URL;
+	readonly pending?: PendingImessage;
+}): Promise<Response> {
+	const { env, user, url } = input;
 	const client = fromWorker(env, url.origin).machines(user.id);
-	const [machines, settings, servers] = await Promise.all([
+	const [identities, machines, settings, servers] = await Promise.all([
+		fromWorker(env).control().identities(user.id).catch(() => []),
 		client.machines().catch(() => []),
 		client.settings().catch(() => ({ allowedServers: [] })),
 		fromWorker(env).control().listServers(user.id).catch(() => []),
@@ -306,9 +304,13 @@ async function machinesPage(env: Env, user: BrowserUser, url: URL): Promise<Resp
 	);
 	const jobsByMachine = new Map(jobPairs);
 	const now = Date.now();
+	const discord = identities.filter((identity) => identity.kind === "discord");
+	const numbers = identities.filter((identity) => identity.kind === "imessage");
 	const ok = url.searchParams.get("ok") ?? undefined;
 	const error = url.searchParams.get("error") ?? undefined;
 
+	// The machines cards are one group, anchored for the account page's own
+	// links and for the old /console/account/machines URL.
 	const deviceCode = url.searchParams.get("code") ?? undefined;
 	const pending = url.searchParams.get("pending") === "1";
 	const pair = url.searchParams.get("pair") ?? undefined;
@@ -316,23 +318,20 @@ async function machinesPage(env: Env, user: BrowserUser, url: URL): Promise<Resp
 	const since = Number(url.searchParams.get("since") ?? "0");
 	const expired = pair !== undefined && expiresAt > 0 && expiresAt <= now;
 	const connectedSince =
-		since > 0 &&
-		machines.some((machine) => machine.revokedAt === undefined && machine.lastSeenAt >= since);
+		since > 0 && machines.some((machine) => machine.revokedAt === undefined && machine.lastSeenAt >= since);
 	const pairingVisible = pair !== undefined && !expired && !connectedSince;
-	let refresh: number | undefined;
-
-	if (pending && pairingVisible && expiresAt > now) refresh = 5;
+	const refresh = pending && pairingVisible && expiresAt > now ? 5 : undefined;
 
 	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Account",
-		title: "Machines",
-		description:
-			"Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.",
-		back: backLink(ACCOUNT_PATH, "Account"),
-	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</div>`;
+		title: "Account",
+		description: "How Eryn recognises you on Discord and iMessage, and the computers it may use for you.",
+	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${alert(
+		"info",
+		"Linked identities make your messages speak as you: your role in each server, your personal connections, and your machines.",
+	)}${emailPanel(user.email)}${discordPanel(discord)}${imessagePanel(numbers, input.pending)}<section id="machines" class="stack" aria-label="Machines"><div><div class="card-title">Machines</div><div class="card-desc">Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.</div></div>${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</section></div>`;
 
 	return appShell({
-		title: "Machines",
+		title: "Account",
 		email: user.email,
 		content,
 		refresh,
@@ -345,7 +344,7 @@ function refreshUrl(pair: string, expiresAt: number, since: number): string {
 
 	if (since > 0) query.set("since", String(since));
 
-	return MACHINES_PATH + "?" + query.toString();
+	return ACCOUNT_PATH + "?" + query.toString();
 }
 
 function devicePanel(code: string): Markup {
@@ -401,7 +400,7 @@ function pairingBody(origin: string, code: string, expiresAt: number, refreshing
 		"Add this plugin entry to my global OpenCode config (create the file if needed, keep existing settings), then tell me to restart OpenCode:\n\n" +
 		config;
 
-	return h`<div class="stack"><div><div class="label">Config entry</div><p class="hint">Add this to the global OpenCode config on that machine: <code>~/.config/opencode/opencode.jsonc</code> on macOS and Linux, or <code>%APPDATA%\\opencode\\opencode.jsonc</code> on Windows.</p><pre class="pre">${config}</pre></div><div class="field"><label class="label" for="pairPrompt">Or ask OpenCode</label><textarea class="textarea code" id="pairPrompt" rows="6"${raw(" readonly")}>${prompt}</textarea><p class="hint">Paste that into a conversation with OpenCode on the machine you are adding.</p></div><p class="hint">Then restart OpenCode there. This page shows the machine below once it connects.${refreshing ? " It checks every few seconds." : ""}</p><p class="hint">The code is <span class="code-chip">${code}</span> and expires at ${clock(expiresAt)}.</p><div class="form-actions"><a class="btn btn-ghost btn-sm" href="${MACHINES_PATH}">Hide this code</a></div></div>`;
+	return h`<div class="stack"><div><div class="label">Config entry</div><p class="hint">Add this to the global OpenCode config on that machine: <code>~/.config/opencode/opencode.jsonc</code> on macOS and Linux, or <code>%APPDATA%\\opencode\\opencode.jsonc</code> on Windows.</p><pre class="pre">${config}</pre></div><div class="field"><label class="label" for="pairPrompt">Or ask OpenCode</label><textarea class="textarea code" id="pairPrompt" rows="6"${raw(" readonly")}>${prompt}</textarea><p class="hint">Paste that into a conversation with OpenCode on the machine you are adding.</p></div><p class="hint">Then restart OpenCode there. This page shows the machine below once it connects.${refreshing ? " It checks every few seconds." : ""}</p><p class="hint">The code is <span class="code-chip">${code}</span> and expires at ${clock(expiresAt)}.</p><div class="form-actions"><a class="btn btn-ghost btn-sm" href="${machinesPath()}">Hide this code</a></div></div>`;
 }
 
 function listPanel(
