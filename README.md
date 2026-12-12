@@ -684,17 +684,22 @@ the `EMAIL` binding, so no API key is needed. A fork can instead set
 The message carries the Eryn mark, but the avatar beside the sender is chosen by
 the mail app from the sending domain, not from the message:
 
+- **Fastmail** shows the BIMI logo and does not require a certificate. Publish
+  a TXT record at `default._bimi.<domain>`, such as
+  `v=BIMI1; l=https://eryn.example.com/brand/bimi.svg;`, pointing at
+  `assets/brand/bimi.svg`. BIMI needs DMARC at `p=quarantine` or
+  `p=reject` on both the sending domain and its organisational domain; the
+  records Cloudflare Email Service adds already satisfy this.
 - **Apple Mail** uses **Branded Mail** in Apple Business Connect. Add the
   sending domain (a subdomain such as `eryn.example.com` is supported) and
   upload `assets/eryn-mark.png` as the logo, then approve the DNS TXT record
-  Apple gives you. DMARC must be at `p=quarantine` or `p=reject`, which the
-  records Cloudflare Email Service adds already satisfy. Apple verifies the
-  organisation and reviews the brand, so approval takes a few days.
+  Apple gives you. Apple verifies the organisation and reviews the brand, so
+  approval takes a few days.
 - **Gmail and Yahoo** use [BIMI](https://bimigroup.org/), which in practice
   needs a Verified Mark Certificate: a paid certificate that also requires a
   registered trademark.
-- With neither, Apple Mail falls back to the favicon of the registrable domain,
-  so mail from a subdomain shows the parent site's icon.
+- With none of these, mail apps fall back to the favicon of the registrable
+  domain, so mail from a subdomain shows the parent site's icon.
 
 The HTML lives in `src/auth/email-template.ts` and loads
 `/brand/icon-128.png` from `PUBLIC_ORIGIN`, so a fork should set that variable.

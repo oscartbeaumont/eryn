@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 512 512" width="512" height="512">
+<title>Eryn</title>
+<circle cx="256" cy="256" r="256" fill="#070707"/>
+<circle cx="256" cy="256" r="236" fill="none" stroke="#8f8f8f" stroke-width="9" opacity="0.75"/>
+<path fill="#ececec" d="M240.46 177.9 L354.28 177.9 L336.64 201 L222.82 201 Z"/>
+<path fill="#ececec" d="M207.7 230.4 L318.16 230.4 L300.1 254.34 L224.5 254.34 L209.38 278.7 L334.96 273.66 L320.26 308.1 L157.72 308.1 Z"/>
+</svg>
