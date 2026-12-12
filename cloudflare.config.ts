@@ -74,6 +74,11 @@ export default defineConfig({
 			// module graph the installer fetched and stored; the loader starts it.
 			LOADER: bindings.workerLoader(),
 
+			// Workers AI runs the decision and extraction models that gate and
+			// route a message before the full agent runs. They are small, typed
+			// models: Clef answers questions and Clairic extracts arguments.
+			AI: bindings.ai(),
+
 			// Transactional email for login codes. The EMAIL_FROM domain must be
 			// onboarded under Email Service > Email Sending.
 			EMAIL: bindings.sendEmail(),

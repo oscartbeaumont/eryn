@@ -48,6 +48,10 @@ import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
 import { parseWebhook } from "../providers/imessage.ts";
 import type { ChannelRef } from "../providers/types.ts";
+import { dispatchFast } from "./fast.ts";
+import { fileStore } from "../plugins/workspace/store.ts";
+import { DEFAULT_TIME_ZONE, resolveDecisions, threshold, DEFAULT_GATE_THRESHOLD, DEFAULT_FAST_THRESHOLD } from "../decide/settings.ts";
+import { isTimeZone } from "../decide/time.ts";
 import { ServerAgent } from "./agent.ts";
 import type { ApprovalField } from "./approvals.ts";
 import {
@@ -559,6 +563,42 @@ export class Server extends RpcObject {
 		const slash = model.indexOf("/");
 
 		this.track("model_selected", { provider: slash > 0 ? model.slice(0, slash) : undefined, model });
+	}
+
+	/** Save the timezone and the two decision paths from the console. */
+	async configureDecisions(input: {
+		readonly timezone: string;
+		readonly gateEnabled: boolean;
+		readonly gateThreshold: number;
+		readonly fastEnabled: boolean;
+		readonly fastThreshold: number;
+	}): Promise<void> {
+		const settings = await this.settings();
+		const timezone = input.timezone.trim() || DEFAULT_TIME_ZONE;
+
+		if (!isTimeZone(timezone)) throw botError("That timezone is not valid.");
+		const next: ServerSettings = {
+			...settings,
+			timezone,
+			decisions: {
+				gate: {
+					enabled: input.gateEnabled,
+					threshold: threshold(input.gateThreshold, DEFAULT_GATE_THRESHOLD),
+				},
+				fast: {
+					enabled: input.fastEnabled,
+					threshold: threshold(input.fastThreshold, DEFAULT_FAST_THRESHOLD),
+				},
+			},
+			updatedAt: Date.now(),
+		};
+
+		await this.store.putPlain(KEYS.server, ServerSettingsSchema, next);
+		this.track("server_decisions_changed", {
+			timezone,
+			gate: input.gateEnabled,
+			fast: input.fastEnabled,
+		});
 	}
 
 	async reset(): Promise<number> {
@@ -1506,7 +1546,9 @@ export class Server extends RpcObject {
 	 * watch yet is prompted directly; once the watch exists the event drives the
 	 * turn and `prompt` stands down.
 	 */
-	async inbound(message: InboundMessage): Promise<"consumed" | "ignored" | "prompted" | "published"> {
+	async inbound(
+		message: InboundMessage,
+	): Promise<"consumed" | "ignored" | "withheld" | "fast" | "prompted" | "published"> {
 		// Proving an iMessage number is the one message that is not a turn: the
 		// sender texts the code the console showed them, and the identity is
 		// linked before approvals or the event log ever see it.
@@ -1539,7 +1581,40 @@ export class Server extends RpcObject {
 			return "consumed";
 		}
 
-		if (!(await this.hub().ingest(message))) return "ignored";
+		const decisions = resolveDecisions(await this.settings());
+		const admitted = await this.hub().admit(
+			message,
+			decisions.gate.enabled
+				? { gate: { threshold: decisions.gate.threshold, timeZone: decisions.timeZone } }
+				: {},
+		);
+
+		if (admitted.status === "ignored") return "ignored";
+		if (admitted.status === "withheld") return "withheld";
+
+		if (decisions.fast.enabled) {
+			try {
+				const outcome = await dispatchFast(
+					{
+						env: this.env,
+						store: fileStore(this.ctx.storage),
+						reply: async (text) => {
+							await this.hub().send({ channel: message.channel, text, replyTo: message.id });
+						},
+						track: (event, properties) => this.track(event, properties),
+					},
+					{ message, history: admitted.admission.history, decisions },
+				);
+
+				if (outcome.status === "handled") return "fast";
+			} catch (error) {
+				// A fast path is an optimization. If it fails in a way it did not
+				// anticipate, the message still has to reach the agent.
+				log("server", "fast path failed: " + describeError(error));
+			}
+		}
+
+		await this.hub().publishAdmission(admitted.admission);
 
 		return (await this.agent.prompt(message)) ? "prompted" : "published";
 	}

@@ -7,6 +7,12 @@ ENCRYPTION_KEY=
 # that omits it learns its URL from the first request it serves.
 PUBLIC_ORIGIN=http://localhost:5173
 
+# Optional. The System One models behind the reply gate and fast path. The
+# Workers AI binding supplies the account; these only change which model it
+# calls. Leave unset for the defaults.
+# ERYN_CLEF_MODEL=@cf/cloudflare/clef
+# ERYN_CLAIRIC_MODEL=@cf/cloudflare/clairic
+
 # Optional. The Discord bot token. Without one, Discord is simply disabled and
 # iMessage still works.
 DISCORD_BOT_TOKEN=

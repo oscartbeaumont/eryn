@@ -4,6 +4,7 @@ import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
 import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
 import { describeError } from "../errors.ts";
+import { DEFAULT_TIME_ZONE, resolveDecisions } from "../decide/settings.ts";
 import {
 	belongsToServer,
 	clearSessionCookie,
@@ -334,6 +335,8 @@ async function serverSettings(
 		id,
 		name: current.server.name,
 		model: current.server.model,
+		timezone: current.server.timezone ?? DEFAULT_TIME_ZONE,
+		decisions: resolveDecisions(current.server),
 		ready: current.ready,
 		conversations: sectionData.conversations ?? [],
 		connections: current.connections,
@@ -485,7 +488,7 @@ function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("connections/")) return "connections";
 	if (action.startsWith("access/")) return "access";
 	if (action.startsWith("automations/")) return "automations";
-	if (action === "rename" || action === "reset") return "settings";
+	if (action === "rename" || action === "reset" || action === "decisions") return "settings";
 
 	return "overview";
 }

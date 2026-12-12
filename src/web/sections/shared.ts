@@ -9,6 +9,7 @@ import type { PublicLink } from "../../core/schema.ts";
 import type { ProbeResult } from "../../mcp/probe.ts";
 import type { BrowserUser } from "../../platform/clients.ts";
 import type { Client } from "../../platform/rpc.ts";
+import type { ResolvedDecisions } from "../../decide/settings.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
 import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
@@ -27,6 +28,8 @@ export interface ServerPageData {
 	readonly id: string;
 	readonly name: string;
 	readonly model: string;
+	readonly timezone: string;
+	readonly decisions: ResolvedDecisions;
 	readonly ready: boolean;
 	readonly conversations: readonly Conversation[];
 	readonly connections: readonly ConnectionView[];
