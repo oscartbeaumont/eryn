@@ -6,7 +6,9 @@
  * no email is sent and the code is never logged.
  */
 
-import { log, optional } from "../config.ts";
+import { configuredOrigin, log, optional } from "../config.ts";
+import { loginEmail } from "./email-template.ts";
+import type { LoginEmail } from "./email-template.ts";
 
 export interface Mailer {
 	/** Whether a real message was sent, rather than logged. */
@@ -27,7 +29,7 @@ function parseSender(value: string): Sender {
 	return { email: match[2].trim(), name: match[1]?.trim() || undefined };
 }
 
-async function postResend(apiKey: string, from: string, to: string, code: string): Promise<Response> {
+async function postResend(apiKey: string, from: string, to: string, email: LoginEmail): Promise<Response> {
 	return await fetch("https://api.resend.com/emails", {
 		method: "POST",
 		headers: {
@@ -37,9 +39,9 @@ async function postResend(apiKey: string, from: string, to: string, code: string
 		body: JSON.stringify({
 			from,
 			to: [to],
-			subject: `Your Eryn login code: ${code}`,
-			text: `Your Eryn login code is ${code}. It expires in 10 minutes.`,
-			html: `<p>Your Eryn login code is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p>`,
+			subject: email.subject,
+			text: email.text,
+			html: email.html,
 		}),
 	});
 }
@@ -49,17 +51,16 @@ export function mailer(env: Env): Mailer {
 	const apiKey = optional(env, "RESEND_API_KEY");
 	const from = (env.EMAIL_FROM as string | undefined) ?? "Eryn <login@eryn.otbeaumont.me>";
 	const sender = parseSender(from);
+	const origin = configuredOrigin(env);
 
 	return {
 		async send({ to, code }) {
-			const subject = `Your Eryn login code: ${code}`;
-			const text = `Your Eryn login code is ${code}. It expires in 10 minutes.`;
-			const html = `<p>Your Eryn login code is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p>`;
+			const email = loginEmail({ to, code, origin });
 
 			if (env.EMAIL) {
 				try {
 					const from = sender.name ? { email: sender.email, name: sender.name } : sender.email;
-					const result = await env.EMAIL.send({ from, to, subject, text, html });
+					const result = await env.EMAIL.send({ from, to, subject: email.subject, text: email.text, html: email.html });
 
 					log("auth", "Cloudflare Email accepted the login email: " + (result.messageId ?? "no message id"));
 
@@ -77,7 +78,7 @@ export function mailer(env: Env): Mailer {
 			}
 
 			try {
-				const response = await postResend(apiKey, from, to, code);
+				const response = await postResend(apiKey, from, to, email);
 
 				if (response.ok) return { sent: true };
 				const body = await response.text().catch(() => "");

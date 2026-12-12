@@ -77,6 +77,8 @@ export const BRAND = {
 	banner: "/brand/banner.webp",
 	mark: "/brand/mark.webp",
 	icon: "/brand/icon-64.png",
+	/** Larger than the favicon so the login email stays sharp on retina screens. */
+	emailLogo: "/brand/icon-128.png",
 	appleIcon: "/brand/apple-touch-icon.png",
 	favicon: "/favicon.ico",
 } as const;

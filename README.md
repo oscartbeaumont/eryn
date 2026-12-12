@@ -679,6 +679,26 @@ For login emails, onboard the `EMAIL_FROM` domain under **Compute & AI** >
 the `EMAIL` binding, so no API key is needed. A fork can instead set
 `RESEND_API_KEY` to use Resend. Without either, no login email is sent.
 
+### Login email branding
+
+The message carries the Eryn mark, but the avatar beside the sender is chosen by
+the mail app from the sending domain, not from the message:
+
+- **Apple Mail** uses **Branded Mail** in Apple Business Connect. Add the
+  sending domain (a subdomain such as `eryn.example.com` is supported) and
+  upload `assets/eryn-mark.png` as the logo, then approve the DNS TXT record
+  Apple gives you. DMARC must be at `p=quarantine` or `p=reject`, which the
+  records Cloudflare Email Service adds already satisfy. Apple verifies the
+  organisation and reviews the brand, so approval takes a few days.
+- **Gmail and Yahoo** use [BIMI](https://bimigroup.org/), which in practice
+  needs a Verified Mark Certificate: a paid certificate that also requires a
+  registered trademark.
+- With neither, Apple Mail falls back to the favicon of the registrable domain,
+  so mail from a subdomain shows the parent site's icon.
+
+The HTML lives in `src/auth/email-template.ts` and loads
+`/brand/icon-128.png` from `PUBLIC_ORIGIN`, so a fork should set that variable.
+
 ### Discord
 
 Create an application in the [Discord developer portal](https://discord.com/developers/applications),
