@@ -115,7 +115,7 @@ function initial(value: string): string {
 }
 
 function siteUser(email: string): Markup {
-	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item" href="/console/account">${icon("users")} Account</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
+	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item" href="/console/account">${icon("users")} Account</a><a class="user-menu-item menu-narrow" href="/">${icon("globe")} Website</a><a class="user-menu-item menu-narrow" href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">${icon("github")} GitHub</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
 }
 
 function headLink(input: { href: string; label: string; icon: IconName }): Markup {
@@ -139,22 +139,34 @@ export interface AppShellInput {
 	readonly section?: ServerSection;
 }
 
+/**
+ * On a narrow screen the tabs scroll sideways; bring the current one into
+ * view so a later section such as Settings is not left off-screen.
+ */
+const TAB_SCROLL =
+	'<script>document.querySelector(".site-tabs [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });</script>';
+
 /** The console frame: primary navigation, server tabs and content column. */
 export function appShell(input: AppShellInput): Response {
 	const { server } = input;
 	const current = input.section ?? "overview";
-	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div></header>`;
-	const serverHeader = server
-		? h`<div class="server-head"><div class="server-head-inner"><nav class="server-crumbs" aria-label="Breadcrumb"><a class="server-back" href="/console">Servers</a><span class="server-sep" aria-hidden="true">/</span><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><span class="server-meta mono truncate">${server.id}</span></nav>${tabs({
+	// Inside a server the header carries the breadcrumb, logo then server, and
+	// the section tabs as a second row, so both stay in reach while scrolling.
+	const crumb = server
+		? h`<nav class="site-crumbs" aria-label="Breadcrumb"><span class="crumb-sep" aria-hidden="true">/</span><a class="crumb-server" href="${serverHref(server.id)}" title="${server.name}"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><span class="server-name truncate">${server.name}</span></a><span class="server-meta mono truncate">${server.id}</span></nav>`
+		: "";
+	const sectionTabs = server
+		? h`<div class="site-tabs">${tabs({
 				label: "Server sections",
 				items: SERVER_SECTIONS.flatMap((entry) =>
 					server.admin || MEMBER_SECTIONS.has(entry.id)
 						? [{ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }]
 						: [],
 				),
-			})}</div></div>`
+			})}</div>${raw(TAB_SCROLL)}`
 		: "";
-	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}${serverHeader}<main id="main" class="content">${input.content}</main></div>`;
+	const siteHeader = h`<header class="site-head${server ? " has-tabs" : ""}"><div class="site-head-inner">${brand("/console")}${crumb}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div>${sectionTabs}</header>`;
+	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}<main id="main" class="content">${input.content}</main></div>`;
 
 	return html(
 		page({
@@ -298,7 +310,7 @@ export function dashboardPage(input: {
 		title: "Servers",
 		description: "Each server is one agent with its own workspace, inference, and connections.",
 		actions: h`<a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
-	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count })}${statTile({ label: "Conversations", value: conversations })}${statTile({ label: "Connections", value: connections })}</div><section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
+	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats stats-3">${statTile({ label: "Servers", value: count })}${statTile({ label: "Conversations", value: conversations })}${statTile({ label: "Connections", value: connections })}</div><section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
 
 	return appShell({ title: "Servers", email: input.email, content });
 }
