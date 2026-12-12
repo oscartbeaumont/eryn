@@ -19,16 +19,16 @@ export { alert, badge, emptyState, escapeHtml };
 export const SERVER_SECTIONS = [
 	{ id: "overview", label: "Overview", icon: "servers" },
 	{ id: "connections", label: "Connections", icon: "link" },
-	{ id: "people", label: "People", icon: "users" },
-	{ id: "model", label: "Model", icon: "sparkles" },
-	{ id: "tools", label: "Tools", icon: "plug" },
+	{ id: "permissions", label: "Permissions", icon: "users" },
+	{ id: "inference", label: "Inference", icon: "sparkles" },
+	{ id: "mcp", label: "MCP", icon: "plug" },
 	{ id: "settings", label: "Settings", icon: "settings" },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName }>;
 
 export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
 
 /** The sections a non-admin member still sees; the rest stay reachable by URL. */
-const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "connections", "people", "tools"]);
+const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "connections", "permissions", "mcp"]);
 
 export function isServerSection(value: string): value is ServerSection {
 	return SERVER_SECTIONS.some((section) => section.id === value);

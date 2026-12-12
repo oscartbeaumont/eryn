@@ -207,13 +207,13 @@ function accessCard(data: ServerPageData, connection: ConnectionView, returnTo: 
 		const mapping = connection.scope === "shared" ? roleMappingForm(data, connection, returnTo) : h``;
 		const who = connection.scope === "personal"
 			? h`<p class="hint">Only the Discord account linked to ${owner} is heard.</p>`
-			: h`<p class="hint">Members always speak with their own role. Everyone else gets ${defaultRoleName(data)} — change it in <a href="${serverHref(data.id, "people")}">People</a>.</p>`;
+			: h`<p class="hint">Members always speak with their own role. Everyone else gets ${defaultRoleName(data)} — change it in <a href="${serverHref(data.id, "permissions")}">Permissions</a>.</p>`;
 
 		body = h`<div class="stack-sm">${mapping}${who}${sharedSettings}</div>`;
 	} else if (connection.kind === "imessage") {
 		const who = connection.scope === "personal"
 			? h`<p class="hint">Only the numbers linked to ${owner} reach this number.</p>`
-			: h`<p class="hint">Members reach this number from the numbers linked on their <a href="/console/account">Account page</a>; anyone else gets ${defaultRoleName(data)} (<a href="${serverHref(data.id, "people")}">People</a>).</p>`;
+			: h`<p class="hint">Members reach this number from the numbers linked on their <a href="/console/account">Account page</a>; anyone else gets ${defaultRoleName(data)} (<a href="${serverHref(data.id, "permissions")}">Permissions</a>).</p>`;
 
 		body = h`<div class="stack-sm">${who}${sharedSettings}</div>`;
 	} else {

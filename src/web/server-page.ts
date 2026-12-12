@@ -22,9 +22,9 @@ export type { ServerPageData } from "./sections/shared.ts";
 const RENDERERS: Record<ServerSection, (data: ServerPageData) => Markup> = {
 	overview,
 	connections,
-	people,
-	model,
-	tools,
+	permissions: people,
+	inference: model,
+	mcp: tools,
 	settings,
 };
 
@@ -38,7 +38,7 @@ export function serverPage(data: ServerPageData): Response {
 		: undefined;
 
 	const sectionTitle =
-		data.section === "tools" && data.mcpDetail
+		data.section === "mcp" && data.mcpDetail
 			? (data.mcpDetail.link.title ?? humanize(data.mcpDetail.link.name))
 			: sectionLabel(data.section);
 

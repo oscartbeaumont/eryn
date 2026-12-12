@@ -133,9 +133,9 @@ export function mcpServersCard(data: ServerPageData): Markup {
 
 	const consoleNote = consoleConnected
 		? h`<div class="panel-foot"><span class="hint">Remote MCP servers in your OpenCode Console account are loaded automatically. <a class="btn-link" href="https://opencode.ai/console" target="_blank" rel="noreferrer">Open Console ${icon("external")}</a></span></div>`
-		: h`<div class="panel-foot"><span class="hint">${data.viewer.admin ? "Connect" : "An admin can connect"} OpenCode Console under <a class="btn-link" href="${serverHref(data.id, "model")}">Model</a> to load its remote MCP servers automatically.</span></div>`;
+		: h`<div class="panel-foot"><span class="hint">${data.viewer.admin ? "Connect" : "An admin can connect"} OpenCode Console under <a class="btn-link" href="${serverHref(data.id, "inference")}">Inference</a> to load its remote MCP servers automatically.</span></div>`;
 
-	const search = mcpSearchForm(base(data) + "/tools", data.mcpQuery, "Search servers");
+	const search = mcpSearchForm(base(data) + "/mcp", data.mcpQuery, "Search servers");
 	const actions = data.viewer.admin
 		? h`${search}<form class="inline" method="post" action="${base(data)}/mcp/refresh"><button class="btn btn-outline" type="submit">${icon("refresh")} Refresh</button></form><a class="btn btn-primary" href="${base(data)}/mcp/connect">${icon("plus")} Connect</a>`
 		: search;
@@ -187,14 +187,14 @@ function mcpConnect(data: ServerPageData): Markup {
 		return h`<div class="page-enter stack">${masthead({
 				title: "Connect a server",
 			description: "Only an admin can add servers to this agent.",
-			back: backLink(serverHref(data.id, "tools"), "Tools"),
+			back: backLink(serverHref(data.id, "mcp"), "MCP"),
 		})}${data.error ? alert("destructive", data.error) : ""}${alert("info", "Ask an admin of this server to add it.")}</div>`;
 	}
 
 	return h`<div class="page-enter stack">${masthead({
 		title: "Connect a server",
 		description: "Well-known servers sign in with OAuth or an API key. Anything else can be added as a custom server.",
-		back: backLink(serverHref(data.id, "tools"), "Tools"),
+		back: backLink(serverHref(data.id, "mcp"), "MCP"),
 		actions: h`${mcpSearchForm(base(data) + "/mcp/connect", data.mcpQuery, "Search servers")}<a class="btn btn-primary" href="${base(data)}/mcp/connect/custom">${icon("plus")} Custom server</a>`,
 	})}${data.error ? alert("destructive", data.error) : ""}<section class="panel">${rows}</section></div>`;
 }
@@ -221,7 +221,7 @@ function mcpCustom(data: ServerPageData): Markup {
 		return h`<div class="page-enter stack">${masthead({
 				title,
 			description: "Only an admin can add servers to this agent.",
-			back: backLink(serverHref(data.id, "tools"), "Tools"),
+			back: backLink(serverHref(data.id, "mcp"), "MCP"),
 		})}${data.error ? alert("destructive", data.error) : ""}${alert("info", "Ask an admin of this server to add it.")}</div>`;
 	}
 
@@ -335,7 +335,7 @@ function mcpDetail(data: ServerPageData): Markup {
 		title: link.title ?? humanize(link.name),
 		description: link.description ?? link.url,
 		meta: h`${enabled ? badge("Enabled", "success") : badge("Disabled")}${scopeBadge(link)}${badge(mcpAuthLabel(link), "outline")}${host ? mcpStatusBadge(host.status) : ""}`,
-		back: backLink(serverHref(data.id, "tools"), "Tools"),
+		back: backLink(serverHref(data.id, "mcp"), "MCP"),
 		actions: test,
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${probe.ok ? "" : alert("destructive", probe.error ?? "The server did not answer. Showing the last tools it listed.")}${signIn}<section class="panel"><div class="panel-head"><div><div class="panel-title">Tools</div><div class="panel-desc">What this server exposes to the agent.</div></div><span class="badge">${tools?.length ?? 0}</span></div>${toolRows(link, tools, personal ? "Tools appear once a member connects an account." : admin ? "Run Test server to ask it what it offers." : "No tools are listed yet.")}</section><div class="split">${server}${connectionPanel(link, host)}</div>${remove}</div>`;
 }
@@ -388,7 +388,7 @@ export async function load(scope: SectionScope): Promise<SectionData> {
 }
 
 export function mcpDetailPath(id: string, linkId: string): string {
-	// The detail page keeps its /mcp/<id> URL; only the list moved under Tools.
+	// The detail page keeps its /mcp/<id> URL; the list lives on the MCP tab.
 	return "/console/servers/" + encodeURIComponent(id) + "/mcp/" + encodeURIComponent(linkId);
 }
 

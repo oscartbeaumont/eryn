@@ -87,10 +87,12 @@ function serverUrl(
 const LEGACY_SECTIONS = new Map<string, ServerSection>([
 	["messaging", "connections"],
 	["triggers", "connections"],
-	["inference", "model"],
-	["access", "people"],
-	["members", "people"],
-	["roles", "people"],
+	["model", "inference"],
+	["people", "permissions"],
+	["tools", "mcp"],
+	["access", "permissions"],
+	["members", "permissions"],
+	["roles", "permissions"],
 ]);
 
 /** Same-origin check for a form post. */
@@ -164,8 +166,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			}
 
 			if (parts.length === 2) {
-				if (section === "mcp") return redirect(serverHref(id, "tools") + url.search);
-				if (section === "plugins") return redirect(serverHref(id, "tools") + url.search + "#plugins");
+				if (section === "plugins") return redirect(serverHref(id, "mcp") + url.search + "#plugins");
 				if (section === "automations") return redirect(serverHref(id) + url.search + "#automations");
 				if (section === "configuration") return redirect(serverHref(id, "settings") + url.search + "#config");
 			}
@@ -193,25 +194,25 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			const sub = parts[2] ? decodeURIComponent(parts[2]) : undefined;
 
 			if (parts.length === 4 && sub === "connect" && parts[3] === "custom") {
-				return await serverSettings(request, env, id, "tools", {
+				return await serverSettings(request, env, id, "mcp", {
 					mcpView: "custom",
 					mcpCatalogue: url.searchParams.get("catalogue") ?? undefined,
 				});
 			}
 
 			if (parts.length === 3 && sub === "connect") {
-				return await serverSettings(request, env, id, "tools", { mcpView: "connect" });
+				return await serverSettings(request, env, id, "mcp", { mcpView: "connect" });
 			}
 
 			if (parts.length === 3 && sub === "new") {
-				return await serverSettings(request, env, id, "tools", {
+				return await serverSettings(request, env, id, "mcp", {
 					mcpView: "custom",
 					mcpCatalogue: url.searchParams.get("catalogue") ?? undefined,
 				});
 			}
 
 			if (parts.length === 3 && sub) {
-				return await serverSettings(request, env, id, "tools", { mcpId: sub });
+				return await serverSettings(request, env, id, "mcp", { mcpId: sub });
 			}
 		}
 
@@ -331,14 +332,14 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 const LOADERS: Record<ServerSection, (scope: SectionScope) => Promise<SectionData>> = {
 	overview: loadOverview,
 	connections: loadConnections,
-	people: loadPeople,
-	model: loadModel,
-	tools: loadTools,
+	permissions: loadPeople,
+	inference: loadModel,
+	mcp: loadTools,
 	settings: loadSettings,
 };
 
 const PREPARERS: Partial<Record<ServerSection, (scope: SectionRequest) => Promise<void>>> = {
-	tools: prepareTools,
+	mcp: prepareTools,
 };
 
 async function serverSettings(
@@ -478,7 +479,7 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 	const attemptID = url.searchParams.get("attemptID");
 
 	if (!integrationID || !attemptID) {
-		return redirect(serverUrl(id, "model", { error: "That sign-in is no longer available." }));
+		return redirect(serverUrl(id, "inference", { error: "That sign-in is no longer available." }));
 	}
 
 	try {
@@ -486,19 +487,19 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 
 		if (status.status === "complete") {
 			return redirect(
-				serverUrl(id, "model", {
+				serverUrl(id, "inference", {
 					ok: integrationID === "opencode" ? "OpenCode Console connected." : "Provider connected.",
 				}),
 			);
 		}
 
 		if (status.status === "failed") {
-			return redirect(serverUrl(id, "model", { error: status.message ?? "The provider sign-in failed." }));
+			return redirect(serverUrl(id, "inference", { error: status.message ?? "The provider sign-in failed." }));
 		}
 
-		return redirect(serverUrl(id, "model", { oauth: attemptID }));
+		return redirect(serverUrl(id, "inference", { oauth: attemptID }));
 	} catch (error) {
-		return redirect(serverUrl(id, "model", { error: describeError(error) }));
+		return redirect(serverUrl(id, "inference", { error: describeError(error) }));
 	}
 }
 
@@ -523,10 +524,10 @@ function actionFor(name: string): ((input: ActionInput) => Promise<Done>) | unde
 
 /** The section an action belongs to, so its result lands on the right page. */
 function sectionForAction(action: string): ServerSection {
-	if (action.startsWith("inference/")) return "model";
-	if (action.startsWith("mcp/") || action.startsWith("links/") || action.startsWith("plugins/")) return "tools";
+	if (action.startsWith("inference/")) return "inference";
+	if (action.startsWith("mcp/") || action.startsWith("links/") || action.startsWith("plugins/")) return "mcp";
 	if (action.startsWith("connections/")) return "connections";
-	if (action.startsWith("access/")) return "people";
+	if (action.startsWith("access/")) return "permissions";
 	if (action.startsWith("automations/")) return "overview";
 	if (action.startsWith("configuration/") || action === "rename" || action === "reset") return "settings";
 

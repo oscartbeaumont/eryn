@@ -11,7 +11,7 @@ import type { SectionData, SectionScope, ServerPageData } from "./shared.ts";
 /** Members, roles, and the default role, plus the rule reference. Connection-specific settings live on Connections. */
 export function people(data: ServerPageData): Markup {
 	const header = masthead({
-		title: "People",
+		title: "Permissions",
 		description: "Members and roles apply on every connection. Rules for one Discord server, number, or conversation live on that connection.",
 	});
 	const notices = h`${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}`;

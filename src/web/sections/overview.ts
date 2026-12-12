@@ -79,7 +79,7 @@ export function overview(data: ServerPageData): Markup {
 			done: data.model !== DEFAULT_MODEL || inference,
 			title: "Choose a model",
 			description: "Pick the model this agent thinks with, and connect a provider if it needs one.",
-			href: serverHref(data.id, "model"),
+			href: serverHref(data.id, "inference"),
 			action: "Choose",
 		},
 		{
@@ -93,7 +93,7 @@ export function overview(data: ServerPageData): Markup {
 			done: accessChanged,
 			title: "Decide who may talk",
 			description: "Add a member or map a role, instead of leaving everyone on the default Blocked role.",
-			href: serverHref(data.id, "people"),
+			href: serverHref(data.id, "permissions"),
 			action: "Review",
 		},
 	];
@@ -102,7 +102,7 @@ export function overview(data: ServerPageData): Markup {
 			done: data.links.some((link) => link.scope === "personal"),
 			title: "Connect a personal MCP server",
 			description: "Let your own accounts' tools travel with you, without sharing them with the server.",
-			href: serverHref(data.id, "tools"),
+			href: serverHref(data.id, "mcp"),
 			action: "Connect",
 		},
 		{
