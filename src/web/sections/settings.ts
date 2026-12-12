@@ -70,7 +70,7 @@ function configCard(data: ServerPageData): Markup {
 
 /** Destructive controls, kept apart from everything else. */
 function dangerCard(data: ServerPageData): Markup {
-	return h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">The server and channel workspaces live in durable storage. Resetting removes every file and restores the seeded defaults. Credentials and conversation history are kept.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/reset"><button class="btn btn-danger" type="submit">${icon("refresh")} Reset files</button></form></div></section>`;
+	return h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">The server's shared files and conversation workspaces live in durable storage. Resetting removes every file and restores the seeded defaults. Credentials and conversation history are kept.</div></div></div><div class="panel-body"><form method="post" action="${base(data)}/reset"><button class="btn btn-danger" type="submit">${icon("refresh")} Reset files</button></form></div></section>`;
 }
 
 export function settings(data: ServerPageData): Markup {

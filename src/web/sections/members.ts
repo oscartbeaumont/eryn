@@ -3,11 +3,12 @@
 import type { Member } from "../../core/policy.ts";
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
+import type { ConnectionView } from "../../server/do.ts";
 import { badge, card, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
-import { option, serverHref } from "../pages.ts";
+import { option } from "../pages.ts";
 import { requireAdmin, roleOptions } from "./rules.ts";
 import { base } from "./shared.ts";
 import type { ActionMap, ServerPageData } from "./shared.ts";
@@ -65,44 +66,27 @@ export function defaultRoleCard(data: ServerPageData): Markup {
 	});
 }
 
-/** Discord roles mapped to Eryn roles, one expandable form per connected guild. */
-export function assignmentsCard(data: ServerPageData): Markup {
+/** The per-guild Discord role mapping, shown on that connection's page. Admin-only. */
+export function roleMappingForm(data: ServerPageData, connection: ConnectionView, returnTo: string): Markup {
+	if (!data.viewer.admin) return h``;
+	const guildId = connection.discord?.guildId;
+
+	if (!guildId) return h``;
 	const policy = data.policy;
 	const assigned = new Map(policy.assignments.map((entry) => [entry.subject, entry.roleId]));
-	const guilds = data.connections.flatMap((connection) => {
-		const guildId = connection.discord?.guildId;
+	const roles = data.discordDirectories[connection.id]?.roles ?? [];
+	const prefix = "discord-role:" + guildId + ":";
+	const fields = roles.map((role) => {
+		const current = assigned.get(prefix + role.id) ?? "";
+		const id = "assign-" + connection.id + "-" + role.id;
 
-		if (!guildId) return [];
-		const roles = data.discordDirectories[connection.id]?.roles ?? [];
-		const prefix = "discord-role:" + guildId + ":";
-		const open = roles.some((role) => assigned.has(prefix + role.id));
-		const fields = roles.map((role) => {
-			const current = assigned.get(prefix + role.id) ?? "";
-			const id = "assign-" + connection.id + "-" + role.id;
-
-			return h`<div class="field"><label class="label" for="${id}">${role.name ?? role.id}</label><select class="select" id="${id}" name="assign-${role.id}">${option("", "— none —", current === "")}${roleOptions(policy, current)}</select></div>`;
-		});
-
-		return [
-			h`<details class="disclosure"${open ? " open" : ""}><summary>${icon("chevron-right")} <span class="truncate">${connection.discord?.guildName ?? connection.name}</span>${connection.scope === "personal" ? badge("Personal") : ""}<span class="faint">${roles.length} role${roles.length === 1 ? "" : "s"}</span></summary><div class="disclosure-body"><form method="post" action="${base(data)}/access/assignments" class="form-grid"><input type="hidden" name="connectionId" value="${connection.id}">${roles.length ? h`<div class="form-grid two">${fields}</div>` : h`<p class="hint">The bot cannot see this guild's roles right now. Reconnect Discord to refresh them.</p>`}<div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save assignments</button></div></form></div></details>`,
-		];
+		return h`<div class="field"><label class="label" for="${id}">${role.name ?? role.id}</label><select class="select" id="${id}" name="assign-${role.id}">${option("", "— none —", current === "")}${roleOptions(policy, current)}</select></div>`;
 	});
+	const hint = roles.length
+		? h`<p class="hint">Give a Discord role an Eryn role for this server. Membership still wins, and a mapping only applies to someone with no membership.</p>`
+		: h`<p class="hint">The bot cannot see this server's roles right now. Reconnect Discord to refresh them.</p>`;
 
-	const body = guilds.length
-		? h`<div class="stack-sm">${guilds}</div>`
-		: emptyState({
-				icon: "discord",
-				title: "No Discord servers",
-				description: "Connect a Discord server and its roles appear here, ready to give people a role automatically.",
-				action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "channels")}">Open channels</a>`,
-			});
-
-	return card({
-		title: "Discord role mapping",
-		description: "Give a Discord role an Eryn role. Membership still wins, and a mapping only applies to someone with no membership.",
-		action: badge(String(guilds.length)),
-		body,
-	});
+	return h`<form method="post" action="${base(data)}/access/assignments" class="form-grid"><input type="hidden" name="connectionId" value="${connection.id}">${returnTo ? h`<input type="hidden" name="returnTo" value="${returnTo}">` : ""}<div class="field"><div class="label">Discord roles</div>${hint}</div>${roles.length ? h`<div class="form-grid two">${fields}</div>` : ""}<div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save assignments</button></div></form>`;
 }
 
 export const actions: ActionMap = {

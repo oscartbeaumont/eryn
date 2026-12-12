@@ -1,18 +1,18 @@
-/** The people section: who can talk to the agent, and what they may ask it to do. */
+/** The people section: the members, roles, and rules that apply on every connection. */
 
 import { alert } from "../components.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
-import { assignmentsCard, defaultRoleCard, membersCard } from "./members.ts";
-import { conversationRulesCard, referenceCard, rolesCard, yourRoleCard } from "./roles.ts";
+import { defaultRoleCard, membersCard } from "./members.ts";
+import { referenceCard, rolesCard, yourRoleCard } from "./roles.ts";
 import { masthead } from "./shared.ts";
 import type { SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
-/** Members, roles, Discord role mapping, the default role, conversation rules, and the reference. */
+/** Members, roles, and the default role, plus the rule reference. Connection-specific settings live on Connections. */
 export function people(data: ServerPageData): Markup {
 	const header = masthead({
 		title: "People",
-		description: "Members, roles, and rules that decide who can talk to the agent and what it may do for them.",
+		description: "Members and roles apply on every connection. Rules for one Discord server, number, or conversation live on that connection.",
 	});
 	const notices = h`${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}`;
 
@@ -25,14 +25,9 @@ export function people(data: ServerPageData): Markup {
 		"A role is a list of OpenCode permission rules. They are evaluated after the server config's permissions, the last match wins, and no match is a deny.",
 	);
 
-	return h`<div class="page-enter stack">${header}${notices}${rulesAlert}${membersCard(data, true)}${rolesCard(data)}${assignmentsCard(data)}${defaultRoleCard(data)}${conversationRulesCard(data)}${referenceCard()}</div>`;
+	return h`<div class="page-enter stack">${header}${notices}${rulesAlert}${membersCard(data, true)}${rolesCard(data)}${defaultRoleCard(data)}${referenceCard()}</div>`;
 }
 
-export async function load({ target }: SectionScope): Promise<SectionData> {
-	const [conversations, discordDirectories] = await Promise.all([
-		target.conversations(),
-		target.discordDirectories().catch(() => ({})),
-	]);
-
-	return { conversations, discordDirectories };
+export async function load(_scope: SectionScope): Promise<SectionData> {
+	return {};
 }

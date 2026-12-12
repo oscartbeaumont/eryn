@@ -8,7 +8,7 @@
 import type { Markup } from "./markup.ts";
 import { appShell, sectionLabel } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
-import { channels } from "./sections/channels.ts";
+import { connections } from "./sections/connections.ts";
 import { model } from "./sections/model.ts";
 import { overview } from "./sections/overview.ts";
 import { people } from "./sections/people.ts";
@@ -21,7 +21,7 @@ export type { ServerPageData } from "./sections/shared.ts";
 
 const RENDERERS: Record<ServerSection, (data: ServerPageData) => Markup> = {
 	overview,
-	channels,
+	connections,
 	people,
 	model,
 	tools,

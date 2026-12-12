@@ -116,7 +116,7 @@ opens Discord's "add bot" screen, which lists only the servers you can manage.
 Discord adds the bot and sends you back, and Eryn exchanges the code for the
 guild Discord authorized and the Discord user who authorized it. That Discord
 identity is linked to your account when nobody has claimed it yet, so your
-messages resolve to you. The Channels page never lists the guilds the shared bot
+messages resolve to you. The Connections page never lists the guilds the shared bot
 is in, and only ever shows channels and roles for the bound guild.
 
 A Discord guild connection is shared: the server's Access policy decides who may
@@ -397,7 +397,7 @@ A prompt trigger is an MCP server URL managed by one Eryn server. Another agent,
 a script on your laptop, or a friend can connect to it and prompt a chosen
 conversation.
 
-Open **Channels**, name the URL, pick an attached conversation, and create it.
+Open **Connections**, name the URL, pick an attached conversation, and create it.
 The URL is a bearer secret: anyone who has it can prompt that conversation.
 Deleting the trigger revokes the URL.
 
@@ -473,31 +473,33 @@ create another. Opening one shows six tabs:
 
 - **Overview** — whether the agent is working, a setup checklist, its
   conversations, and every automation with pause, resume, and delete.
-- **Channels** — Discord guilds, iMessage numbers, and MCP prompt URLs, each
-  marked Shared or Personal, with the conversations attached to them. Attaching a
-  Discord channel creates a conversation and an OpenCode project.
-- **People** — who can talk to the agent and what they may ask: members and their
-  roles, roles as editable rule tables, Discord role mapping, the default role
-  for everyone else, and per-conversation rules.
+- **Connections** — Discord servers, iMessage numbers, and Prompt URLs that
+  reach this agent, each marked Shared or Personal, and who may talk through
+  each one. A connection owns its access settings: the Discord role mapping for
+  its guild, and the rules for each conversation inside it. Attaching a Discord
+  channel creates a conversation and an OpenCode project.
+- **People** — what applies to a person everywhere: members and their roles,
+  roles as editable rule tables, and the default role for everyone else.
 - **Model** — inference providers and the model that answers.
 - **Tools** — shared and personal remote MCP servers, and the config's plugins
   with their resolved version and status, plus add, remove, and update.
 - **Settings** — the server name, its identifiers and agent status, the OpenCode
   config document with a reload button, and a workspace file reset.
 
-Older page URLs keep working: `/members`, `/roles`, and `/access` open
-People, `/mcp` and `/plugins` open Tools, `/automations` opens Overview,
-`/inference` opens Model, `/connections` opens Channels, and
-`/configuration` opens Settings.
+Older page URLs keep working: `/channels` (sub-pages included), `/messaging`,
+and `/triggers` open Connections; `/members`, `/roles`, and `/access` open
+People; `/mcp` and `/plugins` open Tools; `/automations` opens Overview;
+`/inference` opens Model; and `/configuration` opens Settings.
 
 `/console/account` is one page for the things that belong to you rather than a
 server: your email, linked Discord and iMessage identities, and machines. Its
 machines section, `/console/account#machines`, is where you allow servers, pair
 computers, rename or revoke them, and see recent jobs.
 
-A non-admin member sees Overview, Channels, People, and Tools. Their overview
-shows their own account and personal connections, People shows their role and
-the member list read-only, and they may add and manage their own connections and
+A non-admin member sees Overview, Connections, People, and Tools. Their overview
+shows their own account and personal connections, Connections shows the rules
+for each connection and conversation read-only, People shows their role and the
+member list read-only, and they may add and manage their own connections and
 personal MCP accounts. The Model and Settings tabs stay reachable by URL with
 read-only views; changing members and roles, server settings, plugins, or the
 config is an admin action, and the forms refuse it.
@@ -580,13 +582,13 @@ the `EMAIL` binding, so no API key is needed. A fork can instead set
 Create an application in the [Discord developer portal](https://discord.com/developers/applications),
 copy its bot token and OAuth2 client secret, and enable **Message Content
 Intent**. Under OAuth2, add `https://<your domain>/discord/callback` as a
-redirect. Then open a server's **Channels** page and use **Add connection** >
+redirect. Then open a server's **Connections** page and use **Add connection** >
 **Discord**. Connect as many guilds as you need.
 
 ### iMessage
 
 Create a SendBlue account, copy the API key id and secret, then add it as an
-iMessage connection under **Channels**. Open the new connection and copy its
+iMessage connection under **Connections**. Open the new connection and copy its
 webhook URL into SendBlue's `receive` webhook. Each connection has its own URL
 and secret.
 

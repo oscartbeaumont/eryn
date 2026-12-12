@@ -18,7 +18,7 @@ export { alert, badge, emptyState, escapeHtml };
 /** The settings sections, and where each one lives under a server. */
 export const SERVER_SECTIONS = [
 	{ id: "overview", label: "Overview", icon: "servers" },
-	{ id: "channels", label: "Channels", icon: "link" },
+	{ id: "connections", label: "Connections", icon: "link" },
 	{ id: "people", label: "People", icon: "users" },
 	{ id: "model", label: "Model", icon: "sparkles" },
 	{ id: "tools", label: "Tools", icon: "plug" },
@@ -28,7 +28,7 @@ export const SERVER_SECTIONS = [
 export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
 
 /** The sections a non-admin member still sees; the rest stay reachable by URL. */
-const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "channels", "people", "tools"]);
+const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "connections", "people", "tools"]);
 
 export function isServerSection(value: string): value is ServerSection {
 	return SERVER_SECTIONS.some((section) => section.id === value);

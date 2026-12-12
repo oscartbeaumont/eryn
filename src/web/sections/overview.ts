@@ -29,7 +29,7 @@ function memberOverview(data: ServerPageData): Markup {
 		: undefined;
 	const roleName = role?.name ?? "Member";
 	const personal = data.connections.filter((connection) => connection.scope === "personal");
-	const channelsHref = serverHref(data.id, "channels");
+	const connectionsHref = serverHref(data.id, "connections");
 
 	const rolePanel = panel({
 		title: "Your role",
@@ -40,13 +40,13 @@ function memberOverview(data: ServerPageData): Markup {
 	const connectionRows = personal.length
 		? h`<div class="rows">${personal.map(
 				(connection) =>
-					h`<div class="row"><span class="mark">${icon("link")}</span><div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${badge("Personal", "info")}</div><div class="row-sub">${connection.summary}</div></div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${channelsHref}/${encodeURIComponent(connection.id)}">Open</a></div></div>`,
+					h`<div class="row"><span class="mark">${icon("link")}</span><div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${badge("Personal", "info")}</div><div class="row-sub">${connection.summary}</div></div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${connectionsHref}/${encodeURIComponent(connection.id)}">Open</a></div></div>`,
 			)}</div>`
 		: h`<div class="panel-body">${emptyState({
 				icon: "link",
 				title: "No personal connections",
 				description: "Add an iMessage number or a prompt URL that only you can reach.",
-				action: h`<a class="btn btn-outline btn-sm" href="${channelsHref}/new">${icon("plus")} Add personal connection</a>`,
+				action: h`<a class="btn btn-outline btn-sm" href="${connectionsHref}/new">${icon("plus")} Add personal connection</a>`,
 			})}</div>`;
 
 	const connectionsPanel = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Your connections</div><div class="panel-desc">Personal connections only answer your linked identities.</div></div><span class="badge">${personal.length}</span></div>${connectionRows}</section>`;
@@ -69,7 +69,7 @@ export function overview(data: ServerPageData): Markup {
 	if (!data.viewer.admin) return memberOverview(data);
 
 	const inference = data.providers.length > 0 || data.ready;
-	const hasChannel = data.connections.some(
+	const hasConnection = data.connections.some(
 		(connection) => connection.kind === "discord" || connection.kind === "imessage",
 	);
 	const accessChanged =
@@ -83,11 +83,11 @@ export function overview(data: ServerPageData): Markup {
 			action: "Choose",
 		},
 		{
-			done: hasChannel,
-			title: "Connect a channel",
-			description: "A Discord guild or iMessage number gives people a place to talk to the agent.",
-			href: serverHref(data.id, "channels"),
-			action: "Connect",
+			done: hasConnection,
+			title: "Add a connection",
+			description: "A Discord server or iMessage number gives people a place to talk to the agent.",
+			href: serverHref(data.id, "connections"),
+			action: "Add",
 		},
 		{
 			done: accessChanged,
@@ -129,7 +129,7 @@ export function overview(data: ServerPageData): Markup {
 		title: "Overview",
 		description: "Whether this agent is working, the conversations it can reach, and what it still needs.",
 		meta: data.model ? codeChip(data.model) : badge("No model", "warning"),
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Channels", data.connections.length, data.connections.length ? "Discord, iMessage, prompt URLs" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}${automationsCard(data)}</div></div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Connections", data.connections.length, data.connections.length ? "Discord, iMessage, prompt URLs" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}${automationsCard(data)}</div></div>`;
 
 	return content;
 }

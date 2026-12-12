@@ -4,13 +4,14 @@ import { ERYN_ACTIONS } from "../../core/policy.ts";
 import type { Role } from "../../core/policy.ts";
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import { badge, card, emptyState } from "../components.ts";
+import type { Conversation } from "../../server/models.ts";
+import { badge, card } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
 import { requireAdmin, ruleEditor, ruleList, rulesOf, slugId } from "./rules.ts";
-import { base, providerBadge } from "./shared.ts";
+import { base } from "./shared.ts";
 import type { ActionMap, ServerPageData } from "./shared.ts";
 
 /** A one-sentence guide to what each action name means. */
@@ -50,33 +51,18 @@ export function rolesCard(data: ServerPageData): Markup {
 		title: "Roles",
 		description: "Ordered highest priority first. A person has exactly one: their membership role, otherwise the first of their assigned Discord roles, otherwise the default.",
 		action: badge(String(policy.roles.length)),
-		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off"><p class="hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form></div>`,
+		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off"><p class="hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form><p class="hint">Discord role mapping and per-conversation rules are set on each <a href="${serverHref(data.id, "connections")}">connection</a>.</p></div>`,
 	});
 }
 
-/** Per-conversation rules, layered after the speaker's role. */
-export function conversationRulesCard(data: ServerPageData): Markup {
-	const rows = data.conversations.map((conversation) => {
-		const rules = data.policy.conversations[conversation.channelId] ?? [];
+/** One conversation's rules, collapsed, on the connection that owns it. */
+export function conversationRules(data: ServerPageData, conversation: Conversation, returnTo = ""): Markup {
+	const rules = data.policy.conversations[conversation.channelId] ?? [];
+	const body = data.viewer.admin
+		? h`<form method="post" action="${base(data)}/access/conversation" class="form-grid"><input type="hidden" name="channelId" value="${conversation.channelId}">${returnTo ? h`<input type="hidden" name="returnTo" value="${returnTo}">` : ""}${ruleEditor(rules)}<p class="hint">Applied after the speaker's role. Clear every action to remove this conversation's rules.</p><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save rules</button></div></form>`
+		: ruleList(rules);
 
-		return h`<details class="disclosure"><summary>${icon("chevron-right")} <span class="truncate">${conversation.name ?? conversation.channelId}</span>${providerBadge(conversation.provider)}${rules.length ? badge(String(rules.length)) : ""}</summary><div class="disclosure-body"><form method="post" action="${base(data)}/access/conversation" class="form-grid"><input type="hidden" name="channelId" value="${conversation.channelId}">${ruleEditor(rules)}<p class="hint">Applied after the speaker's role. Clear every action to remove this conversation's rules.</p><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save rules</button></div></form></div></details>`;
-	});
-
-	const body = rows.length
-		? h`<div class="stack-sm">${rows}</div>`
-		: emptyState({
-				icon: "message",
-				title: "No conversations",
-				description: "Rules for one conversation appear once a channel is connected.",
-				action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "channels")}">Open channels</a>`,
-			});
-
-	return card({
-		title: "Conversation rules",
-		description: "Extra rules for one conversation. They run after the speaker's role, so they can tighten or loosen that role here.",
-		action: badge(String(data.conversations.length)),
-		body,
-	});
+	return h`<details class="disclosure"><summary>${icon("chevron-right")}<span>Rules (${rules.length})</span></summary><div class="disclosure-body">${body}</div></details>`;
 }
 
 /** The action reference, kept collapsed so it does not crowd the page. */
