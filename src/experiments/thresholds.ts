@@ -5,8 +5,6 @@
  * deleted without touching the product's general configuration.
  */
 
-export const DEFAULT_TIME_ZONE = "UTC";
-
 export const DEFAULT_GATE_THRESHOLD = 0.75;
 
 export const DEFAULT_FAST_THRESHOLD = 0.6;
