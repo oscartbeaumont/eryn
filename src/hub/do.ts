@@ -348,6 +348,34 @@ export class Hub extends RpcObject {
 		return await this.ctx.storage.get<string>(OWNER_KEY);
 	}
 
+	/** Whether this instance has reconciled its owner with the registry. */
+	private ownerChecked = false;
+
+	/**
+	 * The server owner, preferring the registry.
+	 *
+	 * A server created before Hub recorded its owner (or whose owner record was
+	 * lost) still names one in D1. Check once per instance, then trust the
+	 * stored key so the message path costs nothing extra.
+	 */
+	private async resolvedOwnerId(): Promise<string | undefined> {
+		let owner = await this.ownerId();
+
+		if (!this.ownerChecked) {
+			this.ownerChecked = true;
+			const registry = await control(this.env)
+				.server(this.serverId)
+				.catch(() => undefined);
+
+			if (registry) {
+				owner = registry.ownerId;
+				await this.setOwner(owner);
+			}
+		}
+
+		return owner;
+	}
+
 	/**
 	 * The console user behind a messaging identity, cached for a minute.
 	 *
@@ -826,11 +854,13 @@ export class Hub extends RpcObject {
 		const received: InboundMessage = { ...message, connectionId: connection.id };
 		const policy = await this.policy();
 		const userId = await this.userFor(connection.kind, received.author.id);
-		const owner = userId !== undefined && userId === (await this.ownerId());
+		const ownerId = await this.resolvedOwnerId();
+		const owner = userId !== undefined && userId === ownerId;
 
 		// A personal connection is one person's own line: a sender whose identity
 		// is not linked to its owner is not heard at all.
 		if (connection.scope === "personal" && (userId === undefined || userId !== connection.ownerUserId)) {
+			log("hub", "ignored a personal message: its sender is not the owner");
 			return { status: "ignored" };
 		}
 
@@ -841,14 +871,31 @@ export class Hub extends RpcObject {
 				: resolveRole(policy, { userId, subjects: this.subjectsFor(connection, received) });
 		const rules = speakerRules(policy, role, received.channel);
 
-		if (!mayInvoke(rules, received.channel)) return { status: "ignored" };
+		if (!mayInvoke(rules, received.channel)) {
+			log(
+				"hub",
+				"ignored a " +
+					received.provider +
+					" message: role " +
+					role.id +
+					", user " +
+					(userId ?? "unlinked") +
+					", owner " +
+					(owner ? "yes" : "no"),
+			);
+
+			return { status: "ignored" };
+		}
 
 		let binding = await this.binding(received.channel);
 
 		if (!binding) {
 			// A mention in a channel opens a binding; an iMessage conversation
 			// opens once its sender is allowed to speak.
-			if (received.addressed !== true && received.provider !== "imessage") return { status: "ignored" };
+			if (received.addressed !== true && received.provider !== "imessage") {
+				log("hub", "ignored a " + received.provider + " message: no conversation is attached");
+				return { status: "ignored" };
+			}
 			binding = newBinding(
 				connection.kind,
 				connection.id,
@@ -859,7 +906,11 @@ export class Hub extends RpcObject {
 			await this.putBinding(binding);
 		}
 
-		if (!binding.enabled || received.outbound === true) return { status: "ignored" };
+		if (!binding.enabled || received.outbound === true) {
+			log("hub", "ignored a " + received.provider + " message: the conversation is disabled or the message is Eryn's");
+
+			return { status: "ignored" };
+		}
 
 		await this.store.putPlain(KEYS.principal + received.channel, PrincipalSchema, {
 			channel: received.channel,
@@ -878,7 +929,11 @@ export class Hub extends RpcObject {
 		const key = received.provider + ":" + received.id;
 		const recent = (await this.ctx.storage.get<string[]>("recent:events")) ?? [];
 
-		if (recent.includes(key)) return { status: "ignored" };
+		if (recent.includes(key)) {
+			log("hub", "ignored a repeated " + received.provider + " message");
+
+			return { status: "ignored" };
+		}
 
 		recent.push(key);
 		if (recent.length > 500) recent.splice(0, recent.length - 500);
