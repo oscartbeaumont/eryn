@@ -234,7 +234,9 @@ const DISCORD_EVENTS: DiscordEventHandlerTable = {
 
 const GatewayPayloadSchema = Schema.Struct({
 	op: Schema.Finite,
-	t: Schema.optional(Schema.String),
+	// Discord fills t and s with null on frames that are not dispatch events
+	// (HELLO and heartbeat acknowledgements), so null is part of the envelope.
+	t: Schema.optional(Schema.NullOr(Schema.String)),
 	s: Schema.optional(Schema.Union([Schema.Finite, Schema.Null])),
 	d: Schema.optional(Schema.Json),
 });

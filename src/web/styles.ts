@@ -317,9 +317,6 @@ img { display: block; max-width: 100%; }
 .content { width: 100%; max-width: 1200px; margin: 0 auto; padding: 28px 28px 80px; }
 .page-narrow { max-width: 560px; }
 .crumb-current { min-width: 0; color: var(--ink); }
-.meta-link { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; transition: color 140ms ease-out; }
-.meta-link:hover { color: var(--ink); }
-.meta-link svg { width: 12px; height: 12px; }
 .page-enter { animation: page-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 @keyframes page-in {
 	from { opacity: 0; transform: translateY(4px); }

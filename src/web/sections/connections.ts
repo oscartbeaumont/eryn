@@ -439,7 +439,7 @@ function connectionDetail(data: ServerPageData): Markup {
 			? connection.imessage?.fromNumber ?? "iMessage"
 			: connection.summary;
 	const meta = connection.kind === "discord"
-		? h`${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}${guildId ? h`<span class="code-chip">${guildId}</span><a class="meta-link" href="https://discord.com/channels/${guildId}" target="_blank" rel="noreferrer">${icon("external")} Open in Discord</a>` : ""}`
+		? h`${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}${guildId ? h`<span class="code-chip">${guildId}</span>` : ""}`
 		: h`${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}`;
 	let removeLabel = "Remove connection";
 
