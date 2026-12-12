@@ -20,7 +20,12 @@ import {
 import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
 import { actions as automationActions } from "./sections/automations.ts";
-import { actions as connectionActions, load as loadConnections, memberActions as connectionMemberActions } from "./sections/connections.ts";
+import {
+	actions as connectionActions,
+	load as loadConnections,
+	memberActions as connectionMemberActions,
+	prepare as prepareConnections,
+} from "./sections/connections.ts";
 import { actions as experimentActions } from "./sections/experiments.ts";
 import { actions as mcpActions, mcpDetailPath, memberActions as mcpMemberActions } from "./sections/mcp.ts";
 import { actions as memberActions } from "./sections/members.ts";
@@ -341,6 +346,7 @@ const LOADERS: Record<ServerSection, (scope: SectionScope) => Promise<SectionDat
 };
 
 const PREPARERS: Partial<Record<ServerSection, (scope: SectionRequest) => Promise<void>>> = {
+	connections: prepareConnections,
 	mcp: prepareTools,
 };
 

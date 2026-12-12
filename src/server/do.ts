@@ -1908,6 +1908,36 @@ export class Server extends RpcObject {
 		return await this.requireConnectionView(id);
 	}
 
+	/**
+	 * Fetch the guild name and icon for connections made before the console
+	 * stored them. An empty icon marks a guild checked with no icon, so the
+	 * page does not ask Discord again on every load.
+	 */
+	async refreshDiscordProfiles(): Promise<void> {
+		const token = optional(this.env, "DISCORD_BOT_TOKEN");
+
+		if (!token) return;
+		const rest = discordRest(token);
+		const connections = (await this.hub().publicConnections()).filter(
+			(connection) => connection.kind === "discord" && connection.discord?.guildIcon === undefined,
+		);
+
+		await Promise.all(
+			connections.map(async (connection) => {
+				if (!connection.discord) return;
+				const info = await rest.guildInfo(connection.discord.guildId).catch(() => undefined);
+
+				if (!info) return;
+				await this.hub()
+					.setDiscordProfile(connection.id, {
+						guildName: info.name,
+						guildIcon: info.icon ?? "",
+					})
+					.catch(() => undefined);
+			}),
+		);
+	}
+
 	/** Set the note shown beside a Discord connection's guild name. */
 	async setConnectionNote(id: string, note: string | undefined): Promise<ConnectionView> {
 		if (id.startsWith("trg_")) throw botError("A trigger has no note.");

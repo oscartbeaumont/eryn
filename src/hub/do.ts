@@ -641,6 +641,24 @@ export class Hub extends RpcObject {
 		return this.publicConnection(next);
 	}
 
+	/** Fill in the guild name and icon Discord reports, for connections made before they were stored. */
+	async setDiscordProfile(
+		id: string,
+		input: { readonly guildName?: string; readonly guildIcon?: string },
+	): Promise<void> {
+		const existing = await this.connection(id);
+
+		if (!existing || existing.kind !== "discord") return;
+		const next: MessagingConnection = {
+			...existing,
+			guildName: input.guildName ?? existing.guildName,
+			guildIcon: input.guildIcon ?? existing.guildIcon,
+			updatedAt: Date.now(),
+		};
+
+		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+	}
+
 	/** Set the free-form note shown beside a Discord connection's name. */
 	async setDiscordNote(id: string, note: string | undefined): Promise<PublicMessagingConnection> {
 		const existing = await this.connection(id);

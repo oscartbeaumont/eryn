@@ -15,7 +15,7 @@ import { option, serverHref } from "../pages.ts";
 import { discordAccessCard } from "./members.ts";
 import { conversationRules } from "./roles.ts";
 import { base, detailShell, masthead, panel, providerBadge, providerMark, providerName } from "./shared.ts";
-import type { ActionInput, ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
+import type { ActionInput, ActionMap, SectionData, SectionRequest, SectionScope, ServerPageData } from "./shared.ts";
 
 function connectionKindBadge(kind: ConnectionView["kind"]): Markup {
 	if (kind === "discord") return badge("Discord", "info");
@@ -483,6 +483,11 @@ export function connections(data: ServerPageData): Markup {
 	if (data.connection) return connectionDetail(data);
 
 	return connectionList(data);
+}
+
+/** Give Discord connections made before the console stored a logo one chance to fetch it. */
+export async function prepare({ target }: SectionRequest): Promise<void> {
+	await target.refreshDiscordProfiles().catch(() => undefined);
 }
 
 export async function load({ target, status, options }: SectionScope): Promise<SectionData> {
