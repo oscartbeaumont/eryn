@@ -36,8 +36,11 @@ export const McpTriggerSchema = Schema.Struct({
 	name: Schema.String,
 	/** A webhook's URL secret. MCP triggers use a signed token instead. */
 	secret: Schema.optional(Schema.String),
-	/** The conversation whose session the trigger prompts. */
-	channelId: Schema.String,
+	/**
+	 * The conversation whose session the trigger prompts. Absent on a webhook
+	 * that creates a new conversation for each request.
+	 */
+	channelId: Schema.optional(Schema.String),
 	/** The console user whose identity a trigger turn speaks as. */
 	ownerUserId: Schema.String,
 	createdAt: Schema.Finite,

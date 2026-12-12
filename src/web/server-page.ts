@@ -40,7 +40,9 @@ export function serverPage(data: ServerPageData): Response {
 	const sectionTitle =
 		data.section === "mcp" && data.mcpDetail
 			? (data.mcpDetail.link.title ?? humanize(data.mcpDetail.link.name))
-			: sectionLabel(data.section);
+			: data.connection
+				? (data.connection.discord?.guildName ?? data.connection.name)
+				: sectionLabel(data.section);
 
 	return appShell({
 		title: data.section === "overview" ? data.name : data.name + " · " + sectionTitle,

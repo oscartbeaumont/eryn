@@ -634,14 +634,18 @@ function guildMethods(http: DiscordTransport) {
 			return { roles: roles.filter((role): role is string => typeof role === "string") };
 		},
 
-		/** A guild's owner, which the permission resolver needs to grant everything. */
-		async guildInfo(guildId: string): Promise<{ ownerId?: string } | undefined> {
+		/** A guild's owner and identity: the permission resolver needs the first, the console the rest. */
+		async guildInfo(
+			guildId: string,
+		): Promise<{ ownerId?: string; name?: string; icon?: string } | undefined> {
 			const result = await http.request<Schema.Json>("GET", `/guilds/${guildId}`);
 
 			if (result === undefined) return undefined;
-			const ownerId = stringField(result, "owner_id");
-
-			return ownerId === undefined ? {} : { ownerId };
+			return {
+				ownerId: stringField(result, "owner_id"),
+				name: stringField(result, "name"),
+				icon: stringField(result, "icon"),
+			};
 		},
 
 		/**

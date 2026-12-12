@@ -91,7 +91,12 @@ export interface ConnectionView {
 	readonly scope: ConnectionScope;
 	/** The console user who added the connection. */
 	readonly ownerUserId: string;
-	readonly discord?: { readonly guildId: string; readonly guildName?: string };
+	readonly discord?: {
+		readonly guildId: string;
+		readonly guildName?: string;
+		readonly guildIcon?: string;
+		readonly note?: string;
+	};
 	readonly imessage?: {
 		readonly fromNumber: string;
 		readonly webhookUrl?: string;
@@ -1383,18 +1388,26 @@ export class Server extends RpcObject {
 		return await Promise.all(
 			records
 				.sort((left, right) => right.createdAt - left.createdAt)
-				.map((record) => this.publicTrigger(record, names.get(record.channelId))),
+				.map((record) => this.publicTrigger(record, record.channelId ? names.get(record.channelId) : undefined)),
 		);
 	}
 
 	/** Create a trigger whose turns speak as the console user who made it. */
-	async addTrigger(name: string, channelId: string, ownerUserId: string, kind: TriggerKind = "mcp"): Promise<PublicTrigger> {
+	async addTrigger(
+		name: string,
+		channelId: string | undefined,
+		ownerUserId: string,
+		kind: TriggerKind = "mcp",
+	): Promise<PublicTrigger> {
 		const trimmed = name.trim().slice(0, 80);
 
 		if (!trimmed) throw botError("Give the trigger a name.");
-		const conversation = (await this.conversations()).find((entry) => entry.channelId === channelId);
+		const conversation = channelId
+			? (await this.conversations()).find((entry) => entry.channelId === channelId)
+			: undefined;
 
-		if (!conversation) throw botError("Choose a conversation that is still attached.");
+		if (channelId && !conversation) throw botError("Choose a conversation that is still attached.");
+		if (!channelId && kind !== "webhook") throw botError("An MCP trigger needs a conversation.");
 		const record: McpTrigger = {
 			id: newId("trg"),
 			kind,
@@ -1408,7 +1421,7 @@ export class Server extends RpcObject {
 		await this.store.putPlain(KEYS.trigger + record.id, McpTriggerSchema, record);
 		this.track("trigger_created");
 
-		return await this.publicTrigger(record, conversation.name);
+		return await this.publicTrigger(record, conversation?.name);
 	}
 
 	async renameTrigger(id: string, name: string): Promise<void> {
@@ -1420,19 +1433,36 @@ export class Server extends RpcObject {
 		await this.store.putPlain(KEYS.trigger + id, McpTriggerSchema, { ...trigger, name: trimmed });
 	}
 
-	async updateTrigger(id: string, name: string, channelId: string): Promise<void> {
+	async updateTrigger(id: string, name: string, channelId: string | undefined): Promise<void> {
 		const trigger = await this.store.plain(KEYS.trigger + id, McpTriggerSchema);
 		const trimmed = name.trim().slice(0, 80);
 
 		if (!trigger) throw botError("That trigger does not exist.");
-		if (!trimmed) throw botError("Give the trigger a name.");
-		const conversation = (await this.conversations()).find((entry) => entry.channelId === channelId);
+		if (!trimmed) throw botError("Give it a name.");
+		const conversation = channelId
+			? (await this.conversations()).find((entry) => entry.channelId === channelId)
+			: undefined;
 
-		if (!conversation) throw botError("Choose a conversation that is still attached.");
+		if (channelId && !conversation) throw botError("Choose a conversation that is still attached.");
+		if (!channelId && trigger.kind !== "webhook") throw botError("An MCP trigger needs a conversation.");
 		await this.store.putPlain(KEYS.trigger + id, McpTriggerSchema, { ...trigger, name: trimmed, channelId });
 	}
 
 	async removeTrigger(id: string): Promise<void> {
+		// A webhook that makes its own conversations owns them; removing the
+		// trigger takes them with it, like a connection's conversations.
+		const created = (await this.hub().channels()).filter(
+			(binding) => binding.provider === "webhook" && binding.connectionId === id,
+		);
+
+		for (const binding of created) {
+			const project = await this.project(binding.externalId);
+
+			await this.store.remove(KEYS.project + binding.externalId);
+			await this.hub().unbind(binding.externalId);
+			if (project) await this.agent.detach(project).catch(() => undefined);
+		}
+
 		await this.store.remove(KEYS.trigger + id);
 		this.track("trigger_removed");
 	}
@@ -1441,20 +1471,33 @@ export class Server extends RpcObject {
 	async triggerInfo(triggerId: string): Promise<{ readonly name: string; readonly channelId: string } | undefined> {
 		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
 
-		return trigger && trigger.kind !== "webhook" ? { name: trigger.name, channelId: trigger.channelId } : undefined;
+		return trigger && trigger.kind !== "webhook" && trigger.channelId
+			? { name: trigger.name, channelId: trigger.channelId }
+			: undefined;
 	}
 
 	/**
 	 * Start a turn from a webhook POST. It does not wait: the caller gets an
 	 * acknowledgement and the agent answers in the conversation if it needs to.
+	 *
+	 * A webhook with no target conversation creates one for this request. The
+	 * caller may name it, so a GitHub issue becomes a conversation named after
+	 * the issue rather than a string of random ids.
 	 */
-	async webhookPrompt(triggerId: string, secret: string, text: string): Promise<boolean> {
+	async webhookPrompt(
+		triggerId: string,
+		secret: string,
+		text: string,
+		name?: string,
+	): Promise<{ readonly channelId: string } | false> {
 		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
 
 		if (trigger?.kind !== "webhook" || !trigger.secret || !sameSecret(trigger.secret, secret)) return false;
-		const { conversation } = await this.triggerTarget(triggerId);
-
 		if (!text.trim()) throw botError("The webhook body is empty.");
+		const conversation = trigger.channelId
+			? (await this.triggerTarget(triggerId)).conversation
+			: await this.webhookConversation(trigger, name);
+
 		await this.agent.trigger({
 			conversation,
 			triggerId: trigger.id,
@@ -1464,9 +1507,19 @@ export class Server extends RpcObject {
 			wait: false,
 			kind: "webhook",
 		});
-		this.track("webhook_received");
+		this.track("webhook_received", { created: !trigger.channelId });
 
-		return true;
+		return { channelId: conversation.channelId };
+	}
+
+	/** A conversation a webhook owns, created on the fly for one request. */
+	private async webhookConversation(trigger: McpTrigger, name: string | undefined): Promise<Conversation> {
+		const channelId = "webhook:" + trigger.id + ":" + randomToken(6);
+		const title = name?.trim().slice(0, 80) || trigger.name + " " + new Date().toISOString().slice(0, 16).replace("T", " ");
+
+		await this.hub().bindWebhook(trigger.id, channelId, title);
+
+		return { channelId, provider: "webhook", connectionId: trigger.id, name: title };
 	}
 
 	async triggerPrompt(triggerId: string, text: string, wait: boolean): Promise<TriggerPromptResult> {
@@ -1794,7 +1847,10 @@ export class Server extends RpcObject {
 			kind: trigger.kind ?? "mcp",
 			name: trigger.name,
 			createdAt: trigger.createdAt,
-			summary: trigger.channelName ?? trigger.channelId,
+			summary:
+				trigger.channelName ??
+				trigger.channelId ??
+				(trigger.kind === "webhook" ? "Creates a new conversation per request" : "No conversation"),
 			scope: "shared",
 			ownerUserId: trigger.ownerUserId,
 			trigger,
@@ -1852,6 +1908,15 @@ export class Server extends RpcObject {
 		return await this.requireConnectionView(id);
 	}
 
+	/** Set the note shown beside a Discord connection's guild name. */
+	async setConnectionNote(id: string, note: string | undefined): Promise<ConnectionView> {
+		if (id.startsWith("trg_")) throw botError("A trigger has no note.");
+
+		await this.hub().setDiscordNote(id, note);
+
+		return await this.requireConnectionView(id);
+	}
+
 	async renameConnection(id: string, name: string): Promise<ConnectionView> {
 		if (id.startsWith("trg_")) await this.renameTrigger(id, name);
 		else await this.hub().renameConnection(id, name);
@@ -1870,9 +1935,15 @@ export class Server extends RpcObject {
 		ownerUserId: string,
 		scope: ConnectionScope,
 	): Promise<void> {
+		// OAuth names the guild but does not return its icon. The bot can read
+		// it, and the console uses it as the connection's logo.
+		const info = await discordRest(optional(this.env, "DISCORD_BOT_TOKEN") ?? "")
+			.guildInfo(guildId)
+			.catch(() => undefined);
 		const connection = await this.hub().addDiscordConnection({
 			guildId,
-			guildName,
+			guildName: guildName ?? info?.name,
+			guildIcon: info?.icon,
 			installerDiscordId,
 			ownerUserId,
 			scope,

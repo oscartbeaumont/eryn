@@ -2,11 +2,11 @@
 
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import { alert, backLink, badge, card, codeChip, emptyState } from "../components.ts";
+import { alert, badge, card, codeChip, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
-import { base, masthead } from "./shared.ts";
+import { base, detailShell, masthead } from "./shared.ts";
 import type { ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
 function oauthCard(data: ServerPageData): Markup {
@@ -64,8 +64,12 @@ function providerAction(data: ServerPageData, id: string): Markup {
 
 function providerRow(data: ServerPageData, id: string, name: string, description: string, featured: boolean): Markup {
 	const mark = featured ? h`<span class="mark mark-model">${icon(id === "opencode" ? "sparkles" : "bolt")}</span>` : h`<span class="mark">${icon("key")}</span>`;
+	const href = data.viewer.admin && !isConnected(data, id) ? connectHref(data, id) : undefined;
+	const title = href
+		? h`<a class="row-stretch-link truncate" href="${href}">${name}</a>`
+		: h`<span class="truncate">${name}</span>`;
 
-	return h`<div class="row">${mark}<div class="row-main"><div class="row-title"><span class="truncate">${name}</span></div><div class="row-sub">${description}</div></div><div class="row-actions">${providerAction(data, id)}</div></div>`;
+	return h`<div class="row${href ? " row-link row-stretch" : ""}">${mark}<div class="row-main"><div class="row-title">${title}</div><div class="row-sub">${description}</div></div><div class="row-actions">${providerAction(data, id)}</div></div>`;
 }
 
 function providersCard(data: ServerPageData): Markup {
@@ -127,10 +131,17 @@ function connectPage(data: ServerPageData, id: string): Markup {
 		.filter((method) => method.type === "oauth")
 		.sort((left, right) => Number(/device|headless|code/i.test(right.label)) - Number(/device|headless|code/i.test(left.label)));
 	const key = methods.find((method) => method.type === "key");
-	const back = backLink(base(data) + "/inference", "Inference");
+	const trail = [
+		{ label: "Connect a provider", href: base(data) + "/inference" },
+		{ label: name },
+	];
 
 	if (!data.viewer.admin) {
-		return h`<div class="page-enter stack">${masthead({ title: "Connect " + name, back })}${alert("info", "Only an admin can connect a provider.")}</div>`;
+		return detailShell(
+			data,
+			{ section: "inference", title: "Connect " + name, trail },
+			alert("info", "Only an admin can connect a provider."),
+		);
 	}
 
 	const oauthBody = oauth.length
@@ -143,11 +154,18 @@ function connectPage(data: ServerPageData, id: string): Markup {
 		? h`${oauthBody}${oauthBody && keyBody ? h`<div class="divider"></div>` : ""}${keyBody}`
 		: emptyState({ icon: "key", title: "No sign-in available", description: "This provider only connects through a local command or an environment variable, which a hosted agent cannot use." });
 
-	return h`<div class="page-enter stack">${masthead({
-		title: "Connect " + name,
-		description: provider ? "Sign in, then choose one of its models on the Inference page." : "Eryn does not know this provider. Check the id, or connect it with a key.",
-		back,
-	})}${data.error ? alert("destructive", data.error) : ""}${oauthCard(data)}${card({ body })}</div>`;
+	return detailShell(
+		data,
+		{
+			section: "inference",
+			title: "Connect " + name,
+			description: provider
+				? "Sign in, then choose one of its models on the Inference page."
+				: "Eryn does not know this provider. Check the id, or connect it with a key.",
+			trail,
+		},
+		h`${oauthCard(data)}${card({ body })}`,
+	);
 }
 
 export function model(data: ServerPageData): Markup {

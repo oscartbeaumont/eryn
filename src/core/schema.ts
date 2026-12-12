@@ -93,7 +93,7 @@ export type ConnectionScope = typeof ConnectionScopeSchema.Type;
 
 // --- Messaging ----------------------------------------------------------------
 
-export const ProviderKindSchema = Schema.Literals(["discord", "imessage"]);
+export const ProviderKindSchema = Schema.Literals(["discord", "imessage", "webhook"]);
 
 export type ProviderKind = typeof ProviderKindSchema.Type;
 
@@ -178,6 +178,10 @@ export const DiscordConnectionSchema = Schema.Struct({
 	name: Schema.String,
 	guildId: Schema.String,
 	guildName: Schema.optional(Schema.String),
+	/** The guild's icon hash, so the console can show its logo. */
+	guildIcon: Schema.optional(Schema.String),
+	/** A free-form note the console shows beside the guild's name. */
+	note: Schema.optional(Schema.String),
 	scope: ConnectionScopeSchema,
 	/** The console user who added the connection; the only speaker of a personal one. */
 	ownerUserId: Schema.String,

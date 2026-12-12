@@ -13,11 +13,11 @@ import type { ExperimentSettings } from "../../experiments/config.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
 import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, ModelView, ProviderView, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
-import { badge, card, emptyState, pageHeader, statTile } from "../components.ts";
+import { alert, badge, breadcrumbs, card, emptyState, pageHeader, statTile } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
-import { serverHref } from "../pages.ts";
+import { sectionLabel, serverHref } from "../pages.ts";
 import type { ServerSection } from "../pages.ts";
 
 /** A client for one server's Durable Object, as the console sees it. */
@@ -71,16 +71,47 @@ export function base(data: ServerPageData): string {
 export const masthead = pageHeader;
 export const panel = card;
 
+/** The shared frame for a page nested below a section: breadcrumbs, title, notices, body. */
+export function detailShell(
+	data: ServerPageData,
+	options: {
+		readonly section: ServerSection;
+		readonly title: string;
+		readonly description?: string;
+		readonly meta?: Markup;
+		readonly actions?: Markup;
+		/** Everything after the section, ending with the page itself. */
+		readonly trail: ReadonlyArray<{ readonly label: string; readonly href?: string }>;
+	},
+	body: Markup,
+): Markup {
+	const crumbs = breadcrumbs([
+		{ label: sectionLabel(options.section), href: serverHref(data.id, options.section) },
+		...options.trail,
+	]);
+
+	return h`<div class="page-enter stack">${crumbs}${pageHeader({
+		title: options.title,
+		description: options.description,
+		meta: options.meta,
+		actions: options.actions,
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${body}</div>`;
+}
+
 export function stat(label: string, value: string | number, hint?: string): Markup {
 	return statTile({ label, value, hint });
 }
 
 export function providerName(provider: string): string {
-	return provider === "discord" ? "Discord" : provider === "imessage" ? "iMessage" : provider;
+	if (provider === "discord") return "Discord";
+	if (provider === "imessage") return "iMessage";
+	if (provider === "webhook") return "Webhook";
+
+	return provider;
 }
 
 export function providerMark(provider: string): Markup {
-	if (provider === "discord" || provider === "imessage") {
+	if (provider === "discord" || provider === "imessage" || provider === "webhook") {
 		return h`<span class="mark mark-${provider}">${brandIcon(provider)}</span>`;
 	}
 
@@ -88,7 +119,11 @@ export function providerMark(provider: string): Markup {
 }
 
 export function providerBadge(provider: string): Markup {
-	return provider === "discord" ? badge("Discord", "info") : provider === "imessage" ? badge("iMessage", "success") : badge("MCP", "default");
+	if (provider === "discord") return badge("Discord", "info");
+	if (provider === "imessage") return badge("iMessage", "success");
+	if (provider === "webhook") return badge("Webhook", "warning");
+
+	return badge("MCP", "default");
 }
 
 export function statusBadge(status: string): Markup {

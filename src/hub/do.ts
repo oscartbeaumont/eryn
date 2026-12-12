@@ -48,6 +48,7 @@ import { control } from "../control/index.ts";
 import { RpcObject } from "../platform/object.ts";
 import { discordProvider } from "../providers/discord.ts";
 import { imessageProvider } from "../providers/imessage.ts";
+import { webhookProvider } from "../providers/webhook.ts";
 import type { Capability, ChannelRef, MessageAction, MessagingProvider } from "../providers/types.ts";
 import { BotError, botError, classifyError, describeError } from "../errors.ts";
 
@@ -152,7 +153,12 @@ export interface PublicMessagingConnection {
 	/** The console user who added the connection. A personal one only serves them. */
 	readonly ownerUserId: string;
 	readonly createdAt: number;
-	readonly discord?: { readonly guildId: string; readonly guildName?: string };
+	readonly discord?: {
+		readonly guildId: string;
+		readonly guildName?: string;
+		readonly guildIcon?: string;
+		readonly note?: string;
+	};
 	readonly imessage?: PublicImessageConnection;
 }
 
@@ -276,6 +282,18 @@ export class Hub extends RpcObject {
 		return binding;
 	}
 
+	/**
+	 * Bind a conversation a webhook created. There is no surface to look it up
+	 * on, so the trigger is both the owner and the only way it is addressed.
+	 */
+	async bindWebhook(triggerId: string, externalId: string, name: string): Promise<ChannelBinding> {
+		const binding = newBinding("webhook", triggerId, externalId, "manual", name);
+
+		await this.putBinding(binding);
+
+		return binding;
+	}
+
 	async unbind(externalId: string): Promise<void> {
 		await this.store.remove(KEYS.channel + externalId);
 	}
@@ -349,7 +367,11 @@ export class Hub extends RpcObject {
 	private subjectsFor(connection: MessagingConnection, message: InboundMessage): string[] {
 		if (connection.kind !== "discord") return [];
 
-		return (message.author.roles ?? []).map((roleId) => "discord-role:" + connection.guildId + ":" + roleId);
+		// Everyone in a guild has its @everyone role, but Discord omits it from
+		// the member's role list, so add it here. The console maps it separately.
+		const roles = [connection.guildId, ...(message.author.roles ?? [])];
+
+		return roles.map((roleId) => "discord-role:" + connection.guildId + ":" + roleId);
 	}
 
 	/**
@@ -505,6 +527,7 @@ export class Hub extends RpcObject {
 	async addDiscordConnection(input: {
 		readonly guildId: string;
 		readonly guildName?: string;
+		readonly guildIcon?: string;
 		readonly installerDiscordId?: string;
 		readonly ownerUserId: string;
 		readonly scope: ConnectionScope;
@@ -519,6 +542,7 @@ export class Hub extends RpcObject {
 				...existing,
 				name: input.guildName ?? existing.name,
 				guildName: input.guildName ?? existing.guildName,
+				guildIcon: input.guildIcon ?? existing.guildIcon,
 				installerDiscordId: input.installerDiscordId ?? existing.installerDiscordId,
 				ownerUserId: input.ownerUserId,
 				scope: input.scope,
@@ -536,6 +560,7 @@ export class Hub extends RpcObject {
 			name: input.guildName ?? "Discord",
 			guildId: input.guildId,
 			guildName: input.guildName,
+			guildIcon: input.guildIcon,
 			installerDiscordId: input.installerDiscordId,
 			ownerUserId: input.ownerUserId,
 			scope: input.scope,
@@ -616,6 +641,19 @@ export class Hub extends RpcObject {
 		return this.publicConnection(next);
 	}
 
+	/** Set the free-form note shown beside a Discord connection's name. */
+	async setDiscordNote(id: string, note: string | undefined): Promise<PublicMessagingConnection> {
+		const existing = await this.connection(id);
+
+		if (!existing || existing.kind !== "discord") throw botError("That Discord connection does not exist.");
+		const trimmed = note?.trim().slice(0, 120) || undefined;
+		const next: MessagingConnection = { ...existing, note: trimmed, updatedAt: Date.now() };
+
+		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+
+		return this.publicConnection(next);
+	}
+
 	async renameConnection(id: string, name: string): Promise<PublicMessagingConnection> {
 		const existing = await this.connection(id);
 
@@ -678,7 +716,12 @@ export class Hub extends RpcObject {
 			? {
 					...common,
 					kind: "discord",
-					discord: { guildId: connection.guildId, guildName: connection.guildName },
+					discord: {
+						guildId: connection.guildId,
+						guildName: connection.guildName,
+						guildIcon: connection.guildIcon,
+						note: connection.note,
+					},
 				}
 			: {
 					...common,
@@ -695,6 +738,9 @@ export class Hub extends RpcObject {
 
 	/** The surface a bound conversation is on. */
 	private async providerForBinding(binding: ChannelBinding): Promise<MessagingProvider> {
+		// A webhook's conversations have no surface to send to: the reply is
+		// recorded in the conversation's history and read from the console.
+		if (binding.provider === "webhook") return webhookProvider();
 		const connection = binding.connectionId ? await this.connection(binding.connectionId) : undefined;
 
 		if (connection) return await this.providerForConnection(connection);
@@ -753,10 +799,10 @@ export class Hub extends RpcObject {
 	async admit(message: InboundMessage, options: AdmissionOptions = {}): Promise<AdmissionResult> {
 		const connection = await this.connectionForMessage(message);
 
-		if (!connection) return { status: "ignored" };
+		if (!connection || message.provider === "webhook") return { status: "ignored" };
 		const received: InboundMessage = { ...message, connectionId: connection.id };
 		const policy = await this.policy();
-		const userId = await this.userFor(received.provider, received.author.id);
+		const userId = await this.userFor(connection.kind, received.author.id);
 		const owner = userId !== undefined && userId === (await this.ownerId());
 
 		// A personal connection is one person's own line: a sender whose identity

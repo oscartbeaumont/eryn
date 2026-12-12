@@ -86,6 +86,14 @@ export function backLink(href: string, label: string): Markup {
 	return h`<a class="page-back" href="${href}">${icon("arrow-right", "flip")} ${label}</a>`;
 }
 
+/** A breadcrumb trail above a nested page's title. The last item is the current page. */
+export function breadcrumbs(items: ReadonlyArray<{ readonly label: string; readonly href?: string }>): Markup {
+	return h`<nav class="crumbs" aria-label="Breadcrumb">${items.map(
+		(item, index) =>
+			h`${index ? raw('<span class="crumb-slash" aria-hidden="true">/</span>') : ""}${item.href ? h`<a href="${item.href}">${item.label}</a>` : h`<span class="crumb-current" aria-current="page">${item.label}</span>`}`,
+	)}</nav>`;
+}
+
 /** The standard page masthead: title, supporting copy, and actions on the right. */
 export function pageHeader(input: {
 	eyebrow?: string;

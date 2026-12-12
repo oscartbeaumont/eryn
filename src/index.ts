@@ -178,6 +178,25 @@ function webhookText(body: string, contentType: string): string {
 	}
 }
 
+/** A name for a conversation a webhook creates, when the body carries one. */
+function webhookName(body: string, contentType: string): string | undefined {
+	if (!contentType.includes("json")) return undefined;
+
+	try {
+		const parsed = Schema.decodeUnknownSync(Schema.Json)(JSON.parse(body));
+
+		for (const key of ["title", "name", "subject"]) {
+			const value = stringField(parsed, key);
+
+			if (value?.trim()) return value.trim();
+		}
+	} catch {
+		// Not JSON, so there is no name to read.
+	}
+
+	return undefined;
+}
+
 /** `POST /webhooks/agent/<server>/<trigger>/<secret>`: prompt a conversation and return at once. */
 async function handleWebhookTrigger(request: Request, env: Env, path: string): Promise<Response> {
 	if (request.method !== "POST") {
@@ -201,16 +220,19 @@ async function handleWebhookTrigger(request: Request, env: Env, path: string): P
 		return Response.json({ error: "The body is larger than 64 KB." }, { status: 413 });
 	}
 
-	const text = webhookText(body, request.headers.get("content-type") ?? "").trim();
+	const contentType = request.headers.get("content-type") ?? "";
+	const text = webhookText(body, contentType).trim();
 
 	if (!text) return Response.json({ error: "The body is empty." }, { status: 400 });
 
 	try {
-		const accepted = await fromWorker(env, new URL(request.url).origin).server(serverId).webhookPrompt(triggerId, secret, text);
+		const accepted = await fromWorker(env, new URL(request.url).origin)
+			.server(serverId)
+			.webhookPrompt(triggerId, secret, text, webhookName(body, contentType));
 
 		if (!accepted) return Response.json({ error: "Not found." }, { status: 404 });
 
-		return Response.json({ ok: true, status: "running" }, { status: 202 });
+		return Response.json({ ok: true, status: "running", conversation: accepted.channelId }, { status: 202 });
 	} catch (error) {
 		return Response.json({ error: describeError(error) }, { status: 400 });
 	}

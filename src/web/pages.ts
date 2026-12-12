@@ -6,7 +6,7 @@
  * a redirect to the page that shows the result.
  */
 
-import { alert, backLink, badge, card, emptyState, pageHeader, statTile, tabs } from "./components.ts";
+import { alert, backLink, badge, emptyState, pageHeader, tabs } from "./components.ts";
 import { brandIcon, icon } from "./icons.ts";
 import type { IconName } from "./icons.ts";
 import { escapeHtml, h, raw } from "./markup.ts";
@@ -291,8 +291,6 @@ export function dashboardPage(input: {
 	readonly error?: string;
 }): Response {
 	const count = input.servers.length;
-	const conversations = input.servers.reduce((total, server) => total + (server.conversations ?? 0), 0);
-	const connections = input.servers.reduce((total, server) => total + (server.connections ?? 0), 0);
 	const serverRows = count
 		? input.servers.map(
 				(server) =>
@@ -306,22 +304,16 @@ export function dashboardPage(input: {
 
 	const content = h`<div class="page-enter stack">${pageHeader({
 		title: "Servers",
-		description: "Each server is one agent with its own workspace, inference, and connections.",
+		description: "Each server is a unique OpenCode instance.",
 		actions: h`<a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
-	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats stats-3">${statTile({ label: "Servers", value: count })}${statTile({ label: "Conversations", value: conversations })}${statTile({ label: "Connections", value: connections })}</div><section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
+	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
 
 	return appShell({ title: "Servers", email: input.email, content });
 }
 
 /** The create-server form, away from the dashboard list. */
 export function newServerPage(input: { readonly email: string; readonly error?: string }): Response {
-	const content = h`<div class="page-enter stack">${pageHeader({
-		title: "New server",
-		description: "One agent, its workspace, and the connections it can reach. Name it now and configure the rest later.",
-		back: backLink("/console", "Servers"),
-	})}${input.error ? alert("destructive", input.error) : ""}${card({
-		body: h`<form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus><p class="hint">Used throughout the console. You can change it later.</p></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form>`,
-	})}</div>`;
+	const content = h`<div class="page-enter stack page-narrow">${backLink("/console", "Servers")}<header class="page-header"><div class="page-header-body"><h1>New server</h1><p class="lede">Create a new server running OpenCode. Name it now and configure everything else later.</p></div></header>${input.error ? alert("destructive", input.error) : ""}<form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form></div>`;
 
 	return appShell({ title: "New server", email: input.email, content });
 }

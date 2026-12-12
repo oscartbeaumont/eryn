@@ -315,6 +315,15 @@ img { display: block; max-width: 100%; }
  * ----------------------------------------------------------------------- */
 
 .content { width: 100%; max-width: 1200px; margin: 0 auto; padding: 28px 28px 80px; }
+.page-narrow { max-width: 560px; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.crumbs a { color: var(--muted); transition: color 140ms ease-out; }
+.crumbs a:hover { color: var(--ink); }
+.crumb-slash { color: var(--line-strong); }
+.crumb-current { color: var(--ink); }
+.meta-link { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; transition: color 140ms ease-out; }
+.meta-link:hover { color: var(--ink); }
+.meta-link svg { width: 12px; height: 12px; }
 .page-enter { animation: page-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 @keyframes page-in {
 	from { opacity: 0; transform: translateY(4px); }
@@ -454,6 +463,12 @@ img { display: block; max-width: 100%; }
 }
 .row-link:hover .row-arrow { opacity: 1; transform: translateX(2px); color: var(--ink); }
 .row-link:hover .row-title { color: var(--ink); }
+.row-stretch { position: relative; }
+.row-stretch .row-stretch-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.row-stretch .row-actions, .row-stretch .row-meta { position: relative; z-index: 1; }
+.row-note-italic { flex: 0 1 auto; color: var(--faint); font-size: 11.5px; font-style: italic; }
+.role-link { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; transition: color 140ms ease-out; }
+.role-link:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .row-empty { padding: 0; }
 
 /* MCP list, catalogue and settings */
@@ -532,6 +547,9 @@ img { display: block; max-width: 100%; }
 .marks { display: flex; align-items: center; gap: 5px; }
 .mark.mark-sm { width: 24px; height: 24px; border-radius: 6px; }
 .mark.mark-sm svg { width: 13px; height: 13px; }
+.guild-mark { overflow: hidden; padding: 0; }
+.guild-logo { width: 100%; height: 100%; object-fit: cover; }
+.disclosure[id] { scroll-margin-top: 66px; }
 .awake-dot { display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; }
 .dot-neutral.awake-dot { background: var(--line-strong); }
 .mark-webhook { color: var(--warning); border-color: rgba(224, 160, 74, 0.2); background: var(--warning-bg); }
