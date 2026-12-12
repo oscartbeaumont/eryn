@@ -105,6 +105,8 @@ jobs:
           jq -e '.success == true' <<<"$verify" >/dev/null
           account="$(curl --silent --show-error --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID")"
           echo "account: $account"
+          own="$(curl --silent --show-error --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/f8b7c4b3e3ed4fb3d04a4264e21dd18e")"
+          echo "own account: $own"
           jq -e '.success == true' <<<"$account" >/dev/null
 
       - name: Deploy to Cloudflare Workers
