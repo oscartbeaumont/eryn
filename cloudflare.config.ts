@@ -23,10 +23,11 @@ const DOMAIN =
 const publicOrigin = DOMAIN ? { PUBLIC_ORIGIN: bindings.text(`https://${DOMAIN}`) } : {};
 
 /**
- * One Worker, five Durable Objects.
+ * One Worker, one D1 database, and Durable Objects for what needs a single
+ * live owner.
  *
- * The split is deliberate: `Control` owns identity and the server registry,
- * `Server` owns agent state (OpenCode, models, MCP links, files), `Hub` owns
+ * The split is deliberate: D1 holds identity and the server registry, read
+ * from wherever a request is, `Server` owns agent state (OpenCode, models, MCP links, files), `Hub` owns
  * the messaging data plane, `Gateway` owns the one long-lived Discord socket,
  * and `Machines` owns one person's paired computers and their job queue. No
  * object calls back into itself through the Worker, which is what lets the MCP
@@ -55,7 +56,11 @@ export default defineConfig({
 		env: {
 			ASSETS: bindings.assets(),
 
-			// Identity, logins, and the server registry.
+			// Identity, logins, the server registry, Discord guild bindings, and
+			// machine pairing: the lookups every request may need and no one
+			// object owns. The schema is applied from code (src/db).
+			DB: bindings.d1({ name: "eryn" }),
+			// The old control-plane object, kept only until D1 has imported it.
 			CONTROL: bindings.durableObject({ worker: "eryn", exportName: "Control" }),
 			// One per Eryn server: settings, files, and the embedded OpenCode host.
 			SERVER: bindings.durableObject({ worker: "eryn", exportName: "Server" }),

@@ -11,7 +11,7 @@ import type { BrowserUser } from "../../platform/clients.ts";
 import type { Client } from "../../platform/rpc.ts";
 import type { ExperimentSettings } from "../../experiments/config.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
-import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
+import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, ModelView, ProviderView, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
 import { badge, card, emptyState, pageHeader, statTile } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
@@ -49,9 +49,13 @@ export interface ServerPageData {
 	readonly viewer: ServerAccess & { readonly userId: string };
 	/** The config's plugins with install and runtime state. */
 	readonly plugins: readonly PluginStatus[];
-	/** Channels and roles for each Discord connection, keyed by connection id. */
+	/** Discord channels and roles for each Discord connection, keyed by connection id. */
 	readonly discordDirectories: Readonly<Record<string, DiscordDirectory>>;
-	readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+	readonly models: readonly ModelView[];
+	/** Every provider the host can connect, for the Inference page. */
+	readonly providerCatalogue: readonly ProviderView[];
+	/** The provider whose connect page is open. */
+	readonly inferenceProvider?: string;
 	readonly automations: readonly Automation[];
 	readonly oauth?: PendingOAuth;
 	readonly configuration: ServerConfiguration;
@@ -108,8 +112,8 @@ export function conversationRows(
 		return h`<div class="panel-body">${emptyState({
 			icon: "message",
 			title: "No conversations yet",
-			description: "Connect a Discord channel or an iMessage number to give the agent somewhere to talk.",
-			action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "connections")}">Connect a conversation</a>`,
+			description: "Connect a Discord server or an iMessage number to give the agent somewhere to talk.",
+			action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "connections")}">Add a connection</a>`,
 		})}</div>`;
 	}
 
@@ -179,7 +183,9 @@ export interface SectionData {
 	readonly links?: readonly PublicLink[];
 	readonly configuration?: ServerConfiguration;
 	readonly automations?: readonly Automation[];
-	readonly models?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+	readonly models?: readonly ModelView[];
+	readonly providerCatalogue?: readonly ProviderView[];
+	readonly inferenceProvider?: string;
 	readonly discordDirectories?: Readonly<Record<string, DiscordDirectory>>;
 	readonly connection?: ConnectionView;
 	readonly mcpDetail?: { readonly link: PublicLink; readonly probe: ProbeResult };

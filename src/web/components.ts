@@ -107,12 +107,15 @@ export function card(input: {
 	footer?: Markup;
 	flush?: boolean;
 	id?: string;
+	/** Red-tinted, for the destructive actions at the end of a page. */
+	danger?: boolean;
 }): Markup {
 	const head = input.title || input.description || input.action
 		? h`<div data-slot="card-header" class="card-header"><div><div data-slot="card-title" class="card-title">${input.title ?? ""}</div>${input.description ? h`<div data-slot="card-description" class="card-desc">${input.description}</div>` : ""}</div>${input.action ? h`<div class="card-action">${input.action}</div>` : ""}</div>`
 		: "";
+	const cls = input.danger ? "card card-danger" : "card";
 
-	return h`<section data-slot="card" class="card"${input.id ? raw(' id="' + input.id + '"') : ""}>${head}${input.flush ? input.body : h`<div data-slot="card-content" class="card-content">${input.body}</div>`}${input.footer ? h`<div data-slot="card-footer" class="card-footer">${input.footer}</div>` : ""}</section>`;
+	return h`<section data-slot="card" class="${cls}"${input.id ? raw(' id="' + input.id + '"') : ""}>${head}${input.flush ? input.body : h`<div data-slot="card-content" class="card-content">${input.body}</div>`}${input.footer ? h`<div data-slot="card-footer" class="card-footer">${input.footer}</div>` : ""}</section>`;
 }
 
 export function statTile(input: { label: string; value: string | number; hint?: string }): Markup {

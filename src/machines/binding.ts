@@ -7,12 +7,9 @@
  */
 
 import { fromObject } from "../platform/clients.ts";
-import { client } from "../platform/rpc.ts";
 import type { Client } from "../platform/rpc.ts";
 import type { Machines } from "./do.ts";
 
-/** The singleton instance that only holds pairing and device codes. */
-export const PAIRING_NAME = "~pairing";
 
 /** The stub for one person's machines object. */
 export function machinesStub(env: Env, userId: string): DurableObjectStub {
@@ -24,7 +21,3 @@ export function machinesClient(env: Env, userId: string, origin?: string): Clien
 	return fromObject(env, origin).machines(userId);
 }
 
-/** A typed client for the pairing object. */
-export function pairingClient(env: Env, origin?: string): Client<Machines> {
-	return client<Machines>(env.MACHINES.get(env.MACHINES.idFromName(PAIRING_NAME)), undefined, origin);
-}

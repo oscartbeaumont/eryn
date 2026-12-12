@@ -8,7 +8,7 @@
 import { capture } from "../analytics.ts";
 import type { AnalyticsValue } from "../analytics.ts";
 import { DEFAULT_MODEL, KEYS, configuredOrigin, log, optional } from "../config.ts";
-import { sameSecret } from "../crypto.ts";
+import { randomToken, sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
 import { builtinRoles, defaultPolicy, mayAdmin, roleFor } from "../core/policy.ts";
@@ -31,13 +31,15 @@ import type {
 import { recordStore } from "../core/store.ts";
 import type { RecordStore } from "../core/store.ts";
 import { discordRest } from "../discord/api.ts";
+import { control } from "../control/index.ts";
+import { registerGuild, unregisterGuild } from "../discord/guilds.ts";
 import { botError, describeError } from "../errors.ts";
 import { isHeaderName } from "../mcp/credentials.ts";
 import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, testLink } from "../mcp/links.ts";
 import type { LinkStore } from "../mcp/links.ts";
 import type { ProbeOptions, ProbeResult } from "../mcp/probe.ts";
 import type { Mutable } from "../mutable.ts";
-import { MCP_TRIGGER_PATH } from "../mcp/paths.ts";
+import { MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "../mcp/paths.ts";
 import { installPlugins } from "../plugins/remote/install.ts";
 import type { PluginEntry } from "../plugins/remote/install.ts";
 import { pluginStatus } from "../plugins/remote/index.ts";
@@ -67,6 +69,7 @@ import type {
 	PendingOAuth,
 	Project,
 	PublicTrigger,
+	TriggerKind,
 	TriggerPromptResult,
 	TriggerReadResult,
 } from "./models.ts";
@@ -80,7 +83,7 @@ const BUSY_MS = 5 * 60_000;
 /** A connection as the console lists it: messaging or MCP trigger. */
 export interface ConnectionView {
 	readonly id: string;
-	readonly kind: ProviderKind | "mcp";
+	readonly kind: ProviderKind | TriggerKind;
 	readonly name: string;
 	readonly createdAt: number;
 	readonly summary: string;
@@ -115,6 +118,30 @@ export interface ServerBrief {
 	readonly discord: number;
 	readonly imessage: number;
 	readonly mcp: number;
+	readonly webhook: number;
+}
+
+/** A sign-in method a provider publishes that the console can run. */
+export interface ProviderMethodView {
+	readonly type: "oauth" | "key";
+	/** The OAuth method id; key sign-in has none. */
+	readonly id?: string;
+	readonly label: string;
+}
+
+/** An inference provider the host knows, and whether it has a credential. */
+export interface ProviderView {
+	readonly id: string;
+	readonly name: string;
+	readonly connected: boolean;
+	readonly methods: readonly ProviderMethodView[];
+}
+
+/** A chat model offered by a connected provider. */
+export interface ModelView {
+	readonly id: string;
+	readonly name: string;
+	readonly providerName: string;
 }
 
 /** One server the embedded host reports. */
@@ -462,7 +489,7 @@ export class Server extends RpcObject {
 		await this.store.putPlain(KEYS.server, ServerSettingsSchema, settings);
 		await this.hub().setPolicy(defaultPolicy({ userId: ownerId, email: ownerEmail }));
 		await this.hub().setOwner(ownerId);
-		await fromObject(this.env).control().addMembership(ownerId, this.serverId);
+		await control(this.env).addMembership(ownerId, this.serverId);
 		await seedServer(this.ctx.storage, this.serverId);
 		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
 
@@ -540,7 +567,8 @@ export class Server extends RpcObject {
 			connections: connections.length + triggers.length,
 			discord: connections.filter((connection) => connection.kind === "discord").length,
 			imessage: connections.filter((connection) => connection.kind === "imessage").length,
-			mcp: triggers.length,
+			mcp: triggers.filter((trigger) => trigger.kind !== "webhook").length,
+			webhook: triggers.filter((trigger) => trigger.kind === "webhook").length,
 		};
 	}
 
@@ -596,6 +624,55 @@ export class Server extends RpcObject {
 		const listed = await host.model.list({ location: { directory: SERVER_ROOT } });
 
 		return listed.data.map((model) => ({ id: model.providerID + "/" + model.modelID, name: model.name }));
+	}
+
+	/**
+	 * The providers the host can connect, and the chat models of the ones that
+	 * are connected. Only OAuth and key methods are listed: the console cannot
+	 * run a local command, and an environment variable is set on the deploy.
+	 */
+	async inference(): Promise<{ readonly providers: ProviderView[]; readonly models: ModelView[] }> {
+		const host = await this.agent.ensureHost();
+		const location = { directory: SERVER_ROOT };
+		const [integrations, providers, models] = await Promise.all([
+			host.integration.list({ location }),
+			host.provider.list({ location }),
+			host.model.list({ location, types: ["chat"] }),
+		]);
+		const connected = new Set(
+			integrations.data.filter((integration) => integration.connections.length > 0).map((integration) => integration.id),
+		);
+		const providerById = new Map(providers.data.map((provider) => [provider.id, provider]));
+		const views: ProviderView[] = integrations.data
+			.map((integration) => ({
+				id: integration.id,
+				name: integration.name,
+				connected: connected.has(integration.id),
+				methods: integration.methods.flatMap((method): ProviderMethodView[] => {
+					if (method.type === "oauth") return [{ type: "oauth", id: method.id, label: method.label }];
+					if (method.type === "key") return [{ type: "key", label: method.label ?? "API key" }];
+
+					return [];
+				}),
+			}))
+			.filter((provider) => provider.methods.length > 0 || provider.connected)
+			.sort((left, right) => left.name.localeCompare(right.name));
+		const usable = models.data.filter((model) => {
+			const provider = providerById.get(model.providerID);
+
+			return connected.has(provider?.integrationID ?? model.providerID);
+		});
+
+		return {
+			providers: views,
+			models: usable
+				.map((model) => ({
+					id: model.providerID + "/" + model.modelID,
+					name: model.name,
+					providerName: providerById.get(model.providerID)?.name ?? model.providerID,
+				}))
+				.sort((left, right) => left.providerName.localeCompare(right.providerName) || left.name.localeCompare(right.name)),
+		};
 	}
 
 	async connectProvider(integrationID: string, key: string): Promise<void> {
@@ -1311,7 +1388,7 @@ export class Server extends RpcObject {
 	}
 
 	/** Create a trigger whose turns speak as the console user who made it. */
-	async addTrigger(name: string, channelId: string, ownerUserId: string): Promise<PublicTrigger> {
+	async addTrigger(name: string, channelId: string, ownerUserId: string, kind: TriggerKind = "mcp"): Promise<PublicTrigger> {
 		const trimmed = name.trim().slice(0, 80);
 
 		if (!trimmed) throw botError("Give the trigger a name.");
@@ -1320,7 +1397,9 @@ export class Server extends RpcObject {
 		if (!conversation) throw botError("Choose a conversation that is still attached.");
 		const record: McpTrigger = {
 			id: newId("trg"),
+			kind,
 			name: trimmed,
+			secret: kind === "webhook" ? randomToken(24) : undefined,
 			channelId,
 			ownerUserId,
 			createdAt: Date.now(),
@@ -1358,11 +1437,36 @@ export class Server extends RpcObject {
 		this.track("trigger_removed");
 	}
 
-	/** Validate a trigger URL before the MCP endpoint serves it. */
+	/** Validate a trigger URL before the MCP endpoint serves it. Webhooks are not MCP endpoints. */
 	async triggerInfo(triggerId: string): Promise<{ readonly name: string; readonly channelId: string } | undefined> {
 		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
 
-		return trigger ? { name: trigger.name, channelId: trigger.channelId } : undefined;
+		return trigger && trigger.kind !== "webhook" ? { name: trigger.name, channelId: trigger.channelId } : undefined;
+	}
+
+	/**
+	 * Start a turn from a webhook POST. It does not wait: the caller gets an
+	 * acknowledgement and the agent answers in the conversation if it needs to.
+	 */
+	async webhookPrompt(triggerId: string, secret: string, text: string): Promise<boolean> {
+		const trigger = await this.store.plain(KEYS.trigger + triggerId, McpTriggerSchema);
+
+		if (trigger?.kind !== "webhook" || !trigger.secret || !sameSecret(trigger.secret, secret)) return false;
+		const { conversation } = await this.triggerTarget(triggerId);
+
+		if (!text.trim()) throw botError("The webhook body is empty.");
+		await this.agent.trigger({
+			conversation,
+			triggerId: trigger.id,
+			triggerName: trigger.name,
+			ownerUserId: trigger.ownerUserId,
+			text,
+			wait: false,
+			kind: "webhook",
+		});
+		this.track("webhook_received");
+
+		return true;
 	}
 
 	async triggerPrompt(triggerId: string, text: string, wait: boolean): Promise<TriggerPromptResult> {
@@ -1391,12 +1495,25 @@ export class Server extends RpcObject {
 	}
 
 	private async publicTrigger(record: McpTrigger, channelName?: string): Promise<PublicTrigger> {
+		const { secret, ...rest } = record;
+
+		if (record.kind === "webhook") {
+			return {
+				...rest,
+				channelName,
+				url:
+					this.publicOrigin() +
+					WEBHOOK_TRIGGER_PATH +
+					[this.serverId, record.id, secret ?? ""].map(encodeURIComponent).join("/"),
+			};
+		}
+
 		const token = await mintTriggerToken(this.env, this.serverId, record.id);
 
 		if (!token) throw botError("SESSION_SECRET and ENCRYPTION_KEY are not configured.");
 
 		return {
-			...record,
+			...rest,
 			channelName,
 			url: this.publicOrigin() + MCP_TRIGGER_PATH + encodeURIComponent(token),
 		};
@@ -1536,7 +1653,7 @@ export class Server extends RpcObject {
 			let linked = false;
 
 			try {
-				linked = (await fromObject(this.env).control().confirmImessageLink(message.author.id, link[1] ?? "")).linked;
+				linked = (await control(this.env).confirmImessageLink(message.author.id, link[1] ?? "")).linked;
 			} catch (error) {
 				log("server", "could not confirm an iMessage link: " + describeError(error));
 			}
@@ -1674,7 +1791,7 @@ export class Server extends RpcObject {
 		});
 		const mcp: ConnectionView[] = triggers.map((trigger) => ({
 			id: trigger.id,
-			kind: "mcp",
+			kind: trigger.kind ?? "mcp",
 			name: trigger.name,
 			createdAt: trigger.createdAt,
 			summary: trigger.channelName ?? trigger.channelId,
@@ -1761,15 +1878,19 @@ export class Server extends RpcObject {
 			scope,
 		});
 
-		await fromObject(this.env).gateway().register(guildId, this.serverId, connection.id);
+		await registerGuild(this.env, guildId, this.serverId, connection.id);
+		// The socket may be idle with no guild to serve; this one needs it now.
+		this.ctx.waitUntil(fromObject(this.env).gateway().wake().catch(() => undefined));
 		this.track("discord_connected");
 	}
 
 	/** Remove a connection, its conversations, and any triggers that pointed at them. */
 	async removeConnection(id: string): Promise<void> {
 		if (id.startsWith("trg_")) {
+			const trigger = await this.store.plain(KEYS.trigger + id, McpTriggerSchema);
+
 			await this.removeTrigger(id);
-			this.track("connection_removed", { provider: "mcp" });
+			this.track("connection_removed", { provider: trigger?.kind ?? "mcp" });
 
 			return;
 		}
@@ -1787,7 +1908,7 @@ export class Server extends RpcObject {
 			}
 		}
 
-		if (removed.guildId) await fromObject(this.env).gateway().unregister(removed.guildId);
+		if (removed.guildId) await unregisterGuild(this.env, removed.guildId, this.serverId);
 		this.track("connection_removed", { provider: removed.kind });
 	}
 
@@ -1918,9 +2039,9 @@ export class Server extends RpcObject {
 		const policy = await this.policy();
 
 		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
-		const user = await fromObject(this.env).control().ensureUser(email);
+		const user = await control(this.env).ensureUser(email);
 
-		await fromObject(this.env).control().addMembership(user.id, this.serverId);
+		await control(this.env).addMembership(user.id, this.serverId);
 		const member: Member = { userId: user.id, email: user.email, roleId, addedAt: Date.now() };
 		const members = policy.members.filter((entry) => entry.userId !== user.id);
 
@@ -1958,7 +2079,7 @@ export class Server extends RpcObject {
 
 		if (members.length === policy.members.length) return;
 		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
-		await fromObject(this.env).control().removeMembership(userId, this.serverId);
+		await control(this.env).removeMembership(userId, this.serverId);
 		this.track("member_removed");
 	}
 }

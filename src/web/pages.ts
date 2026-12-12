@@ -7,7 +7,7 @@
  */
 
 import { alert, backLink, badge, card, emptyState, pageHeader, statTile, tabs } from "./components.ts";
-import { icon } from "./icons.ts";
+import { brandIcon, icon } from "./icons.ts";
 import type { IconName } from "./icons.ts";
 import { escapeHtml, h, raw } from "./markup.ts";
 import type { Markup } from "./markup.ts";
@@ -18,17 +18,17 @@ export { alert, badge, emptyState, escapeHtml };
 /** The settings sections, and where each one lives under a server. */
 export const SERVER_SECTIONS = [
 	{ id: "overview", label: "Overview", icon: "servers" },
-	{ id: "connections", label: "Channels", icon: "link" },
-	{ id: "access", label: "Access", icon: "shield" },
-	{ id: "inference", label: "Models", icon: "sparkles" },
-	{ id: "mcp", label: "MCP servers", icon: "plug" },
-	{ id: "plugins", label: "Plugins", icon: "puzzle" },
-	{ id: "configuration", label: "Config", icon: "code" },
-	{ id: "automations", label: "Automations", icon: "clock" },
+	{ id: "connections", label: "Connections", icon: "link" },
+	{ id: "permissions", label: "Permissions", icon: "users" },
+	{ id: "inference", label: "Inference", icon: "sparkles" },
+	{ id: "mcp", label: "MCP", icon: "plug" },
 	{ id: "settings", label: "Settings", icon: "settings" },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName }>;
 
 export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
+
+/** The sections a non-admin member still sees; the rest stay reachable by URL. */
+const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "connections", "permissions", "mcp"]);
 
 export function isServerSection(value: string): value is ServerSection {
 	return SERVER_SECTIONS.some((section) => section.id === value);
@@ -115,7 +115,7 @@ function initial(value: string): string {
 }
 
 function siteUser(email: string): Markup {
-	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item" href="/console/account">${icon("users")} Account</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
+	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item" href="/console/account">${icon("users")} Account</a><a class="user-menu-item menu-narrow" href="/">${icon("globe")} Website</a><a class="user-menu-item menu-narrow" href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">${icon("github")} GitHub</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
 }
 
 function headLink(input: { href: string; label: string; icon: IconName }): Markup {
@@ -135,26 +135,38 @@ export interface AppShellInput {
 	readonly refresh?: number;
 	readonly refreshUrl?: string;
 	/** The server whose console is open; absent on the server list. */
-	readonly server?: ShellServer;
+	readonly server?: ShellServer & { readonly admin: boolean };
 	readonly section?: ServerSection;
 }
+
+/**
+ * On a narrow screen the tabs scroll sideways; bring the current one into
+ * view so a later section such as Settings is not left off-screen.
+ */
+const TAB_SCROLL =
+	'<script>document.querySelector(".site-tabs [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });</script>';
 
 /** The console frame: primary navigation, server tabs and content column. */
 export function appShell(input: AppShellInput): Response {
 	const { server } = input;
 	const current = input.section ?? "overview";
-	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div></header>`;
-	const serverHeader = server
-		? h`<div class="server-head"><div class="server-head-inner"><a class="server-back" href="/console">${icon("arrow-right", "flip")} All servers</a><div class="server-title-row"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><div class="server-identity"><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><div class="server-meta"><span class="mono">${server.id}</span></div></div></div>${tabs({
-				label: "Server sections",
-				items: SERVER_SECTIONS.map((entry) => ({
-					href: serverHref(server.id, entry.id),
-					label: entry.label,
-					active: entry.id === current,
-				})),
-			})}</div></div>`
+	// Inside a server the header carries the breadcrumb, logo then server, and
+	// the section tabs as a second row, so both stay in reach while scrolling.
+	const crumb = server
+		? h`<nav class="site-crumbs" aria-label="Breadcrumb"><span class="crumb-sep" aria-hidden="true">/</span><a class="crumb-server" href="${serverHref(server.id)}" title="${server.name}"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><span class="server-name truncate">${server.name}</span></a><span class="server-meta mono truncate">${server.id}</span></nav>`
 		: "";
-	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}${serverHeader}<main id="main" class="content">${input.content}</main></div>`;
+	const sectionTabs = server
+		? h`<div class="site-tabs">${tabs({
+				label: "Server sections",
+				items: SERVER_SECTIONS.flatMap((entry) =>
+					server.admin || MEMBER_SECTIONS.has(entry.id)
+						? [{ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }]
+						: [],
+				),
+			})}</div>${raw(TAB_SCROLL)}`
+		: "";
+	const siteHeader = h`<header class="site-head${server ? " has-tabs" : ""}"><div class="site-head-inner">${brand("/console")}${crumb}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div>${sectionTabs}</header>`;
+	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}<main id="main" class="content">${input.content}</main></div>`;
 
 	return html(
 		page({
@@ -216,7 +228,7 @@ export function loginPage(input: {
 	const email = input.email ?? "";
 	const form = input.sent
 		? h`<form method="post" action="/verify" class="form-grid"><input type="hidden" name="email" value="${email}"><div class="field"><label class="label" for="code">Six-digit code</label><input class="input" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" autofocus><p class="hint">Sent to ${email || "your email"}.</p></div><button class="btn btn-primary btn-block" type="submit">Sign in</button><a class="btn-link" href="/login">Use a different email</a></form>`
-		: h`<form method="post" action="/login" class="form-grid"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" autofocus><p class="hint">We send a six-digit code. No password.</p></div><button class="btn btn-primary btn-block" type="submit">Send code</button></form>`;
+		: h`<form method="post" action="/login" class="form-grid"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" autofocus></div><button class="btn btn-primary btn-block" type="submit">Send code</button></form>`;
 
 	const content = h`<section class="auth-card"><img class="auth-mark" src="/brand/icon-64.png" alt="" width="50" height="50"><h1>${input.sent ? "Check your email" : "Sign in to Eryn"}</h1><p class="lede">${input.sent ? "Enter the code we sent to finish signing in." : "Your personal agent, its workspace, and the conversations it can reach."}</p>${input.error ? alert("destructive", input.error) : ""}${input.sent && !input.error ? alert("success", "A code is on its way.") : ""}<div class="auth-form">${form}</div></section>`;
 
@@ -237,15 +249,40 @@ export interface ServerSummary {
 	readonly discord?: number;
 	readonly imessage?: number;
 	readonly mcp?: number;
+	readonly webhook?: number;
 }
 
+/** The row's subtitle. Connections are shown as marks on the right, not counted here. */
 function serverSummary(server: ServerSummary): string {
-	const parts = [
-		server.conversations === undefined ? undefined : server.conversations + " conversation" + (server.conversations === 1 ? "" : "s"),
-		server.connections === undefined ? undefined : server.connections + " connection" + (server.connections === 1 ? "" : "s"),
-	].filter((part): part is string => part !== undefined);
+	const count = server.conversations ?? 0;
 
-	return parts.join(" · ");
+	return count === 0 ? "No conversations yet" : count + " conversation" + (count === 1 ? "" : "s");
+}
+
+/** The connection kinds a server has, as small brand marks. */
+function connectionMarks(server: ServerSummary): Markup {
+	const kinds = [
+		["discord", server.discord, "Discord"],
+		["imessage", server.imessage, "iMessage"],
+		["mcp", server.mcp, "MCP trigger"],
+		["webhook", server.webhook, "Webhook"],
+	] as const;
+	const present = kinds.filter(([, count]) => (count ?? 0) > 0);
+
+	if (present.length === 0) return h`<span class="row-note">No connections</span>`;
+
+	return h`<span class="marks">${present.map(([kind, count, label]) => {
+		const title = (count ?? 0) + " " + label + ((count ?? 0) === 1 ? "" : "s");
+
+		return h`<span class="mark mark-sm mark-${kind}" title="${title}"><span class="sr-only">${title}</span>${brandIcon(kind)}</span>`;
+	})}</span>`;
+}
+
+/** Whether a server's agent is running now. An asleep server wakes on its next message. */
+function awakeDot(ready: boolean | undefined): Markup {
+	const label = ready ? "Awake" : "Asleep, wakes on the next message";
+
+	return h`<span class="dot ${ready ? "dot-success" : "dot-neutral"} awake-dot" title="${label}"><span class="sr-only">${label}</span></span>`;
 }
 
 export function dashboardPage(input: {
@@ -254,39 +291,24 @@ export function dashboardPage(input: {
 	readonly error?: string;
 }): Response {
 	const count = input.servers.length;
-	const running = input.servers.filter((server) => server.ready).length;
 	const conversations = input.servers.reduce((total, server) => total + (server.conversations ?? 0), 0);
 	const connections = input.servers.reduce((total, server) => total + (server.connections ?? 0), 0);
 	const serverRows = count
-		? input.servers.map((server) => {
-				const summary = serverSummary(server);
-				const kinds = [
-					server.discord ? server.discord + " Discord" : undefined,
-					server.imessage ? server.imessage + " iMessage" : undefined,
-					server.mcp ? server.mcp + " MCP" : undefined,
-				].filter((part): part is string => part !== undefined);
-
-				return h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${server.ready ? badge("Running", "success", true) : badge("Idle")}</span><span class="row-sub">${summary || "No conversations or connections yet"}${kinds.length ? " · " + kinds.join(", ") : ""}</span></span><span class="row-actions"><span class="code-chip">${server.model ?? "No model"}</span></span>${icon("arrow-right", "row-arrow")}</a>`;
-			})
-		: h`<div class="panel-body">${emptyState({
+		? input.servers.map(
+				(server) =>
+					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${awakeDot(server.ready)}</span><span class="row-sub">${serverSummary(server)}</span></span><span class="row-actions">${connectionMarks(server)}</span>${icon("arrow-right", "row-arrow")}</a>`,
+			)
+		: emptyState({
 				icon: "servers",
 				title: "No servers yet",
-				description: "A server is one agent, its files, and the connections it can reach. Create the first one to get started.",
-				action: h`<a class="btn btn-primary btn-sm" href="/console/new">${icon("plus")} Create server</a>`,
-			})}</div>`;
+				description: "A server is one agent, its files, and the connections it can reach. Create one to get started.",
+			});
 
 	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Console",
 		title: "Servers",
 		description: "Each server is one agent with its own workspace, inference, and connections.",
-		actions: h`<a class="btn btn-outline" href="/console/account">${icon("users")} Account</a><a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
-	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count, hint: count === 1 ? "One agent" : "Across your account" })}${statTile({ label: "Running", value: running, hint: running ? "Hosts warm" : "All idle" })}${statTile({ label: "Conversations", value: conversations, hint: "Where the agent can talk" })}${statTile({ label: "Connections", value: connections, hint: "Discord, iMessage, MCP" })}</div>` : ""}${card({
-		title: "Your servers",
-		description: count === 0 ? "Nothing here yet." : count === 1 ? "One agent ready for work." : count + " agents ready for work.",
-		action: badge(String(count), "outline"),
-		flush: true,
-		body: h`<div class="rows">${serverRows}</div>`,
-	})}</div>`;
+		actions: h`<a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
+	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats stats-3">${statTile({ label: "Servers", value: count })}${statTile({ label: "Conversations", value: conversations })}${statTile({ label: "Connections", value: connections })}</div><section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
 
 	return appShell({ title: "Servers", email: input.email, content });
 }
@@ -294,13 +316,10 @@ export function dashboardPage(input: {
 /** The create-server form, away from the dashboard list. */
 export function newServerPage(input: { readonly email: string; readonly error?: string }): Response {
 	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Console",
 		title: "New server",
-		description: "A server is one agent, its workspace, and every connection it can reach. Name it now; configure the rest from its console.",
-		back: backLink("/console", "All servers"),
+		description: "One agent, its workspace, and the connections it can reach. Name it now and configure the rest later.",
+		back: backLink("/console", "Servers"),
 	})}${input.error ? alert("destructive", input.error) : ""}${card({
-		title: "Server details",
-		description: "You can rename it later.",
 		body: h`<form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus><p class="hint">Used throughout the console. You can change it later.</p></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form>`,
 	})}</div>`;
 

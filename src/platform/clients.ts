@@ -1,6 +1,6 @@
 /** Typed clients for the internal objects, and the browser session helpers. */
 
-import type { Control } from "../control/do.ts";
+import { control } from "../control/index.ts";
 import type { Gateway } from "../gateway/do.ts";
 import type { Hub } from "../hub/do.ts";
 import type { Machines } from "../machines/do.ts";
@@ -8,13 +8,10 @@ import type { Server, ServerAccess } from "../server/do.ts";
 import { client } from "./rpc.ts";
 import type { Client } from "./rpc.ts";
 
-const CONTROL_NAME = "control";
-
 const GATEWAY_NAME = "gateway";
 
 /** Clients for the internal objects, as one caller sees them. */
 export interface Peers {
-	control(): Client<Control>;
 	server(serverId: string): Client<Server>;
 	hub(serverId: string): Client<Hub>;
 	gateway(): Client<Gateway>;
@@ -24,7 +21,6 @@ export interface Peers {
 
 function peers(env: Env, deploy: string | undefined, origin: string | undefined): Peers {
 	return {
-		control: () => client<Control>(env.CONTROL.get(env.CONTROL.idFromName(CONTROL_NAME)), deploy, origin),
 		server: (serverId) => client<Server>(env.SERVER.get(env.SERVER.idFromName(serverId)), deploy, origin),
 		hub: (serverId) => client<Hub>(env.HUB.get(env.HUB.idFromName(serverId)), deploy, origin),
 		gateway: () => client<Gateway>(env.GATEWAY.get(env.GATEWAY.idFromName(GATEWAY_NAME)), deploy, origin),
@@ -95,7 +91,7 @@ export async function currentUser(env: Env, request: Request): Promise<BrowserUs
 	const id = sessionId(request);
 
 	if (!id) return undefined;
-	const user = await fromWorker(env).control().session(id);
+	const user = await control(env).session(id);
 
 	return user ? { id: user.id, email: user.email } : undefined;
 }
@@ -106,7 +102,7 @@ export interface ServerSummary {
 }
 
 export async function ownedServers(env: Env, userId: string): Promise<ServerSummary[]> {
-	return (await fromWorker(env).control().listServers(userId)).map((entry) => ({ id: entry.id, name: entry.name }));
+	return (await control(env).listServers(userId)).map((entry) => ({ id: entry.id, name: entry.name }));
 }
 
 /** Whether a user may open a server at all: owners and members both may. */

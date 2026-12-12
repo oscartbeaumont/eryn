@@ -1,5 +1,5 @@
 /**
- * One person's machines, and the pairing object every person shares.
+ * One person's machines.
  *
  * A machine plugin opens one WebSocket and sends a JSON frame for every event.
  * The socket uses the Hibernation API, so an idle machine costs no duration:
@@ -9,9 +9,8 @@
  * offline, or a deploy that evicted this object, finds its work again on the
  * next hello.
  *
- * One instance is named after a console user. The instance named "~pairing"
- * holds only pairing codes and device-flow state; it forwards the actual grant
- * to the person's instance so a used code cannot mint anything by itself.
+ * One instance is named after a console user. Pairing codes and the device
+ * flow live in D1 (`./pairing.ts`), which asks this object for the credential.
  */
 
 import { Option, Schema } from "effect";
@@ -24,35 +23,29 @@ import {
 import type {
 	ClientFrame,
 	Credential,
-	DeviceStart,
-	DeviceTokenResponse,
 	JobOp,
 	ServerFrame,
 } from "../../packages/opencode-eryn/src/protocol.ts";
-import { configuredOrigin, log } from "../config.ts";
+import { log } from "../config.ts";
 import { newId } from "../core/ids.ts";
 import { recordStore } from "../core/store.ts";
 import type { RecordStore } from "../core/store.ts";
 import { randomToken, sameSecret } from "../crypto.ts";
 import { describeError, botError } from "../errors.ts";
 import { RpcObject } from "../platform/object.ts";
-import { machinesClient, pairingClient, PAIRING_NAME } from "./binding.ts";
 import { deleteKeys, putText, readText, removeText } from "./blob.ts";
-import { isFinished, nextStatus, orderSockets, parseCode, pairingCode, sha256Hex } from "./codes.ts";
+import { isFinished, nextStatus, orderSockets, sha256Hex } from "./codes.ts";
 import type { SocketInfo } from "./codes.ts";
 import { notifyMachineJobFinished } from "./notify.ts";
 import {
 	ClientFrameSchema,
-	DeviceRecordSchema,
 	SocketStateSchema,
 	JobOpSchema,
 	MachineRecordSchema,
-	PairingCodeSchema,
 	SettingsSchema,
 	StoredJobSchema,
 } from "./schema.ts";
 import type {
-	DeviceRecord,
 	JobOrigin,
 	JobView,
 	MachineInfoInput,
@@ -67,12 +60,6 @@ import type {
 const PING_FRAME = '{"type":"ping"}';
 
 const PONG_FRAME = '{"type":"pong"}';
-
-const PAIRING_TTL_MS = 60 * 60 * 1000;
-
-const DEVICE_TTL_MS = 10 * 60 * 1000;
-
-const DEVICE_INTERVAL_SECONDS = 5;
 
 /** How long a socket may stay connected before its hello. */
 const HELLO_DEADLINE_MS = 10_000;
@@ -91,12 +78,6 @@ const JOB_PROGRESS = "jobprogress:";
 const JOB_RESULT = "jobout:";
 
 const SETTINGS = "machines:settings";
-
-const PAIR = "pair:";
-
-const DEVICE = "device:";
-
-const USER_CODE = "device-code:";
 
 interface LiveSocket extends SocketInfo {
 	ws: WebSocket;
@@ -171,9 +152,8 @@ function jobFrame(jobId: string, op: JobOp): ServerFrame {
 }
 
 export class Machines extends RpcObject {
-	/** The console user this instance belongs to; "~pairing" is the singleton. */
+	/** The console user this instance belongs to. */
 	private readonly userId: string;
-	private readonly pairing: boolean;
 	private readonly store: RecordStore;
 	/** In-memory waiters for waitForJob; a timeout falls back to storage. */
 	private readonly waiters = new Map<string, Set<Waiter>>();
@@ -183,7 +163,6 @@ export class Machines extends RpcObject {
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env);
 		this.userId = state.id.name ?? "";
-		this.pairing = this.userId === PAIRING_NAME;
 		// Only hashes and hashed lookups are stored, so no sealed store is needed.
 		this.store = recordStore(state.storage, undefined);
 		// Exact-string matching, so the runtime can answer our JSON ping while the
@@ -195,7 +174,6 @@ export class Machines extends RpcObject {
 
 	/** Accept one machine's socket. The Worker forwards /machines/connect here. */
 	async fetch(request: Request): Promise<Response> {
-		if (this.pairing) return new Response("Not found", { status: 404 });
 		const url = new URL(request.url);
 
 		if (url.pathname !== "/machines/connect") return new Response("Not found", { status: 404 });
@@ -423,73 +401,6 @@ export class Machines extends RpcObject {
 	// --- Pairing --------------------------------------------------------------
 
 	/**
-	 * Mint a one-time code for the signed-in person. Called by the console on
-	 * their own instance; the code itself lives in the shared pairing object.
-	 */
-	async createPairingCode(userId: string): Promise<{ code: string; expiresAt: number }> {
-		this.assertUser();
-
-		if (userId.trim() !== this.userId) throw botError("Pairing codes are created for the signed-in person only.");
-		const pairing = pairingClient(this.env, this.origin);
-
-		if (!pairing) throw botError("Machines are not configured on this deployment.");
-		const expiresAt = Date.now() + PAIRING_TTL_MS;
-
-		for (let attempt = 0; attempt < 5; attempt++) {
-			const code = pairingCode();
-
-			if (await pairing.registerPairing(code, this.userId, expiresAt)) return { code, expiresAt };
-		}
-
-		throw botError("Could not allocate a pairing code. Try again.");
-	}
-
-	/** Store a pairing code in the shared object. Called by the person's instance. */
-	async registerPairing(code: string, userId: string, expiresAt: number): Promise<boolean> {
-		this.assertPairing();
-		const normalized = parseCode(code);
-
-		if (!normalized || !userId.trim() || expiresAt <= Date.now()) return false;
-		await this.sweepPairing();
-		const key = PAIR + normalized;
-		const existing = await this.store.plain(key, PairingCodeSchema);
-
-		if (existing && existing.expiresAt > Date.now()) return false;
-		await this.store.putPlain(key, PairingCodeSchema, {
-			code: normalized,
-			userId,
-			createdAt: Date.now(),
-			expiresAt,
-		});
-
-		return true;
-	}
-
-	/** Redeem a pairing code for a credential. Runs on the shared object. */
-	async pair(code: string, machine: MachineInfoInput): Promise<Credential> {
-		this.assertPairing();
-		const normalized = parseCode(code);
-
-		if (!normalized) throw botError("That pairing code is not valid.");
-		const key = PAIR + normalized;
-		const record = await this.store.plain(key, PairingCodeSchema);
-
-		if (!record || record.expiresAt <= Date.now()) {
-			await this.store.remove(key);
-			throw botError("That pairing code has expired. Create a new one in the console.");
-		}
-
-		// Single use, burned before minting: a replayed code must not create a
-		// second credential even if the forward below fails.
-		await this.store.remove(key);
-		const user = machinesClient(this.env, record.userId, this.origin);
-
-		if (!user) throw botError("Machines are not configured on this deployment.");
-
-		return await user.mintMachine(machine);
-	}
-
-	/**
 	 * Create or refresh a machine and return its one credential.
 	 *
 	 * Re-pairing rotates the token, so an old credential stops working. A revoked
@@ -497,7 +408,6 @@ export class Machines extends RpcObject {
 	 * approval is the owner deliberately letting it back in.
 	 */
 	async mintMachine(machine: MachineInfoInput): Promise<Credential> {
-		this.assertUser();
 		const now = Date.now();
 		const requested = machine.machineId?.trim() ?? "";
 		const id = /^[A-Za-z0-9_-]{1,128}$/.test(requested) ? requested : newId("mch");
@@ -523,181 +433,10 @@ export class Machines extends RpcObject {
 		return { userId: this.userId, machineId: id, token, name: record.name };
 	}
 
-	/** Start a device flow. The person opens the URL and approves the code. */
-	async deviceStart(machine: MachineInfoInput): Promise<DeviceStart> {
-		this.assertPairing();
-		const origin = (await this.knownOrigin()) ?? configuredOrigin(this.env) ?? "";
-
-		if (!origin) {
-			throw botError("This deployment does not know its public address, so it cannot show a device link.");
-		}
-
-		await this.sweepDevices();
-		const now = Date.now();
-		const expiresAt = now + DEVICE_TTL_MS;
-
-		for (let attempt = 0; attempt < 5; attempt++) {
-			const userCode = pairingCode();
-
-			if (await this.deviceForCode(userCode)) continue;
-			const deviceCode = randomToken(32);
-			const record: DeviceRecord = {
-				deviceCode,
-				userCode,
-				machine,
-				status: "pending",
-				createdAt: now,
-				expiresAt,
-			};
-
-			await this.store.putPlain(DEVICE + deviceCode, DeviceRecordSchema, record);
-			await this.store.putPlain(USER_CODE + userCode, Schema.String, deviceCode);
-
-			return {
-				deviceCode,
-				userCode,
-				verificationUrl:
-					origin + "/console/account/machines?code=" + encodeURIComponent(userCode),
-				interval: DEVICE_INTERVAL_SECONDS,
-				expiresIn: Math.round(DEVICE_TTL_MS / 1000),
-			};
-		}
-
-		throw botError("Could not allocate a device code. Try again.");
-	}
-
-	/** Poll a device flow. The credential is returned exactly once. */
-	async deviceToken(deviceCode: string): Promise<DeviceTokenResponse> {
-		this.assertPairing();
-		const record = await this.store.plain(DEVICE + deviceCode.trim(), DeviceRecordSchema);
-
-		if (!record) return { status: "expired" };
-
-		if (record.expiresAt <= Date.now()) {
-			await this.forgetDevice(record);
-
-			return { status: "expired" };
-		}
-
-		if (record.status === "pending") return { status: "pending" };
-
-		if (record.status === "denied") {
-			await this.forgetDevice(record);
-
-			return { status: "denied" };
-		}
-
-		if (!record.userId) return { status: "expired" };
-		const user = machinesClient(this.env, record.userId, this.origin);
-
-		if (!user) throw botError("Machines are not configured on this deployment.");
-		const credential = await user.mintMachine(record.machine);
-
-		await this.forgetDevice(record);
-
-		return { status: "approved", ...credential };
-	}
-
-	/** Approve a device code from the console, binding it to that person. */
-	async deviceApprove(userCode: string, userId: string): Promise<void> {
-		this.assertPairing();
-		const record = await this.deviceForCode(userCode);
-
-		if (!record) throw botError("That device code is not valid or has expired.");
-
-		if (record.status === "approved") {
-			if (record.userId === userId) return;
-			throw botError("Another account already approved that code.");
-		}
-
-		if (record.status === "denied") throw botError("That device code was denied. Start again on the machine.");
-		const approver = userId.trim();
-
-		if (!approver) throw botError("Sign in before approving a machine.");
-		await this.store.putPlain(DEVICE + record.deviceCode, DeviceRecordSchema, {
-			...record,
-			status: "approved",
-			userId: approver,
-		});
-	}
-
-	/** Refuse a device code. The plugin stops polling with `denied`. */
-	async deviceDeny(userCode: string): Promise<void> {
-		this.assertPairing();
-		const record = await this.deviceForCode(userCode);
-
-		if (!record) throw botError("That device code is not valid or has expired.");
-		await this.store.putPlain(DEVICE + record.deviceCode, DeviceRecordSchema, {
-			deviceCode: record.deviceCode,
-			userCode: record.userCode,
-			machine: record.machine,
-			status: "denied",
-			createdAt: record.createdAt,
-			expiresAt: record.expiresAt,
-		});
-	}
-
-	private async deviceForCode(userCode: string): Promise<DeviceRecord | undefined> {
-		const normalized = parseCode(userCode);
-
-		if (!normalized) return undefined;
-		const deviceCode = await this.store.plain(USER_CODE + normalized, Schema.String);
-
-		if (!deviceCode) return undefined;
-		const record = await this.store.plain(DEVICE + deviceCode, DeviceRecordSchema);
-
-		if (!record) {
-			await this.store.remove(USER_CODE + normalized);
-
-			return undefined;
-		}
-
-		if (record.expiresAt <= Date.now()) {
-			await this.forgetDevice(record);
-
-			return undefined;
-		}
-
-		return record;
-	}
-
-	private async forgetDevice(record: DeviceRecord): Promise<void> {
-		await deleteKeys(this.ctx.storage, [DEVICE + record.deviceCode, USER_CODE + record.userCode]);
-	}
-
-	/** Expired codes are never useful; drop them whenever a new one is made. */
-	private async sweepPairing(): Promise<void> {
-		const now = Date.now();
-		const expired = (await this.store.listPlain(PAIR, PairingCodeSchema)).filter(
-			(record) => record.expiresAt <= now,
-		);
-
-		await deleteKeys(
-			this.ctx.storage,
-			expired.map((record) => PAIR + record.code),
-		);
-	}
-
-	/** A device flow that was never polled would otherwise live forever. */
-	private async sweepDevices(): Promise<void> {
-		const now = Date.now();
-		const swept = (await this.ctx.storage.get<number>("devices:swept")) ?? 0;
-
-		// Device start is unauthenticated, so a full scan on every call would be
-		// quadratic under a spammer. Once per TTL is enough to bound the rubbish.
-		if (now - swept < DEVICE_TTL_MS) return;
-		await this.ctx.storage.put("devices:swept", now);
-		const records = await this.store.listPlain(DEVICE, DeviceRecordSchema);
-		const expired = records.filter((record) => record.expiresAt <= now);
-
-		for (const record of expired) await this.forgetDevice(record);
-	}
-
 	// --- Machines -------------------------------------------------------------
 
 	/** Every paired machine, oldest first, with online state and live directories. */
 	async machines(): Promise<MachineView[]> {
-		this.assertUser();
 		this.pruneSockets();
 		const records = (await this.store.listPlain(MACHINE, MachineRecordSchema)).sort(
 			(left, right) => left.createdAt - right.createdAt,
@@ -709,7 +448,6 @@ export class Machines extends RpcObject {
 	}
 
 	async rename(machineId: string, name: string): Promise<MachineView> {
-		this.assertUser();
 		const record = await this.storedMachine(machineId);
 
 		if (!record) throw botError("That machine does not exist.");
@@ -726,7 +464,6 @@ export class Machines extends RpcObject {
 
 	/** Revoke a machine: cut its sockets, stop its queued work, keep the record. */
 	async revoke(machineId: string): Promise<void> {
-		this.assertUser();
 		const record = await this.storedMachine(machineId);
 
 		if (!record) throw botError("That machine does not exist.");
@@ -744,13 +481,11 @@ export class Machines extends RpcObject {
 	}
 
 	async settings(): Promise<Settings> {
-		this.assertUser();
 
 		return (await this.store.plain(SETTINGS, SettingsSchema)) ?? { allowedServers: [] };
 	}
 
 	async setSettings(settings: Settings): Promise<Settings> {
-		this.assertUser();
 		const servers = Array.from(
 			new Set(
 				settings.allowedServers
@@ -799,7 +534,6 @@ export class Machines extends RpcObject {
 
 	/** Queue a job and send it now when the machine is connected. */
 	async enqueue(machineId: string, op: JobOp, origin?: JobOrigin): Promise<JobView> {
-		this.assertUser();
 		const machine = await this.storedMachine(machineId);
 
 		if (!machine) throw botError("That machine is not connected to this account.");
@@ -844,7 +578,6 @@ export class Machines extends RpcObject {
 	}
 
 	async job(jobId: string): Promise<JobView | undefined> {
-		this.assertUser();
 		const record = await this.storedJob(jobId);
 
 		return record ? await this.view(record, true) : undefined;
@@ -852,7 +585,6 @@ export class Machines extends RpcObject {
 
 	/** Every job, newest first, optionally for one machine. Lists omit progress text. */
 	async jobs(machineId?: string): Promise<JobView[]> {
-		this.assertUser();
 		const records = (await this.store.listPlain(JOB, StoredJobSchema))
 			.filter((record) => machineId === undefined || record.machineId === machineId)
 			.sort((left, right) => right.createdAt - left.createdAt);
@@ -867,7 +599,6 @@ export class Machines extends RpcObject {
 	 * is still correct, so the caller sees the state instead of an error.
 	 */
 	async waitForJob(jobId: string, timeoutMs: number): Promise<JobView> {
-		this.assertUser();
 		const record = await this.storedJob(jobId);
 
 		if (!record) throw botError("That job does not exist.");
@@ -900,7 +631,6 @@ export class Machines extends RpcObject {
 	}
 
 	async cancel(jobId: string): Promise<JobView> {
-		this.assertUser();
 		const record = await this.storedJob(jobId);
 
 		if (!record) throw botError("That job does not exist.");
@@ -1201,11 +931,4 @@ export class Machines extends RpcObject {
 		);
 	}
 
-	private assertUser(): void {
-		if (this.pairing) throw botError("That is only available on a person's machines.");
-	}
-
-	private assertPairing(): void {
-		if (!this.pairing) throw botError("Pairing happens in the shared pairing object.");
-	}
 }

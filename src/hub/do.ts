@@ -44,7 +44,7 @@ import type {
 } from "../core/schema.ts";
 import type { RecordStore } from "../core/store.ts";
 import { recordStore } from "../core/store.ts";
-import { fromObject } from "../platform/clients.ts";
+import { control } from "../control/index.ts";
 import { RpcObject } from "../platform/object.ts";
 import { discordProvider } from "../providers/discord.ts";
 import { imessageProvider } from "../providers/imessage.ts";
@@ -336,7 +336,7 @@ export class Hub extends RpcObject {
 		const cached = this.identities.get(key);
 
 		if (cached && cached.expires > Date.now()) return cached.userId;
-		const userId = await fromObject(this.env).control().userForIdentity(kind, externalId);
+		const userId = await control(this.env).userForIdentity(kind, externalId);
 
 		// A busy deployment could otherwise hold one entry per sender forever.
 		if (this.identities.size > 1_000) this.identities.clear();

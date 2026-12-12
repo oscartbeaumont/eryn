@@ -8,11 +8,11 @@
 
 import { optional } from "../config.ts";
 import { MAX_CONTENT, MAX_FILE_BYTES, MAX_FILES, discordRest } from "../discord/api.ts";
-import type { DiscordUpload } from "../discord/api.ts";
+import type { DiscordRest, DiscordUpload } from "../discord/api.ts";
+import { DiscordAuthority } from "../discord/authority.ts";
 import { actionButton, buttonRow } from "../discord/components.ts";
 import type { DiscordComponent } from "../discord/components.ts";
 import { externalFetch } from "../http.ts";
-import { fromObject } from "../platform/clients.ts";
 import type { Capability, MessageAction, MessagingProvider, SendInput, SendResult } from "./types.ts";
 
 const fetchExternal = externalFetch(30_000);
@@ -128,6 +128,26 @@ function components(actions: readonly MessageAction[] | undefined): DiscordCompo
 	return rows;
 }
 
+/** Text and announcement channels: the ones a conversation can happen in. */
+const TEXT_TYPES = new Set([0, 5]);
+
+/**
+ * The permission cache for each guild this isolate serves. A server's object
+ * serves one guild, so in practice this holds one entry per object.
+ */
+const authorities = new Map<string, DiscordAuthority>();
+
+function authorityFor(rest: DiscordRest, guildId: string): DiscordAuthority {
+	let authority = authorities.get(guildId);
+
+	if (!authority) {
+		authority = new DiscordAuthority(rest, guildId);
+		authorities.set(guildId, authority);
+	}
+
+	return authority;
+}
+
 export function discordProvider(env: Env, guildId: string): MessagingProvider {
 	const token = optional(env, "DISCORD_BOT_TOKEN") ?? "";
 	const rest = discordRest(token);
@@ -164,10 +184,14 @@ export function discordProvider(env: Env, guildId: string): MessagingProvider {
 
 			return id === undefined ? {} : { id };
 		},
-		// The Gateway holds the per-guild permission cache, so the checks and the
-		// filtered listings are asked of it rather than recomputed per call.
+		// A turn makes several checks against one guild, so they share a cache.
 		async allows(speakerId: string, channel: string, capability: Capability): Promise<boolean> {
-			return (await fromObject(env).gateway().authority(guildId, speakerId, channel))?.[capability] === true;
+			const found = await rest.channel(channel).catch(() => undefined);
+
+			// A channel elsewhere is not this server's to grant, whatever the member may do there.
+			if (found?.guild_id !== guildId) return false;
+
+			return (await authorityFor(rest, guildId).scopeCapabilities(speakerId, found))[capability];
 		},
 		operations: {
 			react: (channel, messageId, emoji) => rest.addReaction(channel, messageId, emoji),
@@ -182,7 +206,15 @@ export function discordProvider(env: Env, guildId: string): MessagingProvider {
 			archiveThread: (thread) => rest.setThreadArchived(thread, true),
 			joinThread: (thread) => rest.joinThread(thread),
 			leaveThread: (thread) => rest.leaveThread(thread),
-			list: async (kind, speakerId) => await fromObject(env).gateway().visible(guildId, speakerId, kind),
+			async list(kind, speakerId) {
+				const listed =
+					kind === "channels"
+						? (await rest.guildChannels(guildId)).filter((channel) => TEXT_TYPES.has(channel.type ?? 0))
+						: await rest.activeThreads(guildId);
+				const visible = await authorityFor(rest, guildId).filterVisible(speakerId, listed);
+
+				return visible.map((channel) => ({ id: channel.id, name: channel.name ?? "" }));
+			},
 			async lookup(channel) {
 				const found = await rest.channel(channel);
 

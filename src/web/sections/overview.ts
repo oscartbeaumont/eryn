@@ -1,12 +1,12 @@
-/** The overview section: the state of a server and what it still needs. */
+/** The overview section: the state of a server, what it is doing, and what it still needs. */
 
-import { DEFAULT_MODEL } from "../../config.ts";
-import { alert, badge, codeChip, emptyState } from "../components.ts";
+import { alert, badge, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
-import { automationsRows, conversationRows, masthead, panel, stat } from "./shared.ts";
+import { automationsCard } from "./automations.ts";
+import { conversationRows, masthead, panel, stat } from "./shared.ts";
 import type { SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
 interface ChecklistStep {
@@ -17,8 +17,14 @@ interface ChecklistStep {
 	readonly action: string;
 }
 
+/** One setup step. An open step is a link to the page that finishes it. */
 function checkItem(step: ChecklistStep, index: number, optional: boolean): Markup {
-	return h`<div class="check-item${step.done ? " done" : ""}"><span class="check-mark" aria-hidden="true">${step.done ? icon("check") : optional ? icon("plus") : index + 1}</span><div class="row-main"><div class="row-title">${step.title}${optional ? badge("Optional", "outline") : ""}</div><div class="row-sub">${step.description}</div></div><div class="row-actions">${step.done ? badge("Done", "success") : h`<a class="btn btn-outline btn-sm" href="${step.href}">${step.action}</a>`}</div></div>`;
+	const mark = h`<span class="check-mark" aria-hidden="true">${step.done ? icon("check") : optional ? icon("plus") : index + 1}</span>`;
+	const main = h`<span class="row-main"><span class="row-title">${step.title}${optional ? h`<span class="row-meta">Optional</span>` : ""}</span><span class="row-sub">${step.description}</span></span>`;
+
+	if (step.done) return h`<div class="check-item done">${mark}${main}<span class="sr-only">Done</span></div>`;
+
+	return h`<a class="check-item row-link" href="${step.href}">${mark}${main}<span class="sr-only">${step.action}</span>${icon("arrow-right", "row-arrow")}</a>`;
 }
 
 /** A non-admin member's view: their role, their own connections, and their account. */
@@ -44,23 +50,22 @@ function memberOverview(data: ServerPageData): Markup {
 		: h`<div class="panel-body">${emptyState({
 				icon: "link",
 				title: "No personal connections",
-				description: "Add an iMessage number or an MCP prompt URL that only you can reach.",
+				description: "Add an iMessage number that only you can reach.",
 				action: h`<a class="btn btn-outline btn-sm" href="${connectionsHref}/new">${icon("plus")} Add personal connection</a>`,
 			})}</div>`;
 
-	const connectionsPanel = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Your connections</div><div class="panel-desc">Personal connections only answer your linked identities.</div></div><a class="btn-link" href="${connectionsHref}">Manage ${icon("arrow-right")}</a></div>${connectionRows}</section>`;
+	const connectionsPanel = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Your connections</div><div class="panel-desc">Personal connections only answer your linked identities.</div></div><span class="badge">${personal.length}</span></div>${connectionRows}</section>`;
 
 	const accountPanel = panel({
 		title: "Your account",
 		description: "The identities and machines that belong to you, not to this server.",
 		flush: true,
-		body: h`<div class="rows"><a class="row row-link" href="/console/account"><span class="mark">${icon("users")}</span><span class="row-main"><span class="row-title">Identities and machines</span><span class="row-sub">Link a Discord or iMessage identity, and pair a computer the agent may use.</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "mcp")}"><span class="mark">${icon("plug")}</span><span class="row-main"><span class="row-title">MCP servers</span><span class="row-sub">Connect your own accounts to personal MCP servers.</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
+		body: h`<div class="rows"><a class="row row-link" href="/console/account"><span class="mark">${icon("users")}</span><span class="row-main"><span class="row-title">Profile</span><span class="row-sub">Link a Discord or iMessage identity, so people know it is you.</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="/console/account#machines"><span class="mark">${icon("terminal")}</span><span class="row-main"><span class="row-title">Machines</span><span class="row-sub">Pair a computer the agent may use for its work.</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
 	});
 
 	return h`<div class="page-enter stack">${masthead({
-		eyebrow: "Server",
 		title: "Overview",
-		description: "Your view of this agent: your role, your connections, and your account.",
+		description: "Your role, your connections, and your account on this server.",
 		meta: badge(roleName, "info"),
 	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${rolePanel}<div class="split">${connectionsPanel}${accountPanel}</div></div>`;
 }
@@ -68,33 +73,32 @@ function memberOverview(data: ServerPageData): Markup {
 export function overview(data: ServerPageData): Markup {
 	if (!data.viewer.admin) return memberOverview(data);
 
-	const inference = data.providers.length > 0 || data.ready;
-	const hasChannel = data.connections.some(
+	const hasConnection = data.connections.some(
 		(connection) => connection.kind === "discord" || connection.kind === "imessage",
 	);
 	const accessChanged =
 		data.policy.defaultRoleId !== "blocked" || data.policy.members.length > 1 || data.policy.assignments.length > 0;
 	const required: ChecklistStep[] = [
 		{
-			done: data.model !== DEFAULT_MODEL || inference,
-			title: "Choose a model",
-			description: "Pick the model this agent thinks with, and connect a provider if it needs one.",
+			done: data.providers.length > 0 && data.model !== "",
+			title: "Connect inference",
+			description: "Sign in to a provider such as OpenCode Console or OpenRouter, then choose the model the agent answers with.",
 			href: serverHref(data.id, "inference"),
-			action: "Choose",
+			action: "Connect",
 		},
 		{
-			done: hasChannel,
-			title: "Connect a channel",
-			description: "A Discord guild or iMessage number gives people a place to talk to the agent.",
+			done: hasConnection,
+			title: "Add a connection",
+			description: "A Discord server or iMessage number gives people a place to talk to the agent.",
 			href: serverHref(data.id, "connections"),
-			action: "Connect",
+			action: "Add",
 		},
 		{
 			done: accessChanged,
 			title: "Decide who may talk",
 			description: "Add a member or map a role, instead of leaving everyone on the default Blocked role.",
-			href: serverHref(data.id, "access"),
-			action: "Open access",
+			href: serverHref(data.id, "permissions"),
+			action: "Review",
 		},
 	];
 	const optional: ChecklistStep[] = [
@@ -109,46 +113,36 @@ export function overview(data: ServerPageData): Markup {
 			done: false,
 			title: "Pair a machine",
 			description: "Run jobs on your own computer, not just in the cloud.",
-			href: "/console/account",
+			href: "/console/account#machines",
 			action: "Pair",
 		},
 	];
+	const setupPending = required.some((step) => !step.done);
 	const setupDone = required.filter((step) => step.done).length;
-	const setup = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Setup</div><div class="panel-desc">What this server still needs. Optional steps are marked.</div></div><span class="badge">${setupDone}/${required.length}</span></div><div class="checklist">${required.map((step, index) => checkItem(step, index, false))}${optional.map((step, index) => checkItem(step, index, true))}</div></section>`;
-
-	const conversations = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Conversations</div><div class="panel-desc">Where the agent can be reached.</div></div><a class="btn-link" href="${serverHref(data.id, "connections")}">Manage ${icon("arrow-right")}</a></div>${data.conversations.length ? conversationRows(data) : h`<div class="panel-body">${emptyState({ icon: "message", title: "No conversations yet", description: "Connect Discord or iMessage to begin.", action: h`<a class="btn btn-outline btn-sm" href="${serverHref(data.id, "connections")}">Open channels</a>` })}</div>`}</section>`;
+	const setup = setupPending
+		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Set up this server</div><div class="panel-desc">${setupDone} of ${required.length} done. Finish these before people talk to it.</div></div><div class="progress" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="${required.length}" aria-valuenow="${setupDone}"><span style="width:${Math.round((setupDone / required.length) * 100)}%"></span></div></div><div class="checklist">${required.map((step, index) => checkItem(step, index, false))}${optional.map((step, index) => checkItem(step, index, true))}</div></section>`
+		: h``;
 
 	const agentMcp = data.mcp.filter((entry) => entry.name !== "eryn");
 	const mcpAvailable = new Set([...data.links.map((link) => link.name), ...agentMcp.map((entry) => entry.name)]).size;
-	const agent = panel({
-		title: "Agent",
-		description: "Inference, tools, and the model behind this server.",
-		flush: true,
-		body: h`<div class="rows"><a class="row row-link" href="${serverHref(data.id, "inference")}"><span class="mark mark-model">${icon("sparkles")}</span><span class="row-main"><span class="row-title">Model</span><span class="row-sub">${data.model ? codeChip(data.model) : "Not chosen yet"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "inference")}"><span class="mark">${icon("key")}</span><span class="row-main"><span class="row-title">Inference</span><span class="row-sub">${data.providers.length ? data.providers.length + " provider" + (data.providers.length === 1 ? "" : "s") + " connected" : data.ready ? "Using the deployment's provider" : "No provider connected"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "mcp")}"><span class="mark">${icon("plug")}</span><span class="row-main"><span class="row-title">MCP servers</span><span class="row-sub">${mcpAvailable} available · ${agentMcp.length} in the agent</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "connections")}"><span class="mark">${icon("link")}</span><span class="row-main"><span class="row-title">Channels</span><span class="row-sub">${data.connections.length} connection${data.connections.length === 1 ? "" : "s"} · ${data.conversations.length} conversation${data.conversations.length === 1 ? "" : "s"}</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="${serverHref(data.id, "configuration")}"><span class="mark">${icon("code")}</span><span class="row-main"><span class="row-title">Configuration</span><span class="row-sub">${data.configuration.plugins.length} plugin${data.configuration.plugins.length === 1 ? "" : "s"} · OpenCode config</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
-	});
-
 	const activeAutomations = data.automations.filter((automation) => automation.status !== "paused").length;
-	const automations = data.automations.length
-		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Automations</div><div class="panel-desc">${activeAutomations} active of ${data.automations.length}.</div></div><a class="btn-link" href="${serverHref(data.id, "automations")}">Manage ${icon("arrow-right")}</a></div>${automationsRows(data, 3)}</section>`
-		: "";
+
+	const conversations = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Conversations</div><div class="panel-desc">Where the agent can be reached.</div></div><span class="badge">${data.conversations.length}</span></div>${conversationRows(data)}</section>`;
 
 	const content = h`<div class="page-enter stack">${masthead({
-		eyebrow: "Server",
 		title: "Overview",
-		description: "One agent, its workspace, and every conversation it can reach.",
-		meta: data.model ? codeChip(data.model) : badge("No model", "warning"),
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Connections", data.connections.length, data.connections.length ? "Discord, iMessage, MCP" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}<div class="stack">${agent}${automations}</div></div></div>`;
+		description: "The conversations this agent can reach and what it is doing.",
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Connections", data.connections.length, data.connections.length ? "Discord, iMessage, triggers" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div>${setup}<div class="split">${conversations}${automationsCard(data)}</div></div>`;
 
 	return content;
 }
 
 export async function load({ target }: SectionScope): Promise<SectionData> {
-	const [conversations, links, configuration, automations] = await Promise.all([
+	const [conversations, links, automations] = await Promise.all([
 		target.conversations(),
 		target.links(),
-		target.configuration(),
 		target.automations().catch(() => []),
 	]);
 
-	return { conversations, links, configuration, automations };
+	return { conversations, links, automations };
 }

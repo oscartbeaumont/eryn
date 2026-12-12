@@ -3,6 +3,7 @@
 import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
 import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
+import { control } from "../control/index.ts";
 import { describeError } from "../errors.ts";
 import {
 	belongsToServer,
@@ -18,16 +19,18 @@ import {
 } from "../platform/clients.ts";
 import { dashboardPage, isServerSection, loginPage, newServerPage, serverHref } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
-import { actions as accessActions, load as loadAccess } from "./sections/access.ts";
-import { actions as automationActions, load as loadAutomations } from "./sections/automations.ts";
-import { actions as configurationActions, load as loadConfiguration } from "./sections/configuration.ts";
-import { actions as experimentActions } from "./sections/experiments.ts";
+import { actions as automationActions } from "./sections/automations.ts";
 import { actions as connectionActions, load as loadConnections, memberActions as connectionMemberActions } from "./sections/connections.ts";
-import { actions as inferenceActions, load as loadInference } from "./sections/inference.ts";
-import { actions as mcpActions, load as loadMcp, mcpDetailPath, memberActions as mcpMemberActions, prepare as prepareMcp } from "./sections/mcp.ts";
+import { actions as experimentActions } from "./sections/experiments.ts";
+import { actions as mcpActions, mcpDetailPath, memberActions as mcpMemberActions } from "./sections/mcp.ts";
+import { actions as memberActions } from "./sections/members.ts";
+import { actions as modelActions, load as loadModel } from "./sections/model.ts";
 import { load as loadOverview } from "./sections/overview.ts";
-import { actions as pluginActions, load as loadPlugins } from "./sections/plugins.ts";
+import { load as loadPeople } from "./sections/people.ts";
+import { actions as pluginActions } from "./sections/plugins.ts";
+import { actions as roleActions } from "./sections/roles.ts";
 import { actions as settingsActions, load as loadSettings } from "./sections/settings.ts";
+import { load as loadTools, prepare as prepareTools } from "./sections/tools.ts";
 import type {
 	ActionInput,
 	ActionMap,
@@ -45,6 +48,28 @@ function redirect(location: string): Response {
 	return new Response(null, { status: 303, headers: { location } });
 }
 
+function withMessage(location: string, key: "ok" | "error", message: string): string {
+	const separator = location.includes("?") ? "&" : "?";
+
+	return location + separator + key + "=" + encodeURIComponent(message);
+}
+
+/**
+ * A form may ask to land back on the page it came from, such as a connection's
+ * detail page. Only a path inside this server is honoured, so a posted field
+ * cannot send the browser off-site.
+ */
+function returnPath(id: string, value: string | undefined): string | undefined {
+	if (!value) return undefined;
+
+	const prefix = "/console/servers/" + encodeURIComponent(id) + "/";
+
+	if (!value.startsWith(prefix)) return undefined;
+	if (value.includes("//") || value.includes("\\") || value.includes(":")) return undefined;
+
+	return value;
+}
+
 function serverUrl(
 	id: string,
 	section: ServerSection = "overview",
@@ -59,6 +84,18 @@ function serverUrl(
 
 	return serverHref(id, section) + suffix;
 }
+
+/** Section paths that moved, so bookmarks and old links keep working. */
+const LEGACY_SECTIONS = new Map<string, ServerSection>([
+	["messaging", "connections"],
+	["triggers", "connections"],
+	["model", "inference"],
+	["people", "permissions"],
+	["tools", "mcp"],
+	["access", "permissions"],
+	["members", "permissions"],
+	["roles", "permissions"],
+]);
 
 /** Same-origin check for a form post. */
 function sameOrigin(request: Request): boolean {
@@ -110,12 +147,35 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 
 		const section = parts[1];
 
-		// These sections were split, merged, or removed. Keep their URLs alive.
-		if (parts.length === 2 && request.method === "GET" && section) {
-			if (section === "messaging" || section === "triggers") {
-				return redirect(serverHref(id, "connections") + url.search);
+		// The provider sign-in poll stays under /inference even though its page moved.
+		if (
+			parts.length === 4 &&
+			parts[1] === "inference" &&
+			parts[2] === "oauth" &&
+			parts[3] === "check" &&
+			request.method === "GET"
+		) {
+			return await oauthCheck(request, env, id);
+		}
+
+		// These sections were split, merged, or renamed. Keep their URLs alive.
+		if (section && request.method === "GET") {
+			// Channels became Connections, sub-pages included.
+			if (section === "channels") {
+				const rest = parts.slice(2).filter((part) => part !== "");
+
+				return redirect(serverHref(id, "connections") + (rest.length ? "/" + rest.join("/") : "") + url.search);
 			}
 
+			if (parts.length === 2) {
+				if (section === "plugins") return redirect(serverHref(id, "mcp") + url.search + "#plugins");
+				if (section === "automations") return redirect(serverHref(id) + url.search + "#automations");
+				if (section === "configuration") return redirect(serverHref(id, "settings") + url.search + "#config");
+			}
+
+			const legacySection = LEGACY_SECTIONS.get(section);
+
+			if (legacySection) return redirect(serverHref(id, legacySection) + url.search);
 		}
 
 		if (parts.length === 3 && parts[1] === "connections" && request.method === "GET") {
@@ -131,6 +191,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			return await serverSettings(request, env, id, "connections", { connectionId: sub });
 		}
 
+		// The MCP sub-pages kept their URLs because external links point at them.
 		if (parts[1] === "mcp" && request.method === "GET") {
 			const sub = parts[2] ? decodeURIComponent(parts[2]) : undefined;
 
@@ -161,16 +222,6 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			return await serverSettings(request, env, id, section);
 		}
 
-		if (
-			parts.length === 4 &&
-			parts[1] === "inference" &&
-			parts[2] === "oauth" &&
-			parts[3] === "check" &&
-			request.method === "GET"
-		) {
-			return await oauthCheck(request, env, id);
-		}
-
 		if (parts.length > 1 && request.method === "POST") {
 			return await serverAction(request, env, id, parts.slice(1).join("/"));
 		}
@@ -184,7 +235,7 @@ async function sendCode(request: Request, env: Env): Promise<Response> {
 	const email = field(await formFields(request), "email");
 
 	try {
-		const result = await fromWorker(env).control().requestCode(email);
+		const result = await control(env).requestCode(email);
 
 		if (!result.sent) {
 			return loginPage({ email, error: result.error ?? "The login email could not be sent. Try again." });
@@ -201,7 +252,7 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 	const fields = await formFields(request);
 
 	try {
-		const { session } = await fromWorker(env).control().verifyCode(
+		const { session } = await control(env).verifyCode(
 			field(fields, "email"),
 			field(fields, "code"),
 			request.headers.get("user-agent") ?? undefined,
@@ -219,7 +270,7 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 async function logout(request: Request, env: Env): Promise<Response> {
 	const id = sessionId(request);
 
-	if (id) await fromWorker(env).control().logout(id).catch(() => undefined);
+	if (id) await control(env).logout(id).catch(() => undefined);
 	const headers = new Headers({ location: "/" });
 	headers.append("set-cookie", clearSessionCookie());
 
@@ -262,7 +313,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 
 	if (!user) return redirect("/login");
 	const name = field(await formFields(request), "name").trim() || "My agent";
-	const created = await fromWorker(env).control()
+	const created = await control(env)
 		.createServer(user.id, name)
 		.catch(() => undefined);
 
@@ -283,17 +334,14 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 const LOADERS: Record<ServerSection, (scope: SectionScope) => Promise<SectionData>> = {
 	overview: loadOverview,
 	connections: loadConnections,
-	access: loadAccess,
-	automations: loadAutomations,
-	inference: loadInference,
-	mcp: loadMcp,
-	plugins: loadPlugins,
-	configuration: loadConfiguration,
+	permissions: loadPeople,
+	inference: loadModel,
+	mcp: loadTools,
 	settings: loadSettings,
 };
 
 const PREPARERS: Partial<Record<ServerSection, (scope: SectionRequest) => Promise<void>>> = {
-	mcp: prepareMcp,
+	mcp: prepareTools,
 };
 
 async function serverSettings(
@@ -355,6 +403,8 @@ async function serverSettings(
 		plugins: sectionData.plugins ?? [],
 		discordDirectories: sectionData.discordDirectories ?? {},
 		models: sectionData.models ?? [],
+		providerCatalogue: sectionData.providerCatalogue ?? [],
+		inferenceProvider: sectionData.inferenceProvider,
 		automations: sectionData.automations ?? [],
 		configuration: sectionData.configuration ?? { raw: "", plugins: [] },
 		oauth,
@@ -388,8 +438,7 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 		try {
 			const identity = await exchangeIdentity(env, url.origin, code);
 
-			await fromWorker(env, url.origin)
-				.control()
+			await control(env)
 				.linkIdentity(state.userId, "discord", identity.userId, identity.username);
 
 			return redirect("/console/account?ok=" + encodeURIComponent("Discord linked."));
@@ -407,11 +456,11 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 
 		// Discord proved who installed the bot. Claim that identity for the
 		// installer when it is unlinked; an identity someone else owns stays theirs.
-		const control = fromWorker(env, url.origin).control();
-		const linked = await control.userForIdentity("discord", connection.userId).catch(() => undefined);
+		const plane = control(env);
+		const linked = await plane.userForIdentity("discord", connection.userId).catch(() => undefined);
 
 		if (linked === undefined) {
-			await control.linkIdentity(state.userId, "discord", connection.userId, connection.username).catch(() => undefined);
+			await plane.linkIdentity(state.userId, "discord", connection.userId, connection.username).catch(() => undefined);
 		}
 
 		await fromWorker(env, url.origin)
@@ -459,19 +508,18 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 	}
 }
 
-/** Every settings form, by its path under `/console/servers/<id>/`. */
 /** Actions a non-admin member may run; each section exports its own. */
 const MEMBER_ACTIONS: ReadonlySet<string> = new Set([...connectionMemberActions, ...mcpMemberActions]);
 
 const ACTIONS: ActionMap = {
-	...pluginActions,
-	...accessActions,
 	...automationActions,
-	...configurationActions,
 	...connectionActions,
 	...experimentActions,
-	...inferenceActions,
+	...memberActions,
+	...modelActions,
 	...mcpActions,
+	...pluginActions,
+	...roleActions,
 	...settingsActions,
 };
 
@@ -483,14 +531,12 @@ function actionFor(name: string): ((input: ActionInput) => Promise<Done>) | unde
 /** The section an action belongs to, so its result lands on the right page. */
 function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("inference/")) return "inference";
-	if (action.startsWith("links/") || action.startsWith("mcp/")) return "mcp";
-	if (action.startsWith("configuration/")) return "configuration";
-	if (action.startsWith("experiments/")) return "settings";
-	if (action.startsWith("plugins/")) return "plugins";
+	if (action.startsWith("mcp/") || action.startsWith("links/") || action.startsWith("plugins/")) return "mcp";
 	if (action.startsWith("connections/")) return "connections";
-	if (action.startsWith("access/")) return "access";
-	if (action.startsWith("automations/")) return "automations";
-	if (action === "rename" || action === "reset") return "settings";
+	if (action.startsWith("access/")) return "permissions";
+	if (action.startsWith("experiments/")) return "settings";
+	if (action.startsWith("automations/")) return "overview";
+	if (action.startsWith("configuration/") || action === "rename" || action === "reset") return "settings";
 
 	return "overview";
 }
@@ -516,11 +562,15 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 	if (!run) return new Response("Not found", { status: 404 });
 
 	const fields = await formFields(request);
+	// A form on another page, such as a connection's detail page, can ask to
+	// come back there with the result instead of landing on the section home.
+	const back = returnPath(id, field(fields, "returnTo"));
 
 	try {
 		const done = await run({ env, id, user, access, origin: new URL(request.url).origin, fields });
 
 		if (done.external) return redirect(done.external);
+		if (back) return redirect(withMessage(back, "ok", done.ok ?? "Saved."));
 
 		if (done.redirect) {
 			const separator = done.redirect.includes("?") ? "&" : "?";
@@ -533,11 +583,13 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 	} catch (error) {
 		const message = describeError(error);
 
+		if (back) return redirect(withMessage(back, "error", message));
+
 		if (action === "mcp/add") {
 			const catalogue = field(fields, "catalogueId");
 			const separator = catalogue ? "?catalogue=" + encodeURIComponent(catalogue) + "&" : "?";
 
-			return redirect(serverHref(id, "mcp") + "/connect/custom" + separator + "error=" + encodeURIComponent(message));
+			return redirect(serverHref(id) + "/mcp/connect/custom" + separator + "error=" + encodeURIComponent(message));
 		}
 
 		const linkId = field(fields, "id");
