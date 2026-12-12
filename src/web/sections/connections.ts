@@ -113,22 +113,21 @@ function detailPath(data: ServerPageData, connection: ConnectionView): string {
 
 function connectionList(data: ServerPageData): Markup {
 	const rows = data.connections.length
-		? h`<div class="rows">${data.connections.map(
+		? h`<section class="panel"><div class="rows">${data.connections.map(
 				(connection) =>
 					h`<div class="row connection-row">${connectionMark(connection.kind)}<div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}</div><div class="row-sub">${connectionKindLabel(connection.kind)} · ${connection.summary}</div><div class="row-sub">${accessSummary(data, connection)}</div></div><div class="row-actions"><a class="btn btn-outline btn-sm" href="${detailPath(data, connection)}">Open</a></div></div>`,
-			)}</div>`
-		: h`<div class="panel-body">${emptyState({
+			)}</div></section>`
+		: emptyState({
 				icon: "link",
 				title: "No connections yet",
-				description: "Add a Discord server, an iMessage number, or a Prompt URL to give the agent somewhere to talk.",
-				action: h`<a class="btn btn-primary btn-sm" href="${base(data)}/connections/new">${icon("plus")} Add connection</a>`,
-			})}</div>`;
+				description: "Add one to give the agent somewhere to talk.",
+			});
 
 	return h`<div class="page-enter stack">${masthead({
 		title: "Connections",
-		description: "Discord servers, iMessage numbers, and Prompt URLs that reach this agent, and who may talk through each one.",
+		description: "Where people reach this agent: Discord servers, iMessage numbers, and Prompt URLs.",
 		actions: h`<a class="btn btn-primary" href="${base(data)}/connections/new">${icon("plus")} Add connection</a>`,
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Connections</div><div class="panel-desc">Open a connection to change who may talk through it and the rules for each of its conversations.</div></div><span class="badge">${data.connections.length}</span></div>${rows}</section></div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${rows}</div>`;
 }
 
 function connectionTypeRow(input: {

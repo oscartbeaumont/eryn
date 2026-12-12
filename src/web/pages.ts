@@ -145,7 +145,7 @@ export function appShell(input: AppShellInput): Response {
 	const current = input.section ?? "overview";
 	const siteHeader = h`<header class="site-head"><div class="site-head-inner">${brand("/console")}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div></header>`;
 	const serverHeader = server
-		? h`<div class="server-head"><div class="server-head-inner"><a class="server-back" href="/console">${icon("arrow-right", "flip")} All servers</a><div class="server-title-row"><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><div class="server-identity"><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><div class="server-meta"><span class="mono">${server.id}</span></div></div></div>${tabs({
+		? h`<div class="server-head"><div class="server-head-inner"><nav class="server-crumbs" aria-label="Breadcrumb"><a class="server-back" href="/console">Servers</a><span class="server-sep" aria-hidden="true">/</span><span class="server-avatar" aria-hidden="true">${initial(server.name)}</span><a class="server-name truncate" href="${serverHref(server.id)}" title="${server.name}">${server.name}</a><span class="server-meta mono truncate">${server.id}</span></nav>${tabs({
 				label: "Server sections",
 				items: SERVER_SECTIONS.flatMap((entry) =>
 					server.admin || MEMBER_SECTIONS.has(entry.id)
