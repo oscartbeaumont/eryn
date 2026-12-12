@@ -10,7 +10,7 @@ import type { ProbeResult } from "../../mcp/probe.ts";
 import type { BrowserUser } from "../../platform/clients.ts";
 import type { Client } from "../../platform/rpc.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
-import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
+import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, ModelView, ProviderView, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
 import { badge, card, emptyState, pageHeader, statTile } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
@@ -48,7 +48,11 @@ export interface ServerPageData {
 	readonly plugins: readonly PluginStatus[];
 	/** Discord channels and roles for each Discord connection, keyed by connection id. */
 	readonly discordDirectories: Readonly<Record<string, DiscordDirectory>>;
-	readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+	readonly models: readonly ModelView[];
+	/** Every provider the host can connect, for the Inference page. */
+	readonly providerCatalogue: readonly ProviderView[];
+	/** The provider whose connect page is open. */
+	readonly inferenceProvider?: string;
 	readonly automations: readonly Automation[];
 	readonly oauth?: PendingOAuth;
 	readonly configuration: ServerConfiguration;
@@ -176,7 +180,9 @@ export interface SectionData {
 	readonly links?: readonly PublicLink[];
 	readonly configuration?: ServerConfiguration;
 	readonly automations?: readonly Automation[];
-	readonly models?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+	readonly models?: readonly ModelView[];
+	readonly providerCatalogue?: readonly ProviderView[];
+	readonly inferenceProvider?: string;
 	readonly discordDirectories?: Readonly<Record<string, DiscordDirectory>>;
 	readonly connection?: ConnectionView;
 	readonly mcpDetail?: { readonly link: PublicLink; readonly probe: ProbeResult };

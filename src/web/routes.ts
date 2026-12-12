@@ -399,6 +399,8 @@ async function serverSettings(
 		plugins: sectionData.plugins ?? [],
 		discordDirectories: sectionData.discordDirectories ?? {},
 		models: sectionData.models ?? [],
+		providerCatalogue: sectionData.providerCatalogue ?? [],
+		inferenceProvider: sectionData.inferenceProvider,
 		automations: sectionData.automations ?? [],
 		configuration: sectionData.configuration ?? { raw: "", plugins: [] },
 		oauth,

@@ -394,6 +394,9 @@ img { display: block; max-width: 100%; }
 	background: rgba(255, 255, 255, 0.008);
 }
 .panel-foot.between { justify-content: space-between; }
+.inline-form { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.inline-form .input { flex: 1; min-width: 0; }
+.divider { height: 1px; margin: 16px 0; background: var(--line); }
 
 .stats {
 	display: grid;

@@ -116,6 +116,29 @@ export interface ServerBrief {
 	readonly webhook: number;
 }
 
+/** A sign-in method a provider publishes that the console can run. */
+export interface ProviderMethodView {
+	readonly type: "oauth" | "key";
+	/** The OAuth method id; key sign-in has none. */
+	readonly id?: string;
+	readonly label: string;
+}
+
+/** An inference provider the host knows, and whether it has a credential. */
+export interface ProviderView {
+	readonly id: string;
+	readonly name: string;
+	readonly connected: boolean;
+	readonly methods: readonly ProviderMethodView[];
+}
+
+/** A chat model offered by a connected provider. */
+export interface ModelView {
+	readonly id: string;
+	readonly name: string;
+	readonly providerName: string;
+}
+
 /** One server the embedded host reports. */
 export interface McpStatusEntry {
 	readonly name: string;
@@ -582,6 +605,55 @@ export class Server extends RpcObject {
 		const listed = await host.model.list({ location: { directory: SERVER_ROOT } });
 
 		return listed.data.map((model) => ({ id: model.providerID + "/" + model.modelID, name: model.name }));
+	}
+
+	/**
+	 * The providers the host can connect, and the chat models of the ones that
+	 * are connected. Only OAuth and key methods are listed: the console cannot
+	 * run a local command, and an environment variable is set on the deploy.
+	 */
+	async inference(): Promise<{ readonly providers: ProviderView[]; readonly models: ModelView[] }> {
+		const host = await this.agent.ensureHost();
+		const location = { directory: SERVER_ROOT };
+		const [integrations, providers, models] = await Promise.all([
+			host.integration.list({ location }),
+			host.provider.list({ location }),
+			host.model.list({ location, types: ["chat"] }),
+		]);
+		const connected = new Set(
+			integrations.data.filter((integration) => integration.connections.length > 0).map((integration) => integration.id),
+		);
+		const providerById = new Map(providers.data.map((provider) => [provider.id, provider]));
+		const views: ProviderView[] = integrations.data
+			.map((integration) => ({
+				id: integration.id,
+				name: integration.name,
+				connected: connected.has(integration.id),
+				methods: integration.methods.flatMap((method): ProviderMethodView[] => {
+					if (method.type === "oauth") return [{ type: "oauth", id: method.id, label: method.label }];
+					if (method.type === "key") return [{ type: "key", label: method.label ?? "API key" }];
+
+					return [];
+				}),
+			}))
+			.filter((provider) => provider.methods.length > 0 || provider.connected)
+			.sort((left, right) => left.name.localeCompare(right.name));
+		const usable = models.data.filter((model) => {
+			const provider = providerById.get(model.providerID);
+
+			return connected.has(provider?.integrationID ?? model.providerID);
+		});
+
+		return {
+			providers: views,
+			models: usable
+				.map((model) => ({
+					id: model.providerID + "/" + model.modelID,
+					name: model.name,
+					providerName: providerById.get(model.providerID)?.name ?? model.providerID,
+				}))
+				.sort((left, right) => left.providerName.localeCompare(right.providerName) || left.name.localeCompare(right.name)),
+		};
 	}
 
 	async connectProvider(integrationID: string, key: string): Promise<void> {
