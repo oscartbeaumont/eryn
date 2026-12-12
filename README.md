@@ -701,6 +701,9 @@ the mail app from the sending domain, not from the message:
 - With none of these, mail apps fall back to the favicon of the registrable
   domain, so mail from a subdomain shows the parent site's icon.
 
+Mailboxes cache a fetched logo, and `/brand/*` is served immutable, so change
+the `l=` URL (for example `bimi.svg?v=2`) whenever the artwork changes.
+
 The HTML lives in `src/auth/email-template.ts` and loads
 `/brand/icon-128.png` from `PUBLIC_ORIGIN`, so a fork should set that variable.
 
