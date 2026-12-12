@@ -457,6 +457,8 @@ img { display: block; max-width: 100%; }
 /* MCP list, catalogue and settings */
 .mcp-row { align-items: center; }
 .row-meta { flex: none; font-size: 11px; color: var(--faint); white-space: nowrap; }
+/* Like row-meta, but it carries information, so it stays on phones. */
+.row-note { flex: none; font-size: 11px; color: var(--faint); white-space: nowrap; }
 .inline { display: inline-flex; align-items: center; gap: 6px; }
 .search-form { position: relative; display: inline-flex; align-items: center; }
 .search-form .input { width: 220px; padding-left: 30px; }

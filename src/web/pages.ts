@@ -252,13 +252,11 @@ export interface ServerSummary {
 	readonly webhook?: number;
 }
 
+/** The row's subtitle. Connections are shown as marks on the right, not counted here. */
 function serverSummary(server: ServerSummary): string {
-	const parts = [
-		server.conversations === undefined ? undefined : server.conversations + " conversation" + (server.conversations === 1 ? "" : "s"),
-		server.connections === undefined ? undefined : server.connections + " connection" + (server.connections === 1 ? "" : "s"),
-	].filter((part): part is string => part !== undefined);
+	const count = server.conversations ?? 0;
 
-	return parts.join(" · ");
+	return count === 0 ? "No conversations yet" : count + " conversation" + (count === 1 ? "" : "s");
 }
 
 /** The connection kinds a server has, as small brand marks. */
@@ -271,7 +269,7 @@ function connectionMarks(server: ServerSummary): Markup {
 	] as const;
 	const present = kinds.filter(([, count]) => (count ?? 0) > 0);
 
-	if (present.length === 0) return h`<span class="row-meta">No connections</span>`;
+	if (present.length === 0) return h`<span class="row-note">No connections</span>`;
 
 	return h`<span class="marks">${present.map(([kind, count, label]) => {
 		const title = (count ?? 0) + " " + label + ((count ?? 0) === 1 ? "" : "s");
@@ -298,7 +296,7 @@ export function dashboardPage(input: {
 	const serverRows = count
 		? input.servers.map(
 				(server) =>
-					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${awakeDot(server.ready)}</span><span class="row-sub">${serverSummary(server) || "No conversations yet"}</span></span><span class="row-actions">${connectionMarks(server)}</span>${icon("arrow-right", "row-arrow")}</a>`,
+					h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${awakeDot(server.ready)}</span><span class="row-sub">${serverSummary(server)}</span></span><span class="row-actions">${connectionMarks(server)}</span>${icon("arrow-right", "row-arrow")}</a>`,
 			)
 		: emptyState({
 				icon: "servers",
