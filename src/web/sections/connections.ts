@@ -173,6 +173,10 @@ function connectionTypeRow(input: {
 
 /** The create form shared by MCP triggers and webhooks. */
 function triggerForm(data: ServerPageData, kind: "mcp" | "webhook"): Markup {
+	if (kind === "mcp" && data.conversations.length === 0) {
+		return h`<section class="panel"><div class="panel-body">${emptyState({ icon: "message", title: "Connect a conversation first", description: "An MCP trigger prompts an existing conversation. Add a Discord channel or iMessage number first." })}</div></section>`;
+	}
+
 	const label = connectionKindLabel(kind);
 	const canCreate = kind === "webhook";
 	const meta = kind === "webhook" ? "A secret URL anything can POST to" : "An MCP endpoint for another agent";
