@@ -67,7 +67,6 @@ function providerRows(
 					? "Console supplies the models. Add a key below for a provider Console does not manage."
 					: "Connect OpenCode Console above, or add a provider key below."
 				: "Console is the only way providers are added here.",
-			action: data.viewer.admin ? h`<a class="btn btn-outline btn-sm" href="#another-provider">Add a provider</a>` : undefined,
 		})}</div>`;
 	}
 

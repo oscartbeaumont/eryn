@@ -129,9 +129,6 @@ export function mcpServersCard(data: ServerPageData): Markup {
 					: data.viewer.admin
 						? "Connect a well-known server or add any remote MCP endpoint. Servers from OpenCode Console appear here automatically."
 						: "An admin can add remote MCP servers. Servers from OpenCode Console appear here automatically.",
-				action: data.viewer.admin
-					? h`<a class="btn btn-primary btn-sm" href="${base(data)}/mcp/connect">${icon("plus")} Connect a server</a>`
-					: undefined,
 			})}</div>`;
 
 	const consoleNote = consoleConnected
@@ -196,10 +193,10 @@ function mcpConnect(data: ServerPageData): Markup {
 
 	return h`<div class="page-enter stack">${masthead({
 		title: "Connect a server",
-		description: "Use a server's tools in OpenCode.",
+		description: "Well-known servers sign in with OAuth or an API key. Anything else can be added as a custom server.",
 		back: backLink(serverHref(data.id, "tools"), "Tools"),
 		actions: h`${mcpSearchForm(base(data) + "/mcp/connect", data.mcpQuery, "Search servers")}<a class="btn btn-primary" href="${base(data)}/mcp/connect/custom">${icon("plus")} Custom server</a>`,
-	})}${data.error ? alert("destructive", data.error) : ""}<section class="panel"><div class="panel-head"><div><div class="panel-title">Well-known servers</div><div class="panel-desc">Sign in with OAuth or add an API key when the server asks for one.</div></div><span class="badge">${entries.length}</span></div>${rows}</section></div>`;
+	})}${data.error ? alert("destructive", data.error) : ""}<section class="panel">${rows}</section></div>`;
 }
 
 function mcpAuthOptions(selected: string | undefined): Markup {

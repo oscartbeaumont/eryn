@@ -268,25 +268,17 @@ export function dashboardPage(input: {
 
 				return h`<a class="row row-link" href="${serverHref(server.id)}"><span class="mark" aria-hidden="true">${initial(server.name)}</span><span class="row-main"><span class="row-title"><span class="truncate" title="${server.name}">${server.name}</span>${server.ready ? badge("Running", "success", true) : badge("Idle")}</span><span class="row-sub">${summary || "No conversations or connections yet"}${kinds.length ? " · " + kinds.join(", ") : ""}</span></span><span class="row-actions"><span class="code-chip">${server.model ?? "No model"}</span></span>${icon("arrow-right", "row-arrow")}</a>`;
 			})
-		: h`<div class="panel-body">${emptyState({
+		: emptyState({
 				icon: "servers",
 				title: "No servers yet",
-				description: "A server is one agent, its files, and the connections it can reach. Create the first one to get started.",
-				action: h`<a class="btn btn-primary btn-sm" href="/console/new">${icon("plus")} Create server</a>`,
-			})}</div>`;
+				description: "A server is one agent, its files, and the connections it can reach. Create one to get started.",
+			});
 
 	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Console",
 		title: "Servers",
 		description: "Each server is one agent with its own workspace, inference, and connections.",
 		actions: h`<a class="btn btn-outline" href="/console/account">${icon("users")} Account</a><a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
-	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count, hint: count === 1 ? "One agent" : "Across your account" })}${statTile({ label: "Running", value: running, hint: running ? "Hosts warm" : "All idle" })}${statTile({ label: "Conversations", value: conversations, hint: "Where the agent can talk" })}${statTile({ label: "Connections", value: connections, hint: "Discord, iMessage, MCP" })}</div>` : ""}${card({
-		title: "Your servers",
-		description: count === 0 ? "Nothing here yet." : count === 1 ? "One agent ready for work." : count + " agents ready for work.",
-		action: badge(String(count), "outline"),
-		flush: true,
-		body: h`<div class="rows">${serverRows}</div>`,
-	})}</div>`;
+	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<div class="stats">${statTile({ label: "Servers", value: count, hint: count === 1 ? "One agent" : "Across your account" })}${statTile({ label: "Running", value: running, hint: running ? "Hosts warm" : "All idle" })}${statTile({ label: "Conversations", value: conversations, hint: "Where the agent can talk" })}${statTile({ label: "Connections", value: connections, hint: "Discord, iMessage, MCP" })}</div>` : ""}${count ? h`<section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
 
 	return appShell({ title: "Servers", email: input.email, content });
 }
@@ -294,13 +286,10 @@ export function dashboardPage(input: {
 /** The create-server form, away from the dashboard list. */
 export function newServerPage(input: { readonly email: string; readonly error?: string }): Response {
 	const content = h`<div class="page-enter stack">${pageHeader({
-		eyebrow: "Console",
 		title: "New server",
-		description: "A server is one agent, its workspace, and every connection it can reach. Name it now; configure the rest from its console.",
-		back: backLink("/console", "All servers"),
+		description: "One agent, its workspace, and the connections it can reach. Name it now and configure the rest later.",
+		back: backLink("/console", "Servers"),
 	})}${input.error ? alert("destructive", input.error) : ""}${card({
-		title: "Server details",
-		description: "You can rename it later.",
 		body: h`<form method="post" action="/console/servers" class="form-grid"><div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" placeholder="Work" required maxlength="80" autocomplete="off" autofocus><p class="hint">Used throughout the console. You can change it later.</p></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create server</button><a class="btn btn-ghost" href="/console">Cancel</a></div></form>`,
 	})}</div>`;
 

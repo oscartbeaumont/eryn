@@ -710,6 +710,7 @@ img { display: block; max-width: 100%; }
 .empty-title { font-size: 12.5px; font-weight: 600; }
 .empty-desc { max-width: 40ch; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
 .empty-action { margin-top: 5px; }
+.panel .empty, .card .empty { padding: 20px 16px; border: 0; background: transparent; }
 
 .disclosure { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .disclosure + .disclosure { margin-top: 8px; }
