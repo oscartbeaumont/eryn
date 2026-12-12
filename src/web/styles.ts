@@ -466,6 +466,7 @@ img { display: block; max-width: 100%; }
 .row-stretch { position: relative; }
 .row-stretch .row-stretch-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .row-stretch .row-actions, .row-stretch .row-meta { position: relative; z-index: 1; }
+.row-stretch .row-arrow { pointer-events: none; }
 .row-note-italic { flex: 0 1 auto; color: var(--faint); font-size: 11.5px; font-style: italic; }
 .role-link { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; transition: color 140ms ease-out; }
 .role-link:hover { color: var(--ink); text-decoration-color: var(--ink); }

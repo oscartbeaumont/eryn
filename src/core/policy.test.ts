@@ -94,6 +94,21 @@ test("a member outranks a Discord role assignment, which outranks the default", 
 	assert.equal(resolveRole(policy, { subjects: ["discord-role:g1:r-unknown"] }).id, "blocked");
 });
 
+test("the @everyone assignment applies to every guild member", () => {
+	const base = policyFor("u-owner");
+	const policy: AccessPolicy = {
+		...base,
+		assignments: [{ subject: "discord-role:g1:g1", roleId: "guest", label: "@everyone" }],
+	};
+
+	assert.equal(resolveRole(policy, { subjects: ["discord-role:g1:g1"] }).id, "guest");
+	assert.equal(
+		resolveRole(policy, { subjects: ["discord-role:g1:g1", "discord-role:g1:r-unknown"] }).id,
+		"guest",
+	);
+	assert.equal(resolveRole(policy, { subjects: ["discord-role:g2:g2"] }).id, "blocked");
+});
+
 test("an unknown role id grants nothing", () => {
 	const base = policyFor("u-owner");
 	const policy: AccessPolicy = {

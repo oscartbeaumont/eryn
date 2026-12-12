@@ -7,7 +7,7 @@ import { field, fromWorker } from "../../platform/clients.ts";
 import type { Conversation } from "../../server/models.ts";
 import { badge, card } from "../components.ts";
 import { icon } from "../icons.ts";
-import { h } from "../markup.ts";
+import { h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
 import { requireAdmin, ruleEditor, ruleList, rulesOf, slugId } from "./rules.ts";
@@ -51,7 +51,7 @@ export function rolesCard(data: ServerPageData): Markup {
 		title: "Roles",
 		description: "Ordered highest priority first. A person has exactly one: their membership role, otherwise the first of their assigned Discord roles, otherwise the default.",
 		action: badge(String(policy.roles.length)),
-		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off"><p class="hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form><p class="hint">Discord role mapping and per-conversation rules are set on each <a href="${serverHref(data.id, "connections")}">connection</a>.</p></div>`,
+		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}${raw('<script>if (location.hash.startsWith("#role-")) document.getElementById(location.hash.slice(1))?.setAttribute("open", "");</script>')}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off"><p class="hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form><p class="hint">Discord role mapping and per-conversation rules are set on each <a href="${serverHref(data.id, "connections")}">connection</a>.</p></div>`,
 	});
 }
 
