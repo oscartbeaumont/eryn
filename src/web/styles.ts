@@ -815,6 +815,11 @@ code { font-family: var(--font-mono); font-size: 11px; }
 .check-item.done .row-title { color: var(--muted); }
 .check-item .row-main { min-width: 0; }
 .check-item .row-actions { margin-left: auto; }
+.check-item.row-link .row-arrow { margin-left: auto; }
+.check-item.done .row-sub { color: var(--faint); }
+.check-item .row-meta { margin-left: 6px; font-weight: 400; }
+.progress { flex: none; width: 96px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; align-self: center; }
+.progress > span { display: block; height: 100%; border-radius: 2px; background: var(--success); }
 
 .provider-head { display: flex; align-items: flex-start; gap: 11px; }
 .provider-head .mark { width: 34px; height: 34px; border-radius: 9px; }

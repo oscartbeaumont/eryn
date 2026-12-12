@@ -1,7 +1,6 @@
 /** The overview section: the state of a server, what it is doing, and what it still needs. */
 
-import { DEFAULT_MODEL } from "../../config.ts";
-import { alert, badge, codeChip, emptyState } from "../components.ts";
+import { alert, badge, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
@@ -18,8 +17,14 @@ interface ChecklistStep {
 	readonly action: string;
 }
 
+/** One setup step. An open step is a link to the page that finishes it. */
 function checkItem(step: ChecklistStep, index: number, optional: boolean): Markup {
-	return h`<div class="check-item${step.done ? " done" : ""}"><span class="check-mark" aria-hidden="true">${step.done ? icon("check") : optional ? icon("plus") : index + 1}</span><div class="row-main"><div class="row-title">${step.title}${optional ? badge("Optional", "outline") : ""}</div><div class="row-sub">${step.description}</div></div><div class="row-actions">${step.done ? badge("Done", "success") : h`<a class="btn btn-outline btn-sm" href="${step.href}">${step.action}</a>`}</div></div>`;
+	const mark = h`<span class="check-mark" aria-hidden="true">${step.done ? icon("check") : optional ? icon("plus") : index + 1}</span>`;
+	const main = h`<span class="row-main"><span class="row-title">${step.title}${optional ? h`<span class="row-meta">Optional</span>` : ""}</span><span class="row-sub">${step.description}</span></span>`;
+
+	if (step.done) return h`<div class="check-item done">${mark}${main}<span class="sr-only">Done</span></div>`;
+
+	return h`<a class="check-item row-link" href="${step.href}">${mark}${main}<span class="sr-only">${step.action}</span>${icon("arrow-right", "row-arrow")}</a>`;
 }
 
 /** A non-admin member's view: their role, their own connections, and their account. */
@@ -68,7 +73,6 @@ function memberOverview(data: ServerPageData): Markup {
 export function overview(data: ServerPageData): Markup {
 	if (!data.viewer.admin) return memberOverview(data);
 
-	const inference = data.providers.length > 0 || data.ready;
 	const hasConnection = data.connections.some(
 		(connection) => connection.kind === "discord" || connection.kind === "imessage",
 	);
@@ -76,11 +80,11 @@ export function overview(data: ServerPageData): Markup {
 		data.policy.defaultRoleId !== "blocked" || data.policy.members.length > 1 || data.policy.assignments.length > 0;
 	const required: ChecklistStep[] = [
 		{
-			done: data.model !== DEFAULT_MODEL || inference,
-			title: "Choose a model",
-			description: "Pick the model this agent thinks with, and connect a provider if it needs one.",
+			done: data.providers.length > 0 && data.model !== "",
+			title: "Connect inference",
+			description: "Sign in to a provider such as OpenCode Console or OpenRouter, then choose the model the agent answers with.",
 			href: serverHref(data.id, "inference"),
-			action: "Choose",
+			action: "Connect",
 		},
 		{
 			done: hasConnection,
@@ -116,7 +120,7 @@ export function overview(data: ServerPageData): Markup {
 	const setupPending = required.some((step) => !step.done);
 	const setupDone = required.filter((step) => step.done).length;
 	const setup = setupPending
-		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Setup</div><div class="panel-desc">What this server still needs before people can talk to it. Optional steps are marked.</div></div><span class="badge">${setupDone}/${required.length}</span></div><div class="checklist">${required.map((step, index) => checkItem(step, index, false))}${optional.map((step, index) => checkItem(step, index, true))}</div></section>`
+		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Set up this server</div><div class="panel-desc">${setupDone} of ${required.length} done. Finish these before people talk to it.</div></div><div class="progress" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="${required.length}" aria-valuenow="${setupDone}"><span style="width:${Math.round((setupDone / required.length) * 100)}%"></span></div></div><div class="checklist">${required.map((step, index) => checkItem(step, index, false))}${optional.map((step, index) => checkItem(step, index, true))}</div></section>`
 		: h``;
 
 	const agentMcp = data.mcp.filter((entry) => entry.name !== "eryn");
@@ -127,9 +131,8 @@ export function overview(data: ServerPageData): Markup {
 
 	const content = h`<div class="page-enter stack">${masthead({
 		title: "Overview",
-		description: "Whether this agent is working, the conversations it can reach, and what it still needs.",
-		meta: data.model ? codeChip(data.model) : badge("No model", "warning"),
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${setup}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Connections", data.connections.length, data.connections.length ? "Discord, iMessage, prompt URLs" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div><div class="split">${conversations}${automationsCard(data)}</div></div>`;
+		description: "The conversations this agent can reach and what it is doing.",
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}<div class="stats">${stat("Conversations", data.conversations.length, data.conversations.length ? "Across every surface" : "None attached")}${stat("Connections", data.connections.length, data.connections.length ? "Discord, iMessage, triggers" : "None connected")}${stat("MCP servers", mcpAvailable, agentMcp.length + " in the agent")}${stat("Automations", data.automations.length, activeAutomations + " active")}</div>${setup}<div class="split">${conversations}${automationsCard(data)}</div></div>`;
 
 	return content;
 }
