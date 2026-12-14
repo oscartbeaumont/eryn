@@ -131,7 +131,7 @@ function Annotation(props: { note: Note }) {
 				<p class="text-[14px] font-semibold leading-[22px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
 				<p class={`xl:mt-0.5 ${TAG}`}>{props.note.part}</p>
 			</div>
-			<p class="col-start-2 mt-1.5 max-w-[60ch] text-[14px] leading-[22px] text-pretty text-muted xl:col-start-3 xl:mt-0">
+			<p class="col-start-2 mt-1.5 max-w-[60ch] text-[14px] leading-[22px] text-pretty text-muted lg:max-w-[68ch] xl:col-start-3 xl:mt-0 xl:max-w-[60ch]">
 				{props.note.body}
 			</p>
 		</div>
@@ -228,9 +228,7 @@ function FlowDiagram() {
 					))}
 					<li class="col-span-2 flex min-w-0 items-center gap-2 rounded-[10px] border border-dashed border-line-strong px-2.5 py-2 sm:gap-2.5 sm:px-3">
 						<Icon class="size-4 flex-none text-faint" name="plus" />
-						<span class="min-w-0 text-[12.5px] leading-[1.4] text-muted">
-							And more
-						</span>
+						<span class="min-w-0 text-[12.5px] leading-[1.4] text-muted">And more</span>
 					</li>
 				</ul>
 
@@ -277,6 +275,7 @@ function FlowDiagram() {
 		</div>
 	);
 }
+
 /**
  * One setup step: what to do in words, then what it looks like. At lg the
  * cards share two subgrid rows, so the dividers line up across all three and
@@ -377,7 +376,7 @@ function HelloStep() {
 	return (
 		<StepCard body="Send it a message. It replies in the same chat." step={3} title="Say hello">
 			<p class="sr-only">Example: you say hey, and eryn replies that it's set up and asks what to start with.</p>
-			<div aria-hidden="true" class="mx-auto flex w-full max-w-[22rem] flex-col gap-1.5 text-[13px] leading-[1.4]">
+			<div aria-hidden="true" class="mx-auto flex w-full max-w-[22rem] flex-col gap-1.5 text-[13px] leading-[1.4] sm:max-w-[28rem] lg:max-w-[22rem]">
 				<span class="mb-1 text-center text-[10px] text-faint">Today 9:02 AM</span>
 				<p class={sent}>hey eryn</p>
 				<div class="flex items-end gap-2">
