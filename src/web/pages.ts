@@ -209,7 +209,7 @@ function authShell(input: {
 	);
 }
 
-/** A public page with the console header and footer: legal text, MCP status. */
+/** A public page with the landing header and footer: legal text, MCP status. */
 export function publicShell(input: {
 	readonly title: string;
 	readonly description?: string;
@@ -219,7 +219,7 @@ export function publicShell(input: {
 	readonly cacheControl?: string;
 	readonly status?: number;
 }): Response {
-	const content = h`<div class="public-body"><header class="public-head">${brand()}<nav class="public-nav" aria-label="Site"><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></nav></header><main class="public-main${input.narrow ? " narrow" : ""}">${input.content}</main><footer class="public-foot"><span>Eryn</span><span>Created by <a href="https://otbeaumont.me" rel="noreferrer">Oscar Beaumont</a></span></footer></div>`;
+	const content = h`<div class="public-body"><header class="public-head"><div class="public-head-inner">${brand()}<a class="btn btn-primary" href="/console">Get started</a></div></header><main class="public-main${input.narrow ? " narrow" : ""}">${input.content}</main><footer class="public-foot"><div class="public-foot-inner"><p>Created by <a href="https://otbeaumont.me" rel="noreferrer">Oscar Beaumont</a></p><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a><a href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">GitHub</a></nav></div></footer></div>`;
 
 	return new Response(
 		page({

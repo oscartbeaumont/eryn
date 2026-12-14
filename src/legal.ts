@@ -18,7 +18,7 @@ function shell(title: string, description: string, body: string): Response {
 	return publicShell({
 		title,
 		description,
-		content: raw('<div class="public-copy">' + body + "</div>"),
+		content: raw('<div class="public-copy"><div class="public-eyebrow">Legal</div>' + body + "</div>"),
 		cacheControl: "public, max-age=3600",
 	});
 }
