@@ -106,9 +106,9 @@ function Mark(props: { children: string; class?: string }) {
 
 function SectionHead(props: { label: string; title: string; children?: JSX.Element }) {
 	return (
-		<div class="grid gap-4 border-b border-line pb-8 md:grid-cols-[12rem_minmax(0,1fr)] md:items-baseline">
-			<Label>{props.label}</Label>
-			<div class="min-w-0">
+		<div class="grid gap-4 border-b border-line pb-8 md:grid-cols-[12rem_minmax(0,1fr)] md:items-baseline" data-reveal>
+			<Label class="rv">{props.label}</Label>
+			<div class="rv min-w-0" style={delay(0.08)}>
 				<h2 class="text-[clamp(1.75rem,3.4vw,2.5rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-balance">
 					{props.title}
 				</h2>
@@ -119,14 +119,16 @@ function SectionHead(props: { label: string; title: string; children?: JSX.Eleme
 }
 
 /**
- * One note beside the phone. Below xl the name and its tag share a line above
- * the body, which keeps each row short enough to stay level with its reply; at
- * xl the name sits in its own column so the body keeps a readable line length.
+ * One note beside the phone, with its mark centred against the whole note so
+ * the note can be centred on its reply. Below xl the name and its tag share a
+ * line above the body, which keeps each note short enough to fit between its
+ * neighbours; at xl the name sits in its own column so the body keeps a
+ * readable line length.
  */
 function Annotation(props: { note: Note }) {
 	return (
 		<div class="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 xl:grid-cols-[auto_13rem_minmax(0,1fr)] xl:gap-x-6">
-			<Mark class="mt-0.5">{props.note.mark}</Mark>
+			<Mark class="row-span-2 self-center xl:row-span-1">{props.note.mark}</Mark>
 			<div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 xl:block">
 				<p class="text-[14px] font-semibold leading-[22px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
 				<p class={`xl:mt-0.5 ${TAG}`}>{props.note.part}</p>
@@ -138,8 +140,16 @@ function Annotation(props: { note: Note }) {
 	);
 }
 
+/** An inline style setting an element's motion delay, in seconds. */
+function delay(seconds: number): string {
+	return `--d:${seconds.toFixed(2)}s`;
+}
+
 /** A mono note sized for the diagram's narrow chips. Not uppercased, and it wraps rather than clips at 360px. */
 const NOTE = "font-mono text-[10px] leading-[14px] tracking-[0.02em] text-faint";
+
+/** The glow the hero loop fades in over a chip or the agent card. Dark until animated. */
+const LIT = "flow-lit pointer-events-none absolute -inset-px rounded-[inherit] border";
 
 interface Endpoint {
 	readonly name: string;
@@ -164,11 +174,20 @@ const WAYS_OUT: readonly Endpoint[] = [
 	{ name: "Plugins", note: "from OpenCode", icon: () => <Icon class="size-4 text-muted" name="puzzle" /> },
 ];
 
-function EndpointChip(props: { endpoint: Endpoint }) {
+/**
+ * One connection or tool. `pulse` is which of the loop's four pulses lights
+ * it: connection n starts pulse n, and that pulse ends at the next tool round,
+ * so each message crosses from one column to the other on its way through.
+ */
+function EndpointChip(props: { endpoint: Endpoint; side: "in" | "out"; pulse: number; enter: number }) {
 	return (
-		<li class="flex min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas px-2.5 py-2.5 sm:gap-2.5 sm:px-3">
-			<span class="grid size-4 flex-none place-items-center">{props.endpoint.icon()}</span>
-			<span class="min-w-0">
+		<li
+			class="enter-pop relative flex min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas px-2.5 py-2.5 sm:gap-2.5 sm:px-3"
+			style={`${delay(props.enter)};--n:${props.pulse}`}
+		>
+			<span class={`${LIT} flow-${props.side} border-brand/60 bg-brand/[0.08] shadow-[0_0_24px_-6px_var(--color-brand)]`} />
+			<span class="relative grid size-4 flex-none place-items-center">{props.endpoint.icon()}</span>
+			<span class="relative min-w-0">
 				<span class="block text-[13px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">
 					{props.endpoint.name}
 				</span>
@@ -179,11 +198,24 @@ function EndpointChip(props: { endpoint: Endpoint }) {
 }
 
 /** A group heading inside the diagram: `Connections` or `Tools`. */
-function FlowHead(props: { children: string }) {
+function FlowHead(props: { children: string; enter: number }) {
 	return (
-		<div class="mb-2.5">
+		<div class="enter-fade mb-2.5" style={delay(props.enter)}>
 			<Label tone="text-brand">{props.children}</Label>
 		</div>
+	);
+}
+
+/**
+ * A message travelling along a line. The wrapper covers the line's box and
+ * the loop translates it by percentages of that box, so the dot follows the
+ * line at any width while only `transform` moves.
+ */
+function Dot(props: { path: string }) {
+	return (
+		<span class={`flow-dot ${props.path} pointer-events-none absolute inset-0`}>
+			<span class="absolute -top-[3px] -left-[3px] size-[6px] rounded-full bg-brand shadow-[0_0_10px_2px_var(--color-brand)]" />
+		</span>
 	);
 }
 
@@ -191,12 +223,21 @@ function FlowHead(props: { children: string }) {
  * The vertical stem between a group and the agent, with a short note on the
  * side saying what travels along it. The arrowhead points down.
  */
-function Stem(props: { children: string }) {
+function Stem(props: { children: string; path: string; enter: number }) {
 	return (
 		<div class="relative flex flex-col items-center">
-			<span class="h-5 w-px bg-linear-to-b from-line-strong to-brand/70" />
-			<Icon class="-mt-[7px] size-3 text-brand" name="chevron-down" />
-			<span class={`absolute top-1/2 left-[calc(50%+14px)] -translate-y-1/2 whitespace-nowrap ${NOTE}`}>{props.children}</span>
+			<span class="enter-draw relative h-5 w-px bg-linear-to-b from-line-strong to-brand/70" style={delay(props.enter)}>
+				<Dot path={props.path} />
+			</span>
+			<span class="enter-fade -mt-[7px]" style={delay(props.enter + 0.1)}>
+				<Icon class="size-3 text-brand" name="chevron-down" />
+			</span>
+			<span
+				class={`enter-fade absolute top-1/2 left-[calc(50%+14px)] -translate-y-1/2 whitespace-nowrap ${NOTE}`}
+				style={delay(props.enter + 0.1)}
+			>
+				{props.children}
+			</span>
 		</div>
 	);
 }
@@ -208,36 +249,70 @@ function Stem(props: { children: string }) {
  * columns. Both groups are two columns wide, and the brackets end over each
  * column's centre, so the funnel and the fan line up with the chips. The setup
  * section below owns the how-to; this only shows the shape.
+ *
+ * On load it builds itself top to bottom; then it loops, carrying one message
+ * at a time from a connection, through the agent, out to a tool. The loop has
+ * a pause button (it runs longer than five seconds) and stops off screen.
  */
 function FlowDiagram() {
 	return (
-		<div class="w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]">
+		<div class="flow enter relative w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]" data-flow style={delay(0.15)}>
 			<p class="sr-only">
 				How eryn works: messages arrive from Discord, iMessage (through SendBlue), other apps through webhooks, and
 				other agents through MCP. Each one starts an agent that can use your apps through MCP, OpenCode plugins, a
 				computer you've paired, and its own files.
 			</p>
+			<button
+				class="flow-toggle absolute top-[19.5px] right-3 z-10 h-6 items-center rounded-md px-2 font-mono text-[10px] uppercase tracking-[0.12em] text-faint transition-colors hover:bg-raised hover:text-ink sm:top-[23.5px] sm:right-4"
+				data-flow-toggle
+				type="button"
+			>
+				<span class="flow-pause inline-flex items-center gap-1.5">
+					<Icon class="size-3" name="pause" />
+					Pause<span class="sr-only"> animation</span>
+				</span>
+				<span class="flow-play inline-flex items-center gap-1.5">
+					<Icon class="size-3" name="play" />
+					Play<span class="sr-only"> animation</span>
+				</span>
+			</button>
 			<div
 				aria-hidden="true"
 				class="rounded-[18px] border border-line-strong bg-panel p-4 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] sm:p-5"
 			>
-				<FlowHead>Connections</FlowHead>
+				<FlowHead enter={0.3}>Connections</FlowHead>
 				<ul class="grid grid-cols-2 gap-2">
-					{WAYS_IN.map((endpoint) => (
-						<EndpointChip endpoint={endpoint} />
+					{WAYS_IN.map((endpoint, index) => (
+						<EndpointChip endpoint={endpoint} enter={0.38 + index * 0.06} pulse={index} side="in" />
 					))}
-					<li class="col-span-2 flex min-w-0 items-center gap-2 rounded-[10px] border border-dashed border-line-strong px-2.5 py-2 sm:gap-2.5 sm:px-3">
+					<li
+						class="enter-pop col-span-2 flex min-w-0 items-center gap-2 rounded-[10px] border border-dashed border-line-strong px-2.5 py-2 sm:gap-2.5 sm:px-3"
+						style={delay(0.62)}
+					>
 						<Icon class="size-4 flex-none text-faint" name="plus" />
 						<span class="min-w-0 text-[12.5px] leading-[1.4] text-muted">And more</span>
 					</li>
 				</ul>
 
 				{/* The funnel: its ends sit over the centres of the two columns (25% less half the 8px gap, less half the 1px line). */}
-				<div class="mx-[calc(25%-2.5px)] h-3 rounded-b-[10px] border-x border-b border-line-strong" />
-				<Stem>starts an agent</Stem>
+				<div
+					class="enter-draw relative mx-[calc(25%-2.5px)] h-3 rounded-b-[10px] border-x border-b border-line-strong"
+					style={delay(0.72)}
+				>
+					<Dot path="flow-funnel-left" />
+					<Dot path="flow-funnel-right" />
+				</div>
+				<Stem enter={0.82} path="flow-stem-in">
+					starts an agent
+				</Stem>
 
-				<div class="relative mt-1 rounded-[14px] border border-brand/50 bg-brand/[0.07] p-4 shadow-[0_0_40px_-12px_var(--color-brand)]">
-					<div class="flex items-center gap-3">
+				<div
+					class="enter-pop relative mt-1 rounded-[14px] border border-brand/50 bg-brand/[0.07] p-4 shadow-[0_0_40px_-12px_var(--color-brand)]"
+					style={delay(0.95)}
+				>
+					<span class={`${LIT} enter-flare border-brand shadow-[inset_0_0_32px_-8px_var(--color-brand)]`} style={delay(1.1)} />
+					<span class={`${LIT} flow-agent border-brand/90 bg-brand/[0.06] shadow-[inset_0_0_28px_-10px_var(--color-brand)]`} />
+					<div class="relative flex items-center gap-3">
 						<img alt="" class="size-9 flex-none rounded-[10px] object-cover" height="36" src={BRAND.icon} width="36" />
 						<div class="min-w-0 flex-1">
 							<p class="flex min-w-0 items-baseline gap-2 text-[15px] font-semibold tracking-[-0.02em]">
@@ -253,29 +328,40 @@ function FlowDiagram() {
 							<span class="relative size-2 rounded-full bg-brand" />
 						</span>
 					</div>
+					{/* While it works, a bar sweeps along the card's bottom edge. */}
+					<span class="pointer-events-none absolute inset-x-6 bottom-0 h-px overflow-hidden">
+						<span class="flow-sweep block h-full w-full bg-linear-to-r from-transparent via-brand to-transparent" />
+					</span>
 				</div>
 
 				<div class="mt-1">
-					<Stem>can use</Stem>
+					<Stem enter={1.2} path="flow-stem-out">
+						can use
+					</Stem>
 				</div>
 				{/* The fan: the mirror of the funnel, with an arrowhead into each column. */}
-				<div class="mx-[calc(25%-2.5px)] h-3 rounded-t-[10px] border-x border-t border-line-strong" />
-				<div class="-mt-1 mb-1 grid grid-cols-2 justify-items-center gap-2">
+				<div
+					class="enter-draw relative mx-[calc(25%-2.5px)] h-3 rounded-t-[10px] border-x border-t border-line-strong"
+					style={delay(1.3)}
+				>
+					<Dot path="flow-fan-left" />
+					<Dot path="flow-fan-right" />
+				</div>
+				<div class="enter-fade -mt-1 mb-1 grid grid-cols-2 justify-items-center gap-2" style={delay(1.38)}>
 					<Icon class="size-3 text-line-strong" name="chevron-down" />
 					<Icon class="size-3 text-line-strong" name="chevron-down" />
 				</div>
 
-				<FlowHead>Tools</FlowHead>
+				<FlowHead enter={1.4}>Tools</FlowHead>
 				<ul class="grid grid-cols-2 gap-2">
-					{WAYS_OUT.map((endpoint) => (
-						<EndpointChip endpoint={endpoint} />
+					{WAYS_OUT.map((endpoint, index) => (
+						<EndpointChip endpoint={endpoint} enter={1.45 + index * 0.06} pulse={(index + 3) % 4} side="out" />
 					))}
 				</ul>
 			</div>
 		</div>
 	);
 }
-
 /**
  * One setup step: what to do in words, then what it looks like. At lg the
  * cards share two subgrid rows, so the dividers line up across all three and
@@ -283,7 +369,11 @@ function FlowDiagram() {
  */
 function StepCard(props: { step: number; title: string; body: string; children: JSX.Element }) {
 	return (
-		<li class="flex min-w-0 flex-col overflow-hidden rounded-[16px] border border-line-strong bg-panel lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-0">
+		<li
+			class="rv flex min-w-0 flex-col overflow-hidden rounded-[16px] border border-line-strong bg-panel lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-0"
+			data-reveal
+			style={delay((props.step - 1) * 0.1)}
+		>
 			<div class="p-5 sm:p-6">
 				<Label>{`Step ${props.step}`}</Label>
 				<h3 class="mt-3 text-[18px] font-semibold tracking-[-0.025em]">{props.title}</h3>
@@ -305,7 +395,7 @@ function ConnectorStep() {
 			title="Pick a chat app"
 		>
 			<ul aria-label="Chat apps" class="grid gap-2">
-				<li class={row}>
+				<li class={`rv-pop ${row}`} style={delay(0.3)}>
 					<span class={tile}>
 						<BrandIcon class="size-4 text-discord" name="discord" />
 					</span>
@@ -313,12 +403,16 @@ function ConnectorStep() {
 						<p class="text-[13.5px] font-semibold">Discord</p>
 						<p class="text-[12px] text-muted">Mention @eryn in a channel</p>
 					</div>
-					<span aria-hidden="true" class="ml-auto inline-flex flex-none items-center gap-1 text-[12px] text-success">
+					<span
+						aria-hidden="true"
+						class="rv-pop ml-auto inline-flex flex-none items-center gap-1 text-[12px] text-success"
+						style={delay(0.75)}
+					>
 						<Icon class="size-3.5" name="check" />
 						Added
 					</span>
 				</li>
-				<li class={row}>
+				<li class={`rv-pop ${row}`} style={delay(0.38)}>
 					<span class={tile}>
 						<BrandIcon class="size-4 text-success" name="imessage" />
 					</span>
@@ -343,23 +437,28 @@ function InferenceStep() {
 			<ul aria-label="AI providers" class="flex flex-wrap gap-1.5">
 				{PROVIDERS.map((provider, index) => (
 					<li
-						class={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full border bg-panel px-3 text-[12.5px] ${
+						class={`rv-pop inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full border bg-panel px-3 text-[12.5px] ${
 							index === 0 ? "border-brand/60" : "border-line"
 						}`}
+						style={delay(0.35 + index * 0.05)}
 					>
 						{index === 0 ? <Icon class="size-3 text-brand" name="check" /> : null}
 						{provider.name}
 						<span class={TAG}>{provider.how}</span>
 					</li>
 				))}
-				<li class="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1 text-[12.5px] text-muted">
+				<li
+					class="rv-pop inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1 text-[12.5px] text-muted"
+					style={delay(0.35 + PROVIDERS.length * 0.05)}
+				>
 					<Icon class="size-3 flex-none" name="plus" />
 					Any provider OpenCode supports
 				</li>
 			</ul>
 			<div
 				aria-hidden="true"
-				class="mt-3 flex h-10 items-center gap-3 rounded-[10px] border border-line bg-panel px-3.5 text-[12.5px]"
+				class="rv mt-3 flex h-10 items-center gap-3 rounded-[10px] border border-line bg-panel px-3.5 text-[12.5px]"
+				style={delay(0.7)}
 			>
 				<span class={TAG}>Model</span>
 				<span class="min-w-0 flex-1 truncate text-ink">Your pick</span>
@@ -377,11 +476,25 @@ function HelloStep() {
 		<StepCard body="Send it a message. It replies in the same chat." step={3} title="Say hello">
 			<p class="sr-only">Example: you say hey, and eryn replies that it's set up and asks what to start with.</p>
 			<div aria-hidden="true" class="mx-auto flex w-full max-w-[22rem] flex-col gap-1.5 text-[13px] leading-[1.4] sm:max-w-[28rem] lg:max-w-[22rem]">
-				<span class="mb-1 text-center text-[10px] text-faint">Today 9:02 AM</span>
-				<p class={sent}>hey eryn</p>
-				<div class="flex items-end gap-2">
-					<img alt="" class="size-6 flex-none rounded-full" height="24" src={BRAND.icon} width="24" />
-					<p class={received}>Hey! I'm all set up. What should we start with?</p>
+				<span class="rv mb-1 text-center text-[10px] text-faint" style={delay(0.3)}>
+					Today 9:02 AM
+				</span>
+				<p class={`rv-pop origin-bottom-right ${sent}`} style={delay(0.5)}>
+					hey eryn
+				</p>
+				<div class="relative flex items-end gap-2">
+					<img
+						alt=""
+						class="rv-pop size-6 flex-none rounded-full"
+						height="24"
+						src={BRAND.icon}
+						style={delay(0.65)}
+						width="24"
+					/>
+					<Typing class="left-8" d={1.55} />
+					<p class={`rv-pop origin-bottom-left ${received}`} style={delay(1.55)}>
+						Hey! I'm all set up. What should we start with?
+					</p>
 				</div>
 			</div>
 		</StepCard>
@@ -394,48 +507,105 @@ function HelloStep() {
  * the bubble's width; a short dashed leader runs from the bubble to its mark
  * so each still reads as an annotation of that reply.
  */
-function Reply(props: { mark: string; children: JSX.Element }) {
+function Reply(props: { mark: string; d: number; children: JSX.Element }) {
 	return (
-		<div class="grid grid-cols-[minmax(0,1fr)_18px] items-end gap-x-1.5">
-			<div class="flex min-w-0 items-end">
-				{props.children}
-				<span class="mb-[12.5px] ml-1 h-0 min-w-2 flex-1 border-t border-dashed border-brand/35" />
+		<div class="grid grid-cols-[minmax(0,1fr)_18px] items-center gap-x-1.5">
+			<div class="relative flex min-w-0 items-end">
+				<Typing d={props.d} />
+				<div class="rv-pop flex min-w-0 flex-1 origin-bottom-left items-center" style={delay(props.d)}>
+					{props.children}
+					<span class="ml-1 h-0 min-w-2 flex-1 border-t border-dashed border-brand/35" />
+				</div>
 			</div>
-			<Mark class="mb-1">{props.mark}</Mark>
+			<span class="relative grid" style={delay(props.d + 0.15)}>
+				<span class="rv-ring absolute inset-0 rounded-full border border-brand" />
+				<Mark class="rv-pop">{props.mark}</Mark>
+			</span>
 		</div>
 	);
 }
 
+/**
+ * The three dots that hold a reply's place before it lands at `d`. It sits
+ * over the reply, so it takes no room of its own, and without motion it never
+ * shows.
+ */
+function Typing(props: { d: number; class?: string }) {
+	return (
+		<span
+			class={`typing pointer-events-none absolute bottom-0 left-0 inline-flex h-[34px] items-center gap-[3px] rounded-[16px] rounded-bl-[5px] bg-raised px-3 ${props.class ?? ""}`}
+			style={delay(props.d)}
+		>
+			{[0, 1, 2].map((index) => (
+				<span class="size-[5px] rounded-full bg-muted" style={`--i:${index * 0.12}s`} />
+			))}
+		</span>
+	);
+}
+
+/**
+ * When each text in the evening lands once the phone scrolls in: the sent
+ * message, a beat of typing, then the reply. The notes beside the phone use
+ * the same times at lg, so each one appears with its reply.
+ */
+function sentAt(index: number): number {
+	return 0.5 + index * 1.05;
+}
+
+function replyAt(index: number): number {
+	return sentAt(index) + 1.05;
+}
+
+/**
+ * The figure's rows at lg: 1 is the phone's header, 2 the timestamp, then a
+ * sent row and a reply row for each text (3 and 4 for the first), and 13 the
+ * phone's bottom padding. Each note sits in its reply's row, and a divider in
+ * each sent row after the first, between two notes. Written out in full so
+ * Tailwind sees the class names.
+ */
+const NOTE_ROWS = ["lg:row-start-4", "lg:row-start-6", "lg:row-start-8", "lg:row-start-10", "lg:row-start-12"];
+const DIVIDER_ROWS = ["lg:row-start-5", "lg:row-start-7", "lg:row-start-9", "lg:row-start-11"];
+
 /** The evening of texts. Each reply carries the mark of its note in the rail. */
 function PhoneWindow() {
 	// Sent bubbles stop at the rail (18px mark + 6px gap), so the rail is its own lane.
-	const sent = "mr-6 ml-auto max-w-[84%] rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-pretty text-white";
+	// At lg the thread is a subgrid with no gaps: the sent bubbles carry the
+	// spacing, so each reply's row holds only the reply and its centre is the mark's.
+	const sent = "mr-6 ml-auto max-w-[84%] lg:mb-1.5 origin-bottom-right rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-pretty text-white";
 	const received = "max-w-[88%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2 text-pretty";
 
 	return (
 		<div
 			aria-hidden="true"
-			class="w-full max-w-[300px] overflow-hidden rounded-[30px] border border-line-strong bg-[#0d0d0c] p-2 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)]"
+			class="rv w-full max-w-[300px] overflow-hidden rounded-[30px] border border-line-strong bg-[#0d0d0c] p-2 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)] lg:row-span-full lg:grid lg:grid-rows-subgrid"
 		>
-			<div class="rounded-[24px] bg-panel">
+			<div class="rounded-[24px] bg-panel lg:row-span-full lg:grid lg:grid-rows-subgrid">
 				<div class="flex flex-col items-center gap-1 border-b border-line pt-5 pb-3">
 					<img alt="" class="size-10 rounded-full" height="40" src={BRAND.icon} width="40" />
 					<span class="text-[11px] text-muted">eryn</span>
 				</div>
-				<div class="flex flex-col gap-1.5 p-3.5 text-[13px] leading-[1.4]">
-					<span class="mb-1 text-center text-[10px] text-faint">iMessage · Today 6:42 PM</span>
-					<p class={sent}>when does the farmers market open saturday?</p>
-					<Reply mark={NOTES.lookup.mark}>
+				<div class="flex flex-col gap-1.5 p-3.5 text-[13px] leading-[1.4] lg:row-[2/-1] lg:grid lg:grid-rows-subgrid lg:gap-0">
+					<span class="rv mb-1 text-center text-[10px] text-faint lg:mb-2.5" style={delay(0.25)}>
+						iMessage · Today 6:42 PM
+					</span>
+					<p class={`rv-pop ${sent}`} style={delay(sentAt(0))}>
+						when does the farmers market open saturday?
+					</p>
+					<Reply d={replyAt(0)} mark={NOTES.lookup.mark}>
 						<p class={received}>8am at the plaza, until 1pm.</p>
 					</Reply>
 
-					<p class={`mt-2 ${sent}`}>am I free then?</p>
-					<Reply mark={NOTES.apps.mark}>
+					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(1))}>
+						am I free then?
+					</p>
+					<Reply d={replyAt(1)} mark={NOTES.apps.mark}>
 						<p class={received}>Until brunch with Sam at 11.</p>
 					</Reply>
 
-					<p class={`mt-2 ${sent}`}>email Sam I'll be 15 min late</p>
-					<Reply mark={NOTES.rules.mark}>
+					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(2))}>
+						email Sam I'll be 15 min late
+					</p>
+					<Reply d={replyAt(2)} mark={NOTES.rules.mark}>
 						<div class="min-w-0 rounded-[16px] rounded-bl-[5px] border border-line bg-canvas p-2.5">
 							<p class="flex items-center gap-1.5 text-[12.5px] font-semibold">
 								<Icon class="size-3.5 flex-none text-warning" name="shield" />
@@ -449,13 +619,17 @@ function PhoneWindow() {
 						</div>
 					</Reply>
 
-					<p class={`mt-2 ${sent}`}>add tomatoes to the shopping list</p>
-					<Reply mark={NOTES.memory.mark}>
+					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(3))}>
+						add tomatoes to the shopping list
+					</p>
+					<Reply d={replyAt(3)} mark={NOTES.memory.mark}>
 						<p class={received}>Added. That's 6 things on the list.</p>
 					</Reply>
 
-					<p class={`mt-2 ${sent}`}>did the video on my desktop finish exporting?</p>
-					<Reply mark={NOTES.computer.mark}>
+					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(4))}>
+						did the video on my desktop finish exporting?
+					</p>
+					<Reply d={replyAt(4)} mark={NOTES.computer.mark}>
 						<p class={received}>Yes, 4 minutes ago. It's in your Movies folder.</p>
 					</Reply>
 				</div>
@@ -479,14 +653,16 @@ export function ThreadLanding() {
 
 			<main id="main">
 				<section class="relative isolate border-b border-line" id="hero">
-					<div aria-hidden="true" class="bp-grid bp-fade absolute inset-0 -z-10" />
+					<div aria-hidden="true" class="bp-grid bp-fade enter-fade absolute inset-0 -z-10" />
 					<div class="mx-auto grid w-full max-w-[1280px] gap-14 px-5 pt-16 pb-20 sm:px-8 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:pt-24 lg:pb-28">
 						<div class="min-w-0">
-							<h1 class="max-w-[15ch] text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
+							<h1 class="enter max-w-[15ch] text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
 								Your own AI agent, <span class="text-brand">a message away.</span>
 							</h1>
-							<p class="mt-6 max-w-[42ch] text-[16px] leading-[1.65] text-muted">{LEDE}</p>
-							<div class="mt-9 flex flex-wrap gap-2">
+							<p class="enter mt-6 max-w-[42ch] text-[16px] leading-[1.65] text-muted" style={delay(0.1)}>
+								{LEDE}
+							</p>
+							<div class="enter mt-9 flex flex-wrap gap-2" style={delay(0.2)}>
 								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="hero">
 									Get started <Icon name="arrow-right" />
 								</Action>
@@ -521,27 +697,43 @@ export function ThreadLanding() {
 						<SectionHead label="Once it's running" title="Then just ask.">
 							An evening of texts. Each number marks something eryn did.
 						</SectionHead>
-						<figure class="mt-10 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
-							<div class="flex items-start justify-center lg:justify-start">
+						{/*
+						 * At lg the phone and the notes share the figure's rows: the
+						 * phone's header, the timestamp, then a row for each text, then
+						 * the phone's bottom padding. The phone's thread and the notes
+						 * are subgrids of those rows, so each note sits in the row of
+						 * the reply it marks. A note takes no height there; it is centred
+						 * on the row, so its mark is level with the reply's.
+						 */}
+						<figure
+							class="evening mt-10 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[repeat(13,auto)] lg:gap-x-16 lg:gap-y-0"
+							data-reveal
+						>
+							<div class="flex items-start justify-center lg:row-span-full lg:grid lg:grid-rows-subgrid lg:justify-start">
 								<PhoneWindow />
 							</div>
-							{/*
-							 * At lg the notes stretch to the phone's height and split it into
-							 * five equal rows, starting below the phone's header, so each note
-							 * sits roughly level with the reply it marks. A row that needs more
-							 * room grows rather than overflowing into the next.
-							 */}
-							<figcaption class="mx-auto w-full min-w-0 max-w-[36rem] lg:mx-0 lg:flex lg:max-w-none lg:flex-col lg:pt-36">
+							<figcaption class="mx-auto w-full min-w-0 max-w-[36rem] lg:row-span-full lg:mx-0 lg:grid lg:max-w-none lg:grid-rows-subgrid">
 								<span class="sr-only">
 									An iMessage conversation with eryn. Each numbered note explains what eryn did in that reply.
 								</span>
-								<ol class="divide-y divide-line border-y border-line lg:grid lg:flex-1 lg:grid-rows-[repeat(5,1fr)]">
-									{EVENING_NOTES.map((note) => (
-										<li class="flex items-center py-5 lg:py-3 xl:py-5">
-											<Annotation note={note} />
+								<ol
+									class="notes max-lg:divide-y max-lg:divide-line max-lg:border-y max-lg:border-line lg:col-start-1 lg:row-span-full lg:grid lg:grid-rows-subgrid"
+									data-reveal
+								>
+									{EVENING_NOTES.map((note, index) => (
+										<li class={`flex items-center py-5 lg:relative lg:h-0 lg:self-center lg:py-0 ${NOTE_ROWS[index]}`}>
+											<div
+												class="rv-note w-full lg:absolute lg:inset-x-0 lg:top-0 lg:-translate-y-1/2"
+												style={`${delay(index * 0.08)};--dl:${replyAt(index).toFixed(2)}s`}
+											>
+												<Annotation note={note} />
+											</div>
 										</li>
 									))}
 								</ol>
+								{DIVIDER_ROWS.map((row) => (
+									<span aria-hidden="true" class={`hidden h-px self-center bg-line lg:col-start-1 lg:block ${row}`} />
+								))}
 							</figcaption>
 						</figure>
 					</div>
@@ -554,7 +746,10 @@ export function ThreadLanding() {
 					 * stay level even when the self-hosted buttons wrap onto two lines.
 					 */}
 					<div class="mt-10 grid gap-4 md:grid-cols-2 md:grid-rows-[auto_auto] md:gap-y-0">
-						<div class="flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel p-6 sm:p-8 md:row-span-2 md:grid md:grid-rows-subgrid md:gap-0">
+						<div
+							class="rv flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel p-6 sm:p-8 md:row-span-2 md:grid md:grid-rows-subgrid md:gap-0"
+							data-reveal
+						>
 							<div>
 								<Label>Hosted</Label>
 								<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">We run it for you</h3>
@@ -569,7 +764,11 @@ export function ThreadLanding() {
 							</div>
 						</div>
 
-						<div class="flex min-w-0 flex-col rounded-[16px] border border-line bg-canvas p-6 sm:p-8 md:row-span-2 md:grid md:grid-rows-subgrid md:gap-0">
+						<div
+							class="rv flex min-w-0 flex-col rounded-[16px] border border-line bg-canvas p-6 sm:p-8 md:row-span-2 md:grid md:grid-rows-subgrid md:gap-0"
+							data-reveal
+							style={delay(0.1)}
+						>
 							<div>
 								<Label>Self-hosted</Label>
 								<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">

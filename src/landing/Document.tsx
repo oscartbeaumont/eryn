@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 
 import { BRAND, DEFAULT_PUBLIC_ORIGIN } from "../public";
 import { analyticsScript } from "./analytics";
+import { motionHeadScript, motionScript } from "./motion";
 
 const ORIGIN = DEFAULT_PUBLIC_ORIGIN.replace(/\/$/, "");
 
@@ -39,10 +40,12 @@ export default function Document(props: { children: JSX.Element }) {
 				<meta property="og:image:height" content="564" />
 				<meta name="twitter:card" content="summary_large_image" />
 				<meta name="twitter:image" content={`${ORIGIN}${BRAND.banner}`} />
+				<script innerHTML={motionHeadScript()} />
 				<HydrationScript />
 			</head>
 			<body>
 				{props.children}
+				<script innerHTML={motionScript()} />
 				<script innerHTML={analyticsScript()} />
 			</body>
 		</html>
