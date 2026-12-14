@@ -1010,23 +1010,10 @@ code { font-family: var(--font-mono); font-size: 11px; }
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px 8px;
-	padding: 0 2px;
 	font-size: 12.5px;
 	line-height: 1.4;
 	color: var(--muted);
 }
-.auth-sent-icon {
-	display: grid;
-	place-items: center;
-	width: 22px;
-	height: 22px;
-	flex: none;
-	border-radius: 7px;
-	background: var(--brand-bg);
-	color: var(--brand);
-	box-shadow: inset 0 0 0 1px var(--brand-line);
-}
-.auth-sent-icon svg { width: 13px; height: 13px; }
 .auth-sent-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .auth-sent-email { color: var(--ink); font-weight: 500; }
 .auth-change {
@@ -1137,16 +1124,26 @@ code { font-family: var(--font-mono); font-size: 11px; }
 @keyframes otp-char { from { opacity: 0; transform: translateY(3px) scale(0.9); } to { opacity: 1; transform: none; } }
 @keyframes otp-caret { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
-/* Entrance: the intro rises, the card follows, the status line settles last. */
+/*
+ * Entrance. The email page can afford a small stagger: intro, then card. The
+ * code page arrives from a navigation, so everything inside the stack moves
+ * once; separate entrances there read as three unrelated animations.
+ */
 @keyframes auth-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes auth-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes auth-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
 .auth-backdrop { animation: auth-fade 600ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .auth-intro { animation: auth-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .auth-card { animation: auth-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both; }
-.auth-sent { animation: auth-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both; }
-.auth-sent-icon { animation: auth-pop 420ms cubic-bezier(0.34, 1.4, 0.64, 1) 320ms both; }
 .auth-alert { animation: auth-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both; }
+.auth-body[data-state="code"] .auth-backdrop,
+.auth-body[data-state="code"] .auth-intro,
+.auth-body[data-state="code"] .auth-card,
+.auth-body[data-state="code"] .auth-alert {
+	animation: none;
+}
+.auth-body[data-state="code"] .auth-stack {
+	animation: auth-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 
 .auth-foot {
 	display: flex;
@@ -1175,7 +1172,7 @@ code { font-family: var(--font-mono); font-size: 11px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.auth-backdrop, .auth-intro, .auth-card, .auth-sent, .auth-sent-icon, .auth-alert, .otp-char:not(:empty) { animation: none; }
+	.auth-backdrop, .auth-intro, .auth-card, .auth-stack, .auth-alert, .otp-char:not(:empty) { animation: none; }
 	.otp-slot, .otp-input, .auth-change, .auth-card .hint { transition: none; }
 	.otp-slot[data-caret]::after { animation: none; }
 	.btn-spinner { animation-duration: 1.6s; }

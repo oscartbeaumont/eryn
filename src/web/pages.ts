@@ -191,8 +191,14 @@ export function appShell(input: AppShellInput): Response {
  */
 const AUTH_JS_FLAG = '<script>document.documentElement.classList.add("js");</script>';
 
-function authShell(input: { content: Markup; title: string; description?: string }): Response {
-	const body = h`${raw(AUTH_JS_FLAG)}<div class="auth-body"><div class="auth-backdrop" aria-hidden="true"></div><header class="auth-head"><div class="auth-head-inner">${brand()}</div></header><main class="auth-main" id="main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
+function authShell(input: {
+	content: Markup;
+	title: string;
+	description?: string;
+	/** The code step gets one entrance for the whole card, not a stagger. */
+	state?: "email" | "code";
+}): Response {
+	const body = h`${raw(AUTH_JS_FLAG)}<div class="auth-body" data-state="${input.state ?? "email"}"><div class="auth-backdrop" aria-hidden="true"></div><header class="auth-head"><div class="auth-head-inner">${brand()}</div></header><main class="auth-main" id="main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
 
 	return html(
 		page({
@@ -266,7 +272,7 @@ export function loginPage(input: {
 	const slots = h`<span class="otp-slots" aria-hidden="true">${slot}${slot}${slot}<span class="otp-sep"></span>${slot}${slot}${slot}</span>`;
 
 	const form = input.sent
-		? h`<form method="post" action="/verify" class="auth-form" data-busy-label="Signing in…"><input type="hidden" name="email" value="${email}"><div class="auth-sent" id="code-sent"><span class="auth-sent-icon" aria-hidden="true">${icon("mail")}</span><span class="auth-sent-text">Sent to <strong class="auth-sent-email">${email || "your email"}</strong></span><a class="auth-change" href="/login">Use a different email</a></div><div class="field"><label class="label" for="code">Six-digit code</label><div class="otp"${input.error ? raw(" data-invalid") : ""} data-otp><input class="otp-input" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" title="Enter the six-digit code" aria-describedby="${describedBy("code-sent code-hint")}"${invalid} autofocus>${slots}</div><p class="hint" id="code-hint">Paste it or type it in. Check spam if it has not arrived.</p></div>${authSubmit("Sign in")}</form>`
+		? h`<form method="post" action="/verify" class="auth-form" data-busy-label="Signing in…"><input type="hidden" name="email" value="${email}"><div class="auth-sent" id="code-sent"><span class="auth-sent-text">Sent to <strong class="auth-sent-email">${email || "your email"}</strong></span><a class="auth-change" href="/login">Use a different email</a></div><div class="field"><label class="label" for="code">Six-digit code</label><div class="otp"${input.error ? raw(" data-invalid") : ""} data-otp><input class="otp-input" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" title="Enter the six-digit code" aria-describedby="${describedBy("code-sent code-hint")}"${invalid} autofocus>${slots}</div><p class="hint" id="code-hint">Paste it or type it in. Check spam if it has not arrived.</p></div>${authSubmit("Sign in")}</form>`
 		: h`<form method="post" action="/login" class="auth-form" data-busy-label="Sending code…"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" value="${email}" required autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="you@example.com"${input.error ? raw(' aria-describedby="auth-error"') : ""}${invalid} autofocus></div>${authSubmit("Send code")}</form>`;
 
 	const content = h`<div class="auth-stack"><header class="auth-intro"><h1 id="auth-title">${input.sent ? h`Check your <span class="auth-accent">email</span>` : h`Sign in to <span class="auth-accent">Eryn</span>`}</h1><p class="auth-lede">${input.sent ? "Enter the code we sent to finish signing in." : "Login to manage your Eryn agents."}</p></header><section class="auth-card" aria-labelledby="auth-title">${error}${form}<p class="sr-only" id="auth-live" role="status" aria-live="polite"></p></section></div>${AUTH_SCRIPT}`;
@@ -275,6 +281,7 @@ export function loginPage(input: {
 		title: input.sent ? "Check your email" : "Sign in",
 		description: "Sign in to your Eryn console.",
 		content,
+		state: input.sent ? "code" : "email",
 	});
 }
 export interface ServerSummary {
