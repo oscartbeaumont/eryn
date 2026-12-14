@@ -116,26 +116,27 @@ function SectionHead(props: { label: string; title: string; children?: JSX.Eleme
 }
 
 /**
- * One note beside the phone. Below xl it stacks; at xl the name sits in its
- * own column so the body keeps a readable line length.
+ * One note beside the phone. Below xl the name and its tag share a line above
+ * the body, which keeps each row short enough to stay level with its reply; at
+ * xl the name sits in its own column so the body keeps a readable line length.
  */
 function Annotation(props: { note: Note }) {
 	return (
 		<div class="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 xl:grid-cols-[auto_13rem_minmax(0,1fr)] xl:gap-x-6">
 			<Mark class="mt-0.5">{props.note.mark}</Mark>
-			<div class="min-w-0">
+			<div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 xl:block">
 				<p class="text-[14px] font-semibold leading-[22px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
-				<p class={`mt-0.5 ${TAG}`}>{props.note.part}</p>
+				<p class={`xl:mt-0.5 ${TAG}`}>{props.note.part}</p>
 			</div>
-			<p class="col-start-2 mt-2 max-w-[52ch] text-[14px] leading-[22px] text-muted xl:col-start-3 xl:mt-0">
+			<p class="col-start-2 mt-1.5 max-w-[60ch] text-[14px] leading-[22px] text-pretty text-muted xl:col-start-3 xl:mt-0">
 				{props.note.body}
 			</p>
 		</div>
 	);
 }
 
-/** A mono note sized for the diagram's narrow chips. Not uppercased, so it fits at 360px. */
-const NOTE = "truncate font-mono text-[10px] leading-[14px] tracking-[0.02em] text-faint";
+/** A mono note sized for the diagram's narrow chips. Not uppercased, and it wraps rather than clips at 360px. */
+const NOTE = "font-mono text-[10px] leading-[14px] tracking-[0.02em] text-faint";
 
 interface Endpoint {
 	readonly name: string;
@@ -162,13 +163,13 @@ const WAYS_OUT: readonly Endpoint[] = [
 
 function EndpointChip(props: { endpoint: Endpoint }) {
 	return (
-		<li class="flex min-w-0 items-center gap-2.5 rounded-[10px] border border-line bg-canvas px-3 py-2.5">
+		<li class="flex min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas px-2.5 py-2.5 sm:gap-2.5 sm:px-3">
 			<span class="grid size-4 flex-none place-items-center">{props.endpoint.icon()}</span>
 			<span class="min-w-0">
 				<span class="block truncate text-[13px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">
 					{props.endpoint.name}
 				</span>
-				{props.endpoint.note ? <span class={`block ${NOTE}`}>{props.endpoint.note}</span> : null}
+				{props.endpoint.note ? <span class={`block text-pretty ${NOTE}`}>{props.endpoint.note}</span> : null}
 			</span>
 		</li>
 	);
@@ -192,7 +193,7 @@ function Stem(props: { children: string }) {
 		<div class="relative flex flex-col items-center">
 			<span class="h-5 w-px bg-linear-to-b from-line-strong to-brand/70" />
 			<Icon class="-mt-[7px] size-3 text-brand" name="chevron-down" />
-			<span class={`absolute top-1/2 left-[calc(50%+14px)] -translate-y-1/2 ${NOTE}`}>{props.children}</span>
+			<span class={`absolute top-1/2 left-[calc(50%+14px)] -translate-y-1/2 whitespace-nowrap ${NOTE}`}>{props.children}</span>
 		</div>
 	);
 }
@@ -222,7 +223,7 @@ function FlowDiagram() {
 					{WAYS_IN.map((endpoint) => (
 						<EndpointChip endpoint={endpoint} />
 					))}
-					<li class="col-span-2 flex min-w-0 items-center gap-2.5 rounded-[10px] border border-dashed border-line-strong px-3 py-2">
+					<li class="col-span-2 flex min-w-0 items-center gap-2 rounded-[10px] border border-dashed border-line-strong px-2.5 py-2 sm:gap-2.5 sm:px-3">
 						<Icon class="size-4 flex-none text-faint" name="plus" />
 						<span class="min-w-0 text-[12.5px] leading-[1.4] text-muted">
 							And more
@@ -230,17 +231,17 @@ function FlowDiagram() {
 					</li>
 				</ul>
 
-				{/* The funnel: its ends sit over the centres of the two columns. */}
-				<div class="mx-[25%] h-3 rounded-b-[10px] border-x border-b border-line-strong" />
+				{/* The funnel: its ends sit over the centres of the two columns (25% less half the 8px gap, less half the 1px line). */}
+				<div class="mx-[calc(25%-2.5px)] h-3 rounded-b-[10px] border-x border-b border-line-strong" />
 				<Stem>starts an agent</Stem>
 
 				<div class="relative mt-1 rounded-[14px] border border-brand/50 bg-brand/[0.07] p-4 shadow-[0_0_40px_-12px_var(--color-brand)]">
 					<div class="flex items-center gap-3">
 						<img alt="" class="size-9 flex-none rounded-[10px] object-cover" height="36" src={BRAND.icon} width="36" />
 						<div class="min-w-0 flex-1">
-							<p class="flex items-baseline gap-2 text-[15px] font-semibold tracking-[-0.02em]">
+							<p class="flex min-w-0 items-baseline gap-2 text-[15px] font-semibold tracking-[-0.02em]">
 								eryn
-								<span class={`${TAG} truncate font-normal`}>OpenCode agent</span>
+								<span class={`${TAG} min-w-0 truncate font-normal`}>OpenCode agent</span>
 							</p>
 							<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">
 								Does the work, then replies in the conversation.
@@ -257,8 +258,8 @@ function FlowDiagram() {
 					<Stem>can use</Stem>
 				</div>
 				{/* The fan: the mirror of the funnel, with an arrowhead into each column. */}
-				<div class="mx-[25%] h-3 rounded-t-[10px] border-x border-t border-line-strong" />
-				<div class="-mt-1 mb-1 grid grid-cols-2 justify-items-center">
+				<div class="mx-[calc(25%-2.5px)] h-3 rounded-t-[10px] border-x border-t border-line-strong" />
+				<div class="-mt-1 mb-1 grid grid-cols-2 justify-items-center gap-2">
 					<Icon class="size-3 text-line-strong" name="chevron-down" />
 					<Icon class="size-3 text-line-strong" name="chevron-down" />
 				</div>
@@ -340,7 +341,7 @@ function InferenceStep() {
 			<ul aria-label="AI providers" class="flex flex-wrap gap-1.5">
 				{PROVIDERS.map((provider, index) => (
 					<li
-						class={`inline-flex h-8 items-center gap-2 rounded-full border bg-panel px-3 text-[12.5px] ${
+						class={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full border bg-panel px-3 text-[12.5px] ${
 							index === 0 ? "border-brand/60" : "border-line"
 						}`}
 					>
@@ -385,10 +386,29 @@ function HelloStep() {
 	);
 }
 
-/** The evening of texts. Each reply carries the mark of its note. */
+/**
+ * One reply in the phone and the mark of its note. The marks sit in a fixed
+ * rail down the right edge of the thread, so they form one column whatever
+ * the bubble's width; a short dashed leader runs from the bubble to its mark
+ * so each still reads as an annotation of that reply.
+ */
+function Reply(props: { mark: string; children: JSX.Element }) {
+	return (
+		<div class="grid grid-cols-[minmax(0,1fr)_18px] items-end gap-x-1.5">
+			<div class="flex min-w-0 items-end">
+				{props.children}
+				<span class="mb-[12.5px] ml-1 h-0 min-w-2 flex-1 border-t border-dashed border-brand/35" />
+			</div>
+			<Mark class="mb-1">{props.mark}</Mark>
+		</div>
+	);
+}
+
+/** The evening of texts. Each reply carries the mark of its note in the rail. */
 function PhoneWindow() {
-	const sent = "ml-auto max-w-[78%] rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-white";
-	const received = "max-w-[82%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2";
+	// Sent bubbles stop at the rail (18px mark + 6px gap), so the rail is its own lane.
+	const sent = "mr-6 ml-auto max-w-[84%] rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-pretty text-white";
+	const received = "max-w-[88%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2 text-pretty";
 
 	return (
 		<div
@@ -403,44 +423,39 @@ function PhoneWindow() {
 				<div class="flex flex-col gap-1.5 p-3.5 text-[13px] leading-[1.4]">
 					<span class="mb-1 text-center text-[10px] text-faint">iMessage · Today 6:42 PM</span>
 					<p class={sent}>when does the farmers market open saturday?</p>
-					<div class="flex items-end gap-1.5">
+					<Reply mark={NOTES.lookup.mark}>
 						<p class={received}>8am at the plaza, until 1pm.</p>
-						<Mark class="mb-1">{NOTES.lookup.mark}</Mark>
-					</div>
+					</Reply>
 
 					<p class={`mt-2 ${sent}`}>am I free then?</p>
-					<div class="flex items-end gap-1.5">
+					<Reply mark={NOTES.apps.mark}>
 						<p class={received}>Until brunch with Sam at 11.</p>
-						<Mark class="mb-1">{NOTES.apps.mark}</Mark>
-					</div>
+					</Reply>
 
 					<p class={`mt-2 ${sent}`}>email Sam I'll be 15 min late</p>
-					<div class="flex items-end gap-1.5">
-						<div class="max-w-[86%] rounded-[16px] rounded-bl-[5px] border border-line bg-canvas p-3">
+					<Reply mark={NOTES.rules.mark}>
+						<div class="min-w-0 rounded-[16px] rounded-bl-[5px] border border-line bg-canvas p-2.5">
 							<p class="flex items-center gap-1.5 text-[12.5px] font-semibold">
 								<Icon class="size-3.5 flex-none text-warning" name="shield" />
 								Send an email to Sam?
 							</p>
-							<div class="mt-2.5 flex flex-wrap gap-1.5 text-[11.5px] font-medium">
-								<span class="rounded-md bg-success/20 px-2 py-1 text-success">Allow once</span>
+							<div class="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-medium">
+								<span class="rounded-md bg-success/20 px-2 py-1 whitespace-nowrap text-success">Allow once</span>
 								<span class="rounded-md bg-raised px-2 py-1">Always</span>
 								<span class="rounded-md bg-raised px-2 py-1 text-[#f08b83]">Block</span>
 							</div>
 						</div>
-						<Mark class="mb-1">{NOTES.rules.mark}</Mark>
-					</div>
+					</Reply>
 
 					<p class={`mt-2 ${sent}`}>add tomatoes to the shopping list</p>
-					<div class="flex items-end gap-1.5">
+					<Reply mark={NOTES.memory.mark}>
 						<p class={received}>Added. That's 6 things on the list.</p>
-						<Mark class="mb-1">{NOTES.memory.mark}</Mark>
-					</div>
+					</Reply>
 
 					<p class={`mt-2 ${sent}`}>did the video on my desktop finish exporting?</p>
-					<div class="flex items-end gap-1.5">
+					<Reply mark={NOTES.computer.mark}>
 						<p class={received}>Yes, 4 minutes ago. It's in your Movies folder.</p>
-						<Mark class="mb-1">{NOTES.computer.mark}</Mark>
-					</div>
+					</Reply>
 				</div>
 			</div>
 		</div>
@@ -511,15 +526,16 @@ export function ThreadLanding() {
 							{/*
 							 * At lg the notes stretch to the phone's height and split it into
 							 * five equal rows, starting below the phone's header, so each note
-							 * sits roughly level with the reply it marks.
+							 * sits roughly level with the reply it marks. A row that needs more
+							 * room grows rather than overflowing into the next.
 							 */}
 							<figcaption class="mx-auto w-full min-w-0 max-w-[36rem] lg:mx-0 lg:flex lg:max-w-none lg:flex-col lg:pt-36">
 								<span class="sr-only">
 									An iMessage conversation with eryn. Each numbered note explains what eryn did in that reply.
 								</span>
-								<ol class="divide-y divide-line border-y border-line lg:grid lg:flex-1 lg:grid-rows-5">
+								<ol class="divide-y divide-line border-y border-line lg:grid lg:flex-1 lg:grid-rows-[repeat(5,1fr)]">
 									{EVENING_NOTES.map((note) => (
-										<li class="flex items-center py-5">
+										<li class="flex items-center py-5 lg:py-3 xl:py-5">
 											<Annotation note={note} />
 										</li>
 									))}
