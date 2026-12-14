@@ -398,10 +398,6 @@
 	opacity: 0;
 }
 
-.flow-toggle {
-	display: none;
-}
-
 @media (prefers-reduced-motion: no-preference) {
 	/* The hero, once on load. */
 	.enter {
@@ -481,11 +477,6 @@
 		--start: 2s;
 	}
 
-	/* The script wires the button, so it only shows when scripts run. */
-	.js .flow-toggle {
-		display: inline-flex;
-	}
-
 	.flow .flow-in {
 		animation: flow-chip calc(var(--p) * 4) linear calc(var(--start) + var(--p) * var(--n)) infinite both;
 	}
@@ -526,13 +517,8 @@
 		animation: flow-fan-left calc(var(--p) * 2) linear calc(var(--start) + var(--p)) infinite both;
 	}
 
-	.flow[data-paused] *,
+	/* No manual pause now, so keep the loop still while the hero is off screen. */
 	.flow[data-offscreen] * {
 		animation-play-state: paused !important;
 	}
-}
-
-.flow[data-paused] .flow-pause,
-.flow:not([data-paused]) .flow-play {
-	display: none;
 }

@@ -8,10 +8,10 @@
  * it, or without `IntersectionObserver`, everything is simply shown.
  *
  * `motionScript` runs at the end of the body. It reveals each
- * `[data-reveal]` once it scrolls into view, pauses the hero loop while the
- * hero is off screen, and wires the loop's pause button. The click is
- * delegated and new nodes are picked up as they appear, so a client render
- * that replaces the server's markup (as dev's hot reload does) still works.
+ * `[data-reveal]` once it scrolls into view and pauses the hero loop while
+ * the hero is off screen. The scan is delegated and new nodes are picked up
+ * as they appear, so a client render that replaces the server's markup (as
+ * dev's hot reload does) still works.
  */
 
 export function motionHeadScript(): string {
@@ -46,10 +46,5 @@ export function motionScript(): string {
   }
   scan();
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
-  document.addEventListener("click", function (event) {
-    var toggle = event.target && event.target.closest ? event.target.closest("[data-flow-toggle]") : null;
-    var flow = toggle && toggle.closest("[data-flow]");
-    if (flow) flow.toggleAttribute("data-paused");
-  });
 })();`;
 }

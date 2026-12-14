@@ -252,8 +252,8 @@ function Stem(props: { children: string; path: string; enter: number }) {
  * section below owns the how-to; this only shows the shape.
  *
  * On load it builds itself top to bottom; then it loops, carrying one message
- * at a time from a connection, through the agent, out to a tool. The loop has
- * a pause button (it runs longer than five seconds) and stops off screen.
+ * at a time from a connection, through the agent, out to a tool. It stops off
+ * screen, and the loop only runs when reduced motion is not requested.
  */
 function FlowDiagram() {
 	return (
@@ -263,20 +263,6 @@ function FlowDiagram() {
 				other agents through MCP. Each one starts an agent that can use your apps through MCP, OpenCode plugins, a
 				computer you've paired, and its own files.
 			</p>
-			<button
-				class="flow-toggle absolute top-[19.5px] right-3 z-10 h-6 items-center rounded-md px-2 font-mono text-[10px] uppercase tracking-[0.12em] text-faint transition-colors hover:bg-raised hover:text-ink sm:top-[23.5px] sm:right-4"
-				data-flow-toggle
-				type="button"
-			>
-				<span class="flow-pause inline-flex items-center gap-1.5">
-					<Icon class="size-3" name="pause" />
-					Pause<span class="sr-only"> animation</span>
-				</span>
-				<span class="flow-play inline-flex items-center gap-1.5">
-					<Icon class="size-3" name="play" />
-					Play<span class="sr-only"> animation</span>
-				</span>
-			</button>
 			<div
 				aria-hidden="true"
 				class="rounded-[18px] border border-line-strong bg-panel p-4 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] sm:p-5"
@@ -684,7 +670,7 @@ export function ThreadLanding() {
 
 				<section class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28" id="setup">
 					<SectionHead label="Setup" title="Get your agent up and running.">
-						Login your email and link your existing tools and subscriptions
+						Log in with your email and link your existing tools and subscriptions
 					</SectionHead>
 					<ol class="mt-10 grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_auto]">
 						<ConnectorStep />
