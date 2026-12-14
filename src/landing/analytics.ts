@@ -13,6 +13,14 @@
 
 import { POSTHOG_PROJECT_TOKEN, POSTHOG_PROXY_PATH } from "../public";
 
+/**
+ * Request headers that carry the visitor's session or credentials. The
+ * session cookie reaches this path because it shares the app's origin; it
+ * must never leave the Worker. The client IP headers are forwarded on purpose
+ * so PostHog can geolocate the visitor.
+ */
+const PRIVATE_HEADERS = ["cookie", "authorization"];
+
 /** Whether this request belongs to the PostHog proxy. */
 export function isPostHogRequest(pathname: string): boolean {
 	return pathname === POSTHOG_PROXY_PATH || pathname.startsWith(`${POSTHOG_PROXY_PATH}/`);
@@ -29,6 +37,7 @@ export async function posthogProxy(request: Request, url: URL): Promise<Response
 
 	const headers = new Headers(request.headers);
 	headers.set("host", hostname);
+	for (const name of PRIVATE_HEADERS) headers.delete(name);
 	// Let the runtime negotiate compression rather than forwarding the
 	// browser's encoding for a body it may re-encode.
 	headers.set("accept-encoding", "");
