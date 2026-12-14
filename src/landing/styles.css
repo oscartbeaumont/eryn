@@ -82,7 +82,10 @@
 	html[data-v="2"] .variant[data-v="2"],
 	html[data-v="3"] .variant[data-v="3"],
 	html[data-v="4"] .variant[data-v="4"],
-	html[data-v="5"] .variant[data-v="5"] {
+	html[data-v="5"] .variant[data-v="5"],
+	html[data-v="6"] .variant[data-v="6"],
+	html[data-v="7"] .variant[data-v="7"],
+	html[data-v="8"] .variant[data-v="8"] {
 		display: block;
 	}
 
@@ -154,7 +157,10 @@ html[data-v="1"] [data-set-v="1"],
 html[data-v="2"] [data-set-v="2"],
 html[data-v="3"] [data-set-v="3"],
 html[data-v="4"] [data-set-v="4"],
-html[data-v="5"] [data-set-v="5"] {
+html[data-v="5"] [data-set-v="5"],
+html[data-v="6"] [data-set-v="6"],
+html[data-v="7"] [data-set-v="7"],
+html[data-v="8"] [data-set-v="8"] {
 	background: var(--color-accent);
 	color: var(--color-accent-ink);
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
