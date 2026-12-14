@@ -912,8 +912,19 @@ code { font-family: var(--font-mono); font-size: 11px; }
 	mask-image: radial-gradient(ellipse 70% 80% at 50% 0%, #000 30%, transparent 100%);
 }
 .auth-head {
+	position: sticky;
+	top: 0;
+	z-index: 40;
+	border-bottom: 1px solid var(--line);
+	background: rgba(16, 16, 15, 0.9);
+	-webkit-backdrop-filter: blur(12px);
+	backdrop-filter: blur(12px);
+}
+.auth-head-inner {
 	display: flex;
 	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
 	width: 100%;
 	max-width: 1280px;
 	height: 56px;
@@ -1149,7 +1160,7 @@ code { font-family: var(--font-mono); font-size: 11px; }
 .auth-foot a:hover { color: var(--ink); }
 
 @media (max-width: 640px) {
-	.auth-head { height: 52px; padding: 0 16px; }
+	.auth-head-inner { height: 56px; padding: 0 20px; }
 	.auth-main { place-items: start center; padding: 28px 16px 48px; }
 	.auth-stack { gap: 22px; }
 	.auth-card { padding: 18px; border-radius: 12px; }

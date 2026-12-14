@@ -77,7 +77,7 @@ export function Footer(props: { class?: string; link?: string; width?: string })
 	return (
 		<footer class={props.class}>
 			<div
-				class={`mx-auto flex w-full flex-col-reverse items-center gap-5 px-6 pt-10 pb-28 text-[12.5px] sm:flex-row sm:justify-between sm:px-8 sm:pt-7 ${props.width ?? "max-w-[1200px]"}`}
+				class={`mx-auto flex w-full flex-col-reverse items-center gap-5 px-6 pt-10 pb-10 text-[12.5px] sm:flex-row sm:justify-between sm:px-8 sm:pt-7 ${props.width ?? "max-w-[1200px]"}`}
 			>
 				<p>
 					Created by{" "}

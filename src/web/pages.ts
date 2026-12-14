@@ -192,7 +192,7 @@ export function appShell(input: AppShellInput): Response {
 const AUTH_JS_FLAG = '<script>document.documentElement.classList.add("js");</script>';
 
 function authShell(input: { content: Markup; title: string; description?: string }): Response {
-	const body = h`${raw(AUTH_JS_FLAG)}<div class="auth-body"><div class="auth-backdrop" aria-hidden="true"></div><header class="auth-head">${brand()}</header><main class="auth-main" id="main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
+	const body = h`${raw(AUTH_JS_FLAG)}<div class="auth-body"><div class="auth-backdrop" aria-hidden="true"></div><header class="auth-head"><div class="auth-head-inner">${brand()}</div></header><main class="auth-main" id="main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
 
 	return html(
 		page({

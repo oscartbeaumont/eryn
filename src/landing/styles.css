@@ -57,6 +57,18 @@
 	}
 }
 
+/*
+ * The hero's numbered callouts. A digit's font box is taller than its ink, so
+ * trim the line box to the cap height before the circle centres it; otherwise
+ * the number sits visibly high inside the ring.
+ */
+.mark-glyph {
+	display: block;
+	line-height: 1;
+	text-box-trim: trim-both;
+	text-box-edge: cap alphabetic;
+}
+
 /* The drafting grid on the hero backdrop, as a first-class utility. */
 @utility bp-grid {
 	background-image:

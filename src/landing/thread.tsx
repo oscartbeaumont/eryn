@@ -98,9 +98,9 @@ function Label(props: { children: JSX.Element; class?: string; tone?: string }) 
 function Mark(props: { children: string; class?: string }) {
 	return (
 		<span
-			class={`inline-grid size-[18px] flex-none place-items-center rounded-full border border-brand/60 bg-canvas font-mono text-[10px] leading-none text-brand ${props.class ?? ""}`}
+			class={`inline-grid size-[18px] flex-none place-items-center rounded-full border border-brand/60 bg-canvas font-mono text-[10px] text-brand ${props.class ?? ""}`}
 		>
-			{props.children}
+			<span class="mark-glyph">{props.children}</span>
 		</span>
 	);
 }
