@@ -9,9 +9,9 @@ import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
  * Thread, rebuilt around setup. The page follows one person from an empty
  * chat to an agent that does things, and each fact has one home:
  *
- * - Hero: the promise, and that it is open source and built on OpenCode. The
- *   visual is the payoff: a group chat handed to eryn that comes back as a
- *   plan, in a chat it was added to weeks ago.
+ * - Hero: the promise, built on OpenCode. The
+ *   visual is the map: the ways in (chat apps, webhooks, MCP triggers and
+ *   more) funnel into one OpenCode agent, which fans out to what it can use.
  * - Setup: the three steps. Step 1 owns the chat apps (and that it is one
  *   agent in both), step 2 owns providers, model choice and billing, step 3
  *   owns the first reply.
@@ -134,129 +134,146 @@ function Annotation(props: { note: Note }) {
 	);
 }
 
-/** Someone in the hero's group chat. eryn's own avatar is its brand mark. */
-function Person(props: { initial: string; name: string; children: JSX.Element }) {
+/** A mono note sized for the diagram's narrow chips. Not uppercased, so it fits at 360px. */
+const NOTE = "truncate font-mono text-[10px] leading-[14px] tracking-[0.02em] text-faint";
+
+interface Endpoint {
+	readonly name: string;
+	/** A small technical note, only where it helps. */
+	readonly note?: string;
+	readonly icon: () => JSX.Element;
+}
+
+/** The ways a message reaches the agent. The last chip says the list is open. */
+const WAYS_IN: readonly Endpoint[] = [
+	{ name: "Discord", note: "@mention", icon: () => <BrandIcon class="size-4 text-discord" name="discord" /> },
+	{ name: "iMessage", note: "via SendBlue", icon: () => <BrandIcon class="size-4 text-success" name="imessage" /> },
+	{ name: "Webhook", note: "secret URL", icon: () => <Icon class="size-4 text-muted" name="bolt" /> },
+	{ name: "MCP trigger", note: "agent → agent", icon: () => <BrandIcon class="size-4 text-muted" name="mcp" /> },
+];
+
+/** What the agent can reach for once a turn starts. */
+const WAYS_OUT: readonly Endpoint[] = [
+	{ name: "Your apps", note: "MCP servers", icon: () => <BrandIcon class="size-4 text-muted" name="mcp" /> },
+	{ name: "Plugins", note: "OpenCode plugins", icon: () => <Icon class="size-4 text-muted" name="puzzle" /> },
+	{ name: "Your computer", note: "paired, opt-in", icon: () => <Icon class="size-4 text-muted" name="terminal" /> },
+	{ name: "Its own files", note: "workspace", icon: () => <Icon class="size-4 text-muted" name="file" /> },
+];
+
+function EndpointChip(props: { endpoint: Endpoint }) {
 	return (
-		<div class="flex items-start gap-2.5">
-			<span class="grid size-7 flex-none place-items-center rounded-full bg-raised text-[11px] font-semibold text-muted">
-				{props.initial}
+		<li class="flex min-w-0 items-center gap-2.5 rounded-[10px] border border-line bg-canvas px-3 py-2.5">
+			<span class="grid size-4 flex-none place-items-center">{props.endpoint.icon()}</span>
+			<span class="min-w-0">
+				<span class="block truncate text-[13px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">
+					{props.endpoint.name}
+				</span>
+				{props.endpoint.note ? <span class={`block ${NOTE}`}>{props.endpoint.note}</span> : null}
 			</span>
-			<div class="min-w-0">
-				<p class="text-[12px] font-semibold leading-[16px] tracking-[-0.01em] text-muted">{props.name}</p>
-				<p class="mt-0.5 text-[13px] leading-[1.45] text-ink">{props.children}</p>
-			</div>
+		</li>
+	);
+}
+
+/** A group heading inside the diagram: `In` or `Out`, and what it means. */
+function FlowHead(props: { mark: string; children: string }) {
+	return (
+		<div class="mb-2.5 flex items-baseline justify-between gap-3">
+			<Label class="text-brand">{props.mark}</Label>
+			<span class="truncate text-[12px] text-faint">{props.children}</span>
 		</div>
 	);
 }
 
-/** What eryn did between being asked and answering, done in order. */
-const TRAIL: readonly string[] = [
-	"Read 42 messages in this chat",
-	"Compared flights for all three of you",
-	"Found a place to stay that fits everyone",
-];
+/**
+ * The vertical stem between a group and the agent, with a short note on the
+ * side saying what travels along it. The arrowhead points down.
+ */
+function Stem(props: { children: string }) {
+	return (
+		<div class="relative flex flex-col items-center">
+			<span class="h-5 w-px bg-linear-to-b from-line-strong to-brand/70" />
+			<Icon class="-mt-[7px] size-3 text-brand" name="chevron-down" />
+			<span class={`absolute top-1/2 left-[calc(50%+14px)] -translate-y-1/2 ${NOTE}`}>{props.children}</span>
+		</div>
+	);
+}
 
 /**
- * The hero object: a group chat where a long back-and-forth gets handed to
- * eryn and comes back as a plan. It shows the payoff, the work it did on the
- * way, and a header that says eryn joined weeks ago, so it reads as set up
- * once rather than set up now. The setup section below shows how.
+ * The hero object: a map of the product. Ways in funnel into one OpenCode
+ * agent, and the agent fans out to what it can use. It reads top to bottom at
+ * every width, because the hero column is too narrow for three readable
+ * columns. Both groups are two columns wide, and the brackets end over each
+ * column's centre, so the funnel and the fan line up with the chips. The setup
+ * section below owns the how-to; this only shows the shape.
  */
-function PlanLanding() {
+function FlowDiagram() {
 	return (
 		<div class="w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]">
 			<p class="sr-only">
-				Example: in a group chat planning a weekend away, Maya and Jonah can't agree on flights, so you ask eryn to turn
-				the conversation into a plan. eryn reads the chat, compares flights, finds somewhere to stay, and replies with
-				the plan as a file.
+				How eryn works: messages come in from Discord, iMessage through SendBlue, webhooks, MCP triggers from other
+				agents, and anything else that can send a webhook. Each one starts a turn for one OpenCode agent, which can
+				use your apps through MCP servers, OpenCode plugins, a computer you have paired, and its own workspace files.
 			</p>
 			<div
 				aria-hidden="true"
-				class="overflow-hidden rounded-[18px] border border-line-strong bg-panel shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)]"
+				class="rounded-[18px] border border-line-strong bg-panel p-4 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] sm:p-5"
 			>
-				<div class="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
-					<div class="min-w-0 flex-1">
-						<p class="truncate text-[13.5px] font-semibold tracking-[-0.02em]">Weekend away</p>
-						<p class="truncate text-[11.5px] text-faint">You, Maya, Jonah and eryn</p>
-					</div>
-					<span class="flex-none text-[11.5px] text-faint max-sm:hidden">eryn added 6 weeks ago</span>
-				</div>
+				<FlowHead mark="In">Where messages come from</FlowHead>
+				<ul class="grid grid-cols-2 gap-2">
+					{WAYS_IN.map((endpoint) => (
+						<EndpointChip endpoint={endpoint} />
+					))}
+					<li class="col-span-2 flex min-w-0 items-center gap-2.5 rounded-[10px] border border-dashed border-line-strong px-3 py-2">
+						<Icon class="size-4 flex-none text-faint" name="plus" />
+						<span class="min-w-0 text-[12.5px] leading-[1.4] text-muted">
+							And more: anything that can send a webhook
+						</span>
+					</li>
+				</ul>
 
-				<div class="flex flex-col gap-4 px-4 pt-5 pb-4 sm:px-5">
-					<Person initial="M" name="Maya">
-						so are we flying friday or saturday??
-					</Person>
-					<Person initial="J" name="Jonah">
-						no idea, it's somewhere in the last 40 messages
-					</Person>
-					<Person initial="Y" name="You">
-						<span class="text-brand">@eryn</span> can you turn this chat into an actual plan?
-					</Person>
+				{/* The funnel: its ends sit over the centres of the two columns. */}
+				<div class="mx-[25%] h-3 rounded-b-[10px] border-x border-b border-line-strong" />
+				<Stem>starts a turn</Stem>
 
-					<div class="flex items-start gap-2.5">
-						<img alt="" class="size-7 flex-none rounded-full object-cover" height="28" src={BRAND.icon} width="28" />
+				<div class="relative mt-1 rounded-[14px] border border-brand/50 bg-brand/[0.07] p-4 shadow-[0_0_40px_-12px_var(--color-brand)]">
+					<div class="flex items-center gap-3">
+						<img alt="" class="size-9 flex-none rounded-[10px] object-cover" height="36" src={BRAND.icon} width="36" />
 						<div class="min-w-0 flex-1">
-							<p class="flex items-center gap-2 text-[12px] font-semibold leading-[16px] tracking-[-0.01em]">
+							<p class="flex items-baseline gap-2 text-[15px] font-semibold tracking-[-0.02em]">
 								eryn
-								<span class={`${TAG} font-normal`}>agent</span>
+								<span class={`${TAG} truncate font-normal`}>OpenCode agent</span>
 							</p>
-
-							<ol class="mt-2 grid gap-1.5 border-l border-line pl-3 text-[12px] leading-[1.45] text-muted">
-								{TRAIL.map((step) => (
-									<li class="flex items-start gap-2">
-										<Icon class="mt-px size-3.5 flex-none text-faint" name="check" />
-										<span class="min-w-0">{step}</span>
-									</li>
-								))}
-							</ol>
-
-							<p class="mt-3 text-[13px] leading-[1.45] text-ink">
-								Here's the plan. Friday works for everyone, and it's the cheapest day to fly.
+							<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">
+								One agent. It does the work and replies in the conversation.
 							</p>
-
-							<div class="mt-2.5 rounded-[12px] border border-brand/45 bg-canvas p-3">
-								<div class="flex items-center gap-2.5">
-									<span class="grid size-8 flex-none place-items-center rounded-[9px] border border-brand/30 bg-brand/10 text-brand">
-										<Icon class="size-4" name="file" />
-									</span>
-									<div class="min-w-0 flex-1">
-										<p class="truncate text-[13px] font-semibold tracking-[-0.01em]">weekend-plan.md</p>
-										<p class="truncate text-[11.5px] text-faint">Flights, where to stay, 3 days</p>
-									</div>
-								</div>
-								<ul class="mt-3 grid gap-1 border-t border-line pt-3 text-[12px] leading-[1.45] text-muted">
-									<li class="flex gap-3">
-										<span class={`w-8 flex-none pt-px ${TAG}`}>Fri</span>
-										<span class="min-w-0">Evening flight out, check in by 10</span>
-									</li>
-									<li class="flex gap-3">
-										<span class={`w-8 flex-none pt-px ${TAG}`}>Sat</span>
-										<span class="min-w-0">Old town, then the dinner Maya found</span>
-									</li>
-									<li class="flex gap-3">
-										<span class={`w-8 flex-none pt-px ${TAG}`}>Sun</span>
-										<span class="min-w-0">Late checkout, home by 8</span>
-									</li>
-								</ul>
-							</div>
 						</div>
+						<span class="relative flex size-2 flex-none max-[380px]:hidden">
+							<span class="absolute inset-0 rounded-full bg-brand/60 motion-safe:animate-ping" />
+							<span class="relative size-2 rounded-full bg-brand" />
+						</span>
 					</div>
 				</div>
 
-				<div class="flex items-center gap-2 border-t border-line px-4 py-2.5 text-[11.5px] text-faint sm:px-5">
-					<span class="inline-flex gap-0.5">
-						<span class="size-1 rounded-full bg-faint motion-safe:animate-pulse" />
-						<span class="size-1 rounded-full bg-faint motion-safe:animate-pulse [animation-delay:150ms]" />
-						<span class="size-1 rounded-full bg-faint motion-safe:animate-pulse [animation-delay:300ms]" />
-					</span>
-					Maya is typing
+				<div class="mt-1">
+					<Stem>uses</Stem>
 				</div>
+				{/* The fan: the mirror of the funnel, with an arrowhead into each column. */}
+				<div class="mx-[25%] h-3 rounded-t-[10px] border-x border-t border-line-strong" />
+				<div class="-mt-1 mb-1 grid grid-cols-2 justify-items-center">
+					<Icon class="size-3 text-line-strong" name="chevron-down" />
+					<Icon class="size-3 text-line-strong" name="chevron-down" />
+				</div>
+
+				<FlowHead mark="Out">What it can use</FlowHead>
+				<ul class="grid grid-cols-2 gap-2">
+					{WAYS_OUT.map((endpoint) => (
+						<EndpointChip endpoint={endpoint} />
+					))}
+				</ul>
 			</div>
 		</div>
 	);
 }
-
-/** One setup step: what to do in words, then what it looks like. */
 /**
  * One setup step: what to do in words, then what it looks like. At lg the
  * cards share two subgrid rows, so the dividers line up across all three and
@@ -472,7 +489,7 @@ export function ThreadLanding() {
 							</div>
 						</div>
 
-						<PlanLanding />
+						<FlowDiagram />
 					</div>
 				</section>
 
