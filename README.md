@@ -661,6 +661,8 @@ installs.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/oscartbeaumont/eryn)
 
+For a step-by-step walkthrough, see [SELF_HOSTING.md](SELF_HOSTING.md).
+
 The deploy button forks the repository, creates the Worker, its five Durable
 Objects, the artifact bucket, and the Worker Loader, and publishes the result.
 

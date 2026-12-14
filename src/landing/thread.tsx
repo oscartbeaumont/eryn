@@ -1,92 +1,83 @@
 import type { JSX } from "@solidjs/web";
 
 import { BRAND } from "../public";
-import { CONSOLE, DEPLOY, REPOSITORY, STEPS, TAGLINE } from "./content";
+import { CONSOLE, DEPLOY, REPOSITORY, TAGLINE } from "./content";
 import { BrandIcon, Icon } from "./icons";
-import type { IconName } from "./icons";
 import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
 
 /**
- * Thread. The page makes one argument, and each fact has one home:
+ * Thread, rebuilt around setup. The page follows one person from an empty
+ * chat to an agent that does things, and each fact has one home:
  *
- * - Hero: the promise, and the agent card, which owns the structure (Discord
- *   and iMessage, OpenCode, your model, tools and rules) and where it runs.
- * - How it works: one Discord request, annotated. It owns identity, tool
- *   calls, rules and the approval answers.
- * - Away from the desk: an iMessage exchange that shows only what the thread
- *   could not: paired machines, personal tools and the workspace.
- * - Setting up: the console checklist, as things to do.
- * - Start: actions only. Hosting is explained once, in the agent card.
+ * - Hero: the promise, and that it is open source and built on OpenCode. The
+ *   visual is an empty conversation, waiting for its first message.
+ * - Setup: the three steps. Step 1 owns the chat apps (and that it is one
+ *   agent in both), step 2 owns providers, model choice and billing, step 3
+ *   owns the first reply.
+ * - Once it's running: one annotated iMessage evening. It owns looking things
+ *   up, connected apps, rules and approvals, memory and paired computers.
+ * - Start: hosted or self-hosted. It owns where it runs, the Cloudflare parts
+ *   and the self-hosting guide.
  *
- * Notes lead in plain language with the technical name second. One violet
- * accent, used for the marks and the agent node.
+ * Plain language leads; technical names appear only as small mono tags. The
+ * `brand` token is the only accent.
  */
+
+const SELF_HOSTING = `${REPOSITORY}/blob/main/SELF_HOSTING.md`;
+
+const LEDE = "Set it up once in a chat app you already use. After that, you just send it a message.";
 
 interface Note {
 	readonly mark: string;
-	/** What is happening, in plain language. */
+	/** What it does, in plain language. */
 	readonly plain: string;
 	/** The name of the part doing it, for technical readers. */
 	readonly part: string;
 	readonly body: string;
 }
 
-/** The hero's one-line promise. The agent card beside it carries the specifics. */
-const LEDE = "Ask it the way you'd ask a teammate. It looks things up, does the work, and replies where you asked.";
-
 const NOTES = {
-	gateway: {
+	lookup: {
 		mark: "1",
-		plain: "It knows who's asking",
-		part: "gateway",
-		body: "Anyone can mention @eryn. maya's Discord role decides what the agent may do on maya's behalf.",
+		plain: "It looks things up",
+		part: "the web",
+		body: "When a question needs something it doesn't know, it looks it up instead of guessing.",
 	},
-	server: {
+	apps: {
 		mark: "2",
-		plain: "It works in the open",
-		part: "server · MCP",
-		body: "OpenCode reads the commits and issues through GitHub and Linear, then answers with what it found.",
+		plain: "It uses your apps",
+		part: "connected apps · MCP",
+		body: "Connect the apps you rely on, like your calendar. Some sign in as you, so it sees your calendar and no one else's.",
 	},
 	rules: {
 		mark: "3",
-		plain: "It checks your rules",
-		part: "opencode · permission rules",
-		body: "Reading commits is allowed. Your rules say posting to another channel needs a yes, so the agent stops and asks.",
+		plain: "It asks before it acts",
+		part: "your rules",
+		body: "You decide who may talk to it and what needs your OK. Anything your rules say to ask about waits for a yes, and only the person who asked can give it.",
 	},
-	approval: {
+	memory: {
 		mark: "4",
-		plain: "Only the person who asked can answer",
-		part: "approval",
-		body: "Allow once lets it through this time. Always stops the question for the rest of the session. Block stops it, and the agent is told no.",
-	},
-	machines: {
-		mark: "5",
-		plain: "Your own computer can help",
-		part: "machines",
-		body: "Pair a computer running OpenCode with Eryn's plugin and the agent can hand it work. It only takes work from servers you allow, and you can revoke its access at any time.",
-	},
-	personal: {
-		mark: "6",
-		plain: "Some tools are just yours",
-		part: "personal MCP",
-		body: "Shared tools, like GitHub in #eng, work for everyone. Personal ones sign in as whoever is talking, so this is maya's own calendar.",
-	},
-	workspace: {
-		mark: "7",
 		plain: "It remembers",
 		part: "workspace",
-		body: "Each conversation has its own OpenCode project. Files, notes and skills stay there between chats, so tomorrow's note is waiting tomorrow.",
+		body: "Each conversation keeps its own notes and files, so the list is still there next week.",
+	},
+	computer: {
+		mark: "5",
+		plain: "It can use your computer",
+		part: "paired computer",
+		body: "Pair your own computer and it can run things there. It's opt-in, and you can revoke its access at any time.",
 	},
 } as const satisfies Record<string, Note>;
 
-const THREAD_NOTES: readonly Note[] = [NOTES.gateway, NOTES.server, NOTES.rules, NOTES.approval];
-const PHONE_NOTES: readonly Note[] = [NOTES.machines, NOTES.personal, NOTES.workspace];
+const EVENING_NOTES: readonly Note[] = [NOTES.lookup, NOTES.apps, NOTES.rules, NOTES.memory, NOTES.computer];
 
-/** What the agent is built from, under the agent node in the hero card. */
-const PARTS: readonly { icon: IconName; title: string; body: string; part: string }[] = [
-	{ icon: "key", title: "Your model", body: "Any provider, on your bill", part: "bring your own key" },
-	{ icon: "plug", title: "Your tools", body: "The services you connect", part: "MCP · plugins" },
-	{ icon: "shield", title: "Your rules", body: "You decide what needs a yes", part: "permission rules" },
+/** Step 2's provider list. OpenCode Go signs in; the rest take a key. */
+const PROVIDERS: readonly { name: string; how: string }[] = [
+	{ name: "OpenCode Go", how: "Sign in" },
+	{ name: "OpenRouter", how: "Key" },
+	{ name: "OpenAI", how: "Key" },
+	{ name: "Anthropic", how: "Key" },
+	{ name: "Google", how: "Key" },
 ];
 
 function Label(props: { children: JSX.Element; class?: string }) {
@@ -95,7 +86,7 @@ function Label(props: { children: JSX.Element; class?: string }) {
 	);
 }
 
-/** A numbered callout mark, the only place the brand colour appears. */
+/** A numbered callout mark. */
 function Mark(props: { children: string; class?: string }) {
 	return (
 		<span
@@ -120,224 +111,185 @@ function SectionHead(props: { label: string; title: string; children?: JSX.Eleme
 	);
 }
 
-/** One annotation in the margin: a leader line, its mark, and the note. */
-function Annotation(props: { note: Note; leader?: boolean }) {
+function Annotation(props: { note: Note }) {
 	return (
 		<div class="flex items-start gap-3">
-			{props.leader ? (
-				<span aria-hidden="true" class="mt-[9px] flex w-10 flex-none items-center">
-					<span class="size-1 flex-none rounded-full bg-brand/70" />
-					<span class="h-px flex-1 bg-line-strong" />
-				</span>
-			) : null}
-			<Mark>{props.note.mark}</Mark>
+			<Mark class="mt-px">{props.note.mark}</Mark>
 			<div class="min-w-0">
-				<p class="text-[13px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
+				<p class="text-[13.5px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
 				<p class="mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">{props.note.part}</p>
-				<p class="mt-1.5 text-[12.5px] leading-[1.55] text-muted">{props.note.body}</p>
+				<p class="mt-1.5 text-[13px] leading-[1.6] text-muted">{props.note.body}</p>
 			</div>
 		</div>
 	);
 }
 
 /**
- * One horizontal slice of the Discord window plus its margin note. The
- * window is drawn across grid rows so each note's leader lines up with the
- * message it describes.
+ * The hero object: a brand-new conversation with eryn, nothing sent yet. The
+ * setup section below is how you get here; step 3 fills it in.
  */
-function Row(props: { note?: Note; first?: boolean; last?: boolean; children: JSX.Element }) {
-	return (
-		<>
-			<div
-				aria-hidden="true"
-				class={`relative min-w-0 border-x border-line-strong bg-panel ${
-					props.first ? "rounded-t-[16px] border-t" : ""
-				} ${props.last ? "rounded-b-[16px] border-b pb-5 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)]" : ""}`}
-			>
-				{props.children}
-				{props.note ? <Mark class="absolute top-5 right-3">{props.note.mark}</Mark> : null}
-			</div>
-			<div class="hidden pt-5 lg:block">{props.note ? <Annotation leader note={props.note} /> : null}</div>
-		</>
-	);
-}
-
-function ToolChip(props: { children: JSX.Element }) {
-	return (
-		<span class="inline-flex h-6 items-center gap-1.5 rounded-md border border-line bg-canvas px-2 font-mono text-[11px] text-muted">
-			<Icon class="size-3 text-success" name="check" />
-			{props.children}
-		</span>
-	);
-}
-
-/**
- * The hero object: the agent drawn as a small hairline diagram. Chat apps sit
- * on top, the agent in the middle, and what it is built from underneath,
- * joined by short rules. Where it runs closes the card.
- */
-function AgentCard() {
+function EmptyChat() {
 	return (
 		<div
-			aria-label="How Eryn fits together"
-			class="w-full min-w-0 rounded-[18px] border border-line-strong bg-panel shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] lg:ml-auto lg:max-w-[30rem]"
-			role="group"
+			aria-hidden="true"
+			class="w-full min-w-0 overflow-hidden rounded-[18px] border border-line-strong bg-panel shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] lg:ml-auto lg:max-w-[28rem]"
 		>
 			<div class="flex items-center gap-2.5 border-b border-line px-5 py-3.5">
 				<img alt="" class="size-6 flex-none rounded-md object-cover" height="24" src={BRAND.icon} width="24" />
 				<span class="text-[13.5px] font-semibold tracking-[-0.02em]">eryn</span>
-				<span aria-hidden="true" class="ml-auto inline-flex items-center gap-1.5">
+				<span class="ml-auto inline-flex items-center gap-1.5">
 					<span class="size-1.5 rounded-full bg-success" />
 					<Label>online</Label>
 				</span>
 			</div>
 
-			<div class="px-5 pt-7 pb-6 sm:px-7">
-				<ul aria-label="Reach it from" class="grid grid-cols-2">
-					<li class="flex justify-center">
-						<span class="inline-flex h-8 items-center gap-2 rounded-full border border-line bg-canvas px-3.5 text-[12.5px]">
-							<BrandIcon class="size-3.5 text-discord" name="discord" />
-							Discord
-						</span>
-					</li>
-					<li class="flex justify-center">
-						<span class="inline-flex h-8 items-center gap-2 rounded-full border border-line bg-canvas px-3.5 text-[12.5px]">
-							<BrandIcon class="size-3.5 text-success" name="imessage" />
-							iMessage
-						</span>
-					</li>
-				</ul>
+			<div class="flex flex-col items-center px-6 pt-14 pb-12 text-center">
+				<img
+					alt=""
+					class="size-16 rounded-[18px] object-cover shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
+					height="64"
+					src={BRAND.icon}
+					width="64"
+				/>
+				<p class="mt-4 text-[17px] font-semibold tracking-[-0.025em]">eryn</p>
+				<p class="mt-1 text-[12.5px] text-muted">Your agent</p>
+				<p class="mt-8 max-w-[26ch] text-[12.5px] leading-[1.6] text-faint">
+					This is the start of your conversation. Say hello.
+				</p>
+			</div>
 
-				<div aria-hidden="true" class="relative mx-auto h-6 w-1/2">
-					<span class="absolute inset-x-0 top-0 h-3 rounded-b-[6px] border-x border-b border-line-strong" />
-					<span class="absolute top-3 left-1/2 h-3 w-px bg-line-strong" />
+			<div class="border-t border-line p-3">
+				<div class="flex h-11 items-center gap-3 rounded-[12px] border border-line-strong bg-canvas pr-1.5 pl-4 text-[13.5px]">
+					<span class="min-w-0 flex-1 truncate text-ink">
+						hey eryn
+						<span class="ml-px inline-block h-[15px] w-px translate-y-[3px] bg-brand" />
+					</span>
+					<span class="grid size-8 flex-none place-items-center rounded-[9px] bg-brand text-canvas">
+						<Icon class="size-3.5" name="arrow-right" />
+					</span>
 				</div>
+			</div>
+		</div>
+	);
+}
 
-				<div class="flex items-center gap-3 rounded-[12px] border border-brand/40 bg-canvas px-4 py-3.5 shadow-[0_0_0_4px_rgba(179,164,245,0.05)]">
+/** One setup step: what to do in words, then what it looks like. */
+function StepCard(props: { step: number; title: string; body: string; children: JSX.Element }) {
+	return (
+		<li class="flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel">
+			<div class="px-5 pt-5 pb-5 sm:px-6">
+				<span class="inline-flex items-center gap-2">
 					<span
 						aria-hidden="true"
-						class="grid size-9 flex-none place-items-center rounded-[10px] border border-line bg-raised text-brand"
+						class="grid size-6 place-items-center rounded-full border border-brand/60 font-mono text-[11px] text-brand"
 					>
-						<Icon class="size-4" name="terminal" />
+						{props.step}
 					</span>
-					<div class="min-w-0">
-						<p class="text-[14.5px] font-semibold tracking-[-0.015em]">OpenCode, built in</p>
-						<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">The same agent answers in both.</p>
-					</div>
-					<Label class="ml-auto hidden flex-none sm:inline">the agent</Label>
-				</div>
-
-				<div aria-hidden="true" class="relative hidden h-6 sm:block">
-					<span class="absolute top-0 left-1/2 h-6 w-px bg-line-strong" />
-					<span class="absolute inset-x-[16.6667%] top-3 h-3 rounded-t-[6px] border-x border-t border-line-strong" />
-				</div>
-
-				<ul class="mt-5 grid divide-y divide-line sm:mt-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-					{PARTS.map((part) => (
-						<li class="flex items-start gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-col sm:items-center sm:gap-2.5 sm:px-3 sm:py-0 sm:text-center">
-							<span
-								aria-hidden="true"
-								class="grid size-8 flex-none place-items-center rounded-full border border-line bg-canvas text-muted"
-							>
-								<Icon class="size-3.5" name={part.icon} />
-							</span>
-							<div class="min-w-0">
-								<p class="text-[13px] font-semibold tracking-[-0.01em]">{part.title}</p>
-								<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">{part.body}</p>
-								<p class="mt-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-faint">{part.part}</p>
-							</div>
-						</li>
-					))}
-				</ul>
-			</div>
-
-			<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-line px-5 py-3.5">
-				<Icon class="size-3.5 flex-none text-faint" name="globe" />
-				<p class="min-w-0 text-[12.5px] text-muted">
-					Runs <span class="text-ink">hosted, or on your own Cloudflare</span>
-				</p>
-				<span class="ml-auto hidden font-mono text-[10px] uppercase tracking-[0.12em] text-faint sm:inline">
-					Durable Objects
+					<Label>{`Step ${props.step}`}</Label>
 				</span>
+				<h3 class="mt-4 text-[18px] font-semibold tracking-[-0.025em]">{props.title}</h3>
+				<p class="mt-2 text-[13.5px] leading-[1.65] text-muted">{props.body}</p>
 			</div>
-		</div>
+			<div class="mt-auto border-t border-line bg-canvas/40 px-5 py-5 sm:px-6">{props.children}</div>
+		</li>
 	);
 }
 
-function AnnotatedThread() {
+function ConnectorStep() {
+	const row = "flex items-center gap-3 rounded-[10px] border border-line bg-panel px-3.5 py-3";
+	const tile = "grid size-8 flex-none place-items-center rounded-[9px] border border-line bg-canvas";
+
 	return (
-		<div class="grid lg:grid-cols-[minmax(0,1fr)_19rem]">
-			<Row first>
-				<div class="flex h-12 items-center gap-2 border-b border-line px-4 sm:px-5">
-					<BrandIcon class="size-4 text-discord" name="discord" />
-					<span class="text-[13px] font-semibold">
-						<span class="text-faint">#</span> eng
-					</span>
-					<span class="ml-2 hidden text-[12px] text-faint sm:inline">Launch week</span>
-				</div>
-			</Row>
-
-			<Row note={NOTES.gateway}>
-				<div class="flex gap-3 px-4 pt-5 pr-10 text-[13.5px] leading-[1.55] sm:px-5 sm:pr-12">
-					<span class="grid size-8 flex-none place-items-center rounded-full bg-raised text-[12px] font-semibold text-muted">
-						MJ
+		<StepCard
+			body="Put eryn where you already talk. Add it to a Discord server, or give it an iMessage number to text. Use one or both: it's the same agent in each."
+			step={1}
+			title="Add a connector"
+		>
+			<ul aria-label="Connectors" class="grid gap-2">
+				<li class={row}>
+					<span class={tile}>
+						<BrandIcon class="size-4 text-discord" name="discord" />
 					</span>
 					<div class="min-w-0">
-						<div class="text-[13px]">
-							<span class="font-semibold">maya</span> <span class="ml-1 text-[11px] text-faint">Today 9:14</span>
-						</div>
-						<p class="text-[#d9d9d2]">
-							<span class="rounded bg-[rgba(147,166,255,0.15)] px-1 text-discord">@eryn</span> what changed in last
-							night's deploy? Post a summary in #announcements.
-						</p>
+						<p class="text-[13.5px] font-semibold">Discord</p>
+						<p class="text-[12px] text-muted">Mention @eryn in a channel</p>
 					</div>
-				</div>
-			</Row>
-
-			<Row note={NOTES.server}>
-				<div class="flex gap-3 px-4 pt-5 pr-10 sm:px-5 sm:pr-12">
-					<img alt="" class="size-8 flex-none rounded-full object-cover" height="32" src={BRAND.icon} width="32" />
+					<span aria-hidden="true" class="ml-auto inline-flex flex-none items-center gap-1 text-[12px] text-success">
+						<Icon class="size-3.5" name="check" />
+						Added
+					</span>
+				</li>
+				<li class={row}>
+					<span class={tile}>
+						<BrandIcon class="size-4 text-success" name="imessage" />
+					</span>
 					<div class="min-w-0">
-						<div class="flex items-center gap-1.5 text-[13px]">
-							<span class="font-semibold">eryn</span>
-							<span class="rounded bg-[#5865f2] px-1 text-[9.5px] font-semibold leading-[15px] text-white">APP</span>
-							<span class="ml-1 text-[11px] text-faint">Today 9:14</span>
-						</div>
-						<div class="mt-1.5 flex flex-wrap gap-1.5">
-							<ToolChip>github_list_commits</ToolChip>
-							<ToolChip>linear_search_issues</ToolChip>
-						</div>
+						<p class="text-[13.5px] font-semibold">iMessage</p>
+						<p class="text-[12px] text-muted">Text it like a person</p>
 					</div>
-				</div>
-			</Row>
-
-			<Row note={NOTES.rules}>
-				<p class="pt-5 pr-10 pl-[60px] text-[13.5px] leading-[1.55] text-[#d9d9d2] sm:pr-12 sm:pl-[64px]">
-					14 commits, 3 issues closed. Biggest change: the new billing page. Draft is ready.
-				</p>
-			</Row>
-
-			<Row last note={NOTES.approval}>
-				<div class="pt-5 pr-10 pl-[60px] sm:pr-12 sm:pl-[64px]">
-					<div class="rounded-xl border border-line bg-canvas p-3.5">
-						<div class="flex items-center gap-2 text-[12.5px] font-semibold">
-							<Icon class="size-4 flex-none text-warning" name="shield" />
-							Post in #announcements?
-						</div>
-						<p class="mt-1 text-[12px] text-muted">This acts outside the current conversation.</p>
-						<div class="mt-3 flex flex-wrap gap-2">
-							<span class="rounded-md bg-[#248046] px-3 py-1.5 text-[12px] font-medium text-white">Allow once</span>
-							<span class="rounded-md bg-raised px-3 py-1.5 text-[12px] font-medium">Always</span>
-							<span class="rounded-md bg-raised px-3 py-1.5 text-[12px] font-medium text-[#f08b83]">Block</span>
-						</div>
-					</div>
-				</div>
-			</Row>
-		</div>
+					<span class="ml-auto flex-none font-mono text-[10px] uppercase tracking-[0.12em] text-faint">via SendBlue</span>
+				</li>
+			</ul>
+		</StepCard>
 	);
 }
 
-/** The iMessage exchange. Each reply carries the mark of the note beside it. */
+function InferenceStep() {
+	return (
+		<StepCard
+			body="Choose the AI that does the thinking, and the model it uses. It's your own account, so it's your usage and your bill."
+			step={2}
+			title="Connect inference"
+		>
+			<ul aria-label="Inference providers" class="flex flex-wrap gap-1.5">
+				{PROVIDERS.map((provider, index) => (
+					<li
+						class={`inline-flex h-8 items-center gap-2 rounded-full border bg-panel px-3 text-[12.5px] ${
+							index === 0 ? "border-brand/60" : "border-line"
+						}`}
+					>
+						{index === 0 ? <Icon class="size-3 text-brand" name="check" /> : null}
+						{provider.name}
+						<span class="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">{provider.how}</span>
+					</li>
+				))}
+				<li class="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1 text-[12.5px] text-muted">
+					<Icon class="size-3 flex-none" name="plus" />
+					Any provider OpenCode supports
+				</li>
+			</ul>
+			<div
+				aria-hidden="true"
+				class="mt-3 flex h-10 items-center gap-3 rounded-[10px] border border-line bg-panel px-3.5 text-[12.5px]"
+			>
+				<Label>Model</Label>
+				<span class="min-w-0 flex-1 truncate text-ink">Your pick</span>
+				<Icon class="size-3.5 flex-none text-faint" name="chevron-down" />
+			</div>
+		</StepCard>
+	);
+}
+
+function HelloStep() {
+	const sent = "ml-auto max-w-[80%] rounded-[16px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-white";
+	const received = "max-w-[84%] rounded-[16px] rounded-bl-[5px] bg-raised px-3 py-2";
+
+	return (
+		<StepCard body="Send it a message. It replies right there, in the same chat." step={3} title="Say hello">
+			<p class="sr-only">Example: you say hey, and eryn replies that it is set up and asks what to start with.</p>
+			<div aria-hidden="true" class="flex flex-col gap-1.5 text-[13px] leading-[1.4]">
+				<span class="mb-1 text-center text-[10px] text-faint">Today 9:02 AM</span>
+				<p class={sent}>hey eryn</p>
+				<div class="flex items-end gap-2">
+					<img alt="" class="size-6 flex-none rounded-full" height="24" src={BRAND.icon} width="24" />
+					<p class={received}>Hey! I'm all set up. What should we start with?</p>
+				</div>
+			</div>
+		</StepCard>
+	);
+}
+
+/** The evening of texts. Each reply carries the mark of its note. */
 function PhoneWindow() {
 	const sent = "ml-auto max-w-[78%] rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-white";
 	const received = "max-w-[82%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2";
@@ -354,20 +306,44 @@ function PhoneWindow() {
 				</div>
 				<div class="flex flex-col gap-1.5 p-3.5 text-[13px] leading-[1.4]">
 					<span class="mb-1 text-center text-[10px] text-faint">iMessage · Today 6:42 PM</span>
-					<p class={sent}>is the build on my desktop done?</p>
+					<p class={sent}>when does the farmers market open saturday?</p>
 					<div class="flex items-end gap-1.5">
-						<p class={received}>Yes, finished on studio-mac 4 min ago. All tests passed.</p>
-						<Mark class="mb-1">{NOTES.machines.mark}</Mark>
+						<p class={received}>8am at the plaza, until 1pm.</p>
+						<Mark class="mb-1">{NOTES.lookup.mark}</Mark>
 					</div>
-					<p class={`mt-2 ${sent}`}>anything on my calendar tomorrow?</p>
+
+					<p class={`mt-2 ${sent}`}>am I free then?</p>
 					<div class="flex items-end gap-1.5">
-						<p class={received}>Standup at 10, design review at 2.</p>
-						<Mark class="mb-1">{NOTES.personal.mark}</Mark>
+						<p class={received}>Until brunch with Sam at 11.</p>
+						<Mark class="mb-1">{NOTES.apps.mark}</Mark>
 					</div>
-					<p class={`mt-2 ${sent}`}>nice. add "ship it" to tomorrow's notes</p>
+
+					<p class={`mt-2 ${sent}`}>email Sam I'll be 15 min late</p>
 					<div class="flex items-end gap-1.5">
-						<p class={received}>Added to notes/tomorrow.md ✓</p>
-						<Mark class="mb-1">{NOTES.workspace.mark}</Mark>
+						<div class="max-w-[86%] rounded-[16px] rounded-bl-[5px] border border-line bg-canvas p-3">
+							<p class="flex items-center gap-1.5 text-[12.5px] font-semibold">
+								<Icon class="size-3.5 flex-none text-warning" name="shield" />
+								Send an email to Sam?
+							</p>
+							<div class="mt-2.5 flex flex-wrap gap-1.5 text-[11.5px] font-medium">
+								<span class="rounded-md bg-success/20 px-2 py-1 text-success">Allow once</span>
+								<span class="rounded-md bg-raised px-2 py-1">Always</span>
+								<span class="rounded-md bg-raised px-2 py-1 text-[#f08b83]">Block</span>
+							</div>
+						</div>
+						<Mark class="mb-1">{NOTES.rules.mark}</Mark>
+					</div>
+
+					<p class={`mt-2 ${sent}`}>add tomatoes to the shopping list</p>
+					<div class="flex items-end gap-1.5">
+						<p class={received}>Added. That's 6 things on it.</p>
+						<Mark class="mb-1">{NOTES.memory.mark}</Mark>
+					</div>
+
+					<p class={`mt-2 ${sent}`}>did the video on my desktop finish exporting?</p>
+					<div class="flex items-end gap-1.5">
+						<p class={received}>Yes, 4 minutes ago. It's in your Movies folder.</p>
+						<Mark class="mb-1">{NOTES.computer.mark}</Mark>
 					</div>
 				</div>
 			</div>
@@ -394,13 +370,13 @@ export function ThreadLanding() {
 					<div class="mx-auto grid w-full max-w-[1280px] gap-12 px-5 pt-20 pb-20 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:pt-28 lg:pb-24">
 						<div class="min-w-0">
 							<Label>{TAGLINE}</Label>
-							<h1 class="mt-6 max-w-[16ch] text-[clamp(2.5rem,6vw,4.75rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
-								Message your agent. <span class="text-brand">It does the work.</span>
+							<h1 class="mt-6 max-w-[15ch] text-[clamp(2.5rem,6vw,4.75rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
+								Your own AI agent, <span class="text-brand">a message away.</span>
 							</h1>
-							<p class="mt-6 max-w-[46ch] text-[15px] leading-[1.7] text-muted">{LEDE}</p>
+							<p class="mt-6 max-w-[44ch] text-[15px] leading-[1.7] text-muted">{LEDE}</p>
 							<div class="mt-9 flex flex-wrap gap-2">
 								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="hero">
-									Start a server <Icon name="arrow-right" />
+									Get started <Icon name="arrow-right" />
 								</Action>
 								<Action
 									analytics="repository_clicked"
@@ -411,46 +387,42 @@ export function ThreadLanding() {
 									<Icon name="github" /> View source
 								</Action>
 							</div>
+							<p class="mt-5 font-mono text-[11px] uppercase tracking-[0.12em] text-faint">
+								Built on OpenCode · source on GitHub
+							</p>
 						</div>
 
-						<AgentCard />
+						<EmptyChat />
 					</div>
 				</section>
 
-				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="how-it-works">
-					<SectionHead label="How it works" title="One request, start to finish.">
-						maya asks for a deploy summary in Discord. Each number marks what Eryn does behind that message.
+				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="setup">
+					<SectionHead label="Setting up" title="Three steps to your first reply.">
+						Sign in with your email; the console has a checklist for the rest.
 					</SectionHead>
-					<figure class="mx-auto mt-12 w-full max-w-[1000px]">
-						<figcaption class="sr-only">
-							A Discord conversation in #eng, annotated with what the agent does at each step.
-						</figcaption>
-						<AnnotatedThread />
-						<ol class="mt-10 grid gap-5 border-t border-line pt-6 sm:grid-cols-2 lg:hidden">
-							{THREAD_NOTES.map((note) => (
-								<li>
-									<Annotation note={note} />
-								</li>
-							))}
-						</ol>
-					</figure>
+					<ol class="mt-10 grid gap-4 lg:grid-cols-3">
+						<ConnectorStep />
+						<InferenceStep />
+						<HelloStep />
+					</ol>
 				</section>
 
 				<section class="border-y border-line bg-page" id="capabilities">
 					<div class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8">
-						<SectionHead label="Away from the desk" title="That evening, from a phone.">
-							maya texts eryn directly. This time the agent reaches past the chat: to a computer at home, to accounts that
-							are only maya's, and to notes it kept.
+						<SectionHead label="Once it's running" title="Then just ask.">
+							One evening of texts with eryn. Each number marks something it did.
 						</SectionHead>
 						<figure class="mt-12 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-center lg:gap-16">
 							<div class="flex justify-center lg:justify-start">
 								<PhoneWindow />
 							</div>
 							<figcaption class="min-w-0">
-								<span class="sr-only">An iMessage conversation with eryn, annotated with what the agent does.</span>
+								<span class="sr-only">
+									An iMessage conversation with eryn, annotated with what the agent does at each reply.
+								</span>
 								<ol class="divide-y divide-line border-y border-line">
-									{PHONE_NOTES.map((note) => (
-										<li class="py-6">
+									{EVENING_NOTES.map((note) => (
+										<li class="py-5">
 											<Annotation note={note} />
 										</li>
 									))}
@@ -460,43 +432,47 @@ export function ThreadLanding() {
 					</div>
 				</section>
 
-				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="setup">
-					<SectionHead label="Setting up" title="Four steps to the first reply.">
-						The same checklist you'll see in the console once you sign in.
-					</SectionHead>
-					<ol class="grid border-b border-line sm:grid-cols-2 md:grid-cols-4">
-						{STEPS.map((step, index) => (
-							<li class="border-line py-7 sm:pr-6 md:border-l md:pl-6 md:first:border-l-0 md:first:pl-0">
-								<span class="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">{`Step ${index + 1}`}</span>
-								<h3 class="mt-3 text-[15px] font-semibold">{step.title}</h3>
-								<p class="mt-1.5 text-[13px] leading-[1.6] text-muted">{step.body}</p>
-							</li>
-						))}
-					</ol>
-				</section>
-
-				<section class="border-t border-line" id="start">
-					<div class="mx-auto flex w-full max-w-[720px] flex-col items-center px-5 py-24 text-center sm:px-8">
-						<h2 class="text-[clamp(1.75rem,4vw,2.75rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-balance">
-							Say hello to eryn.
-						</h2>
-						<div
-							aria-hidden="true"
-							class="mt-8 flex h-12 w-full items-center gap-3 rounded-[12px] border border-line-strong bg-panel px-4 text-left text-[13.5px] text-faint"
-						>
-							<Icon class="size-4 flex-none" name="plus" />
-							<span class="min-w-0 flex-1 truncate">
-								<span class="text-discord">@eryn</span> hello, what can you do?
-							</span>
-							<span class="hidden font-mono text-[11px] uppercase tracking-[0.12em] sm:inline">↵ send</span>
+				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="start">
+					<SectionHead label="Where it runs" title="We host it, or you do." />
+					<div class="mt-10 grid gap-4 md:grid-cols-2">
+						<div class="flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel p-6 sm:p-8">
+							<Label>Hosted</Label>
+							<h3 class="mt-4 text-[20px] font-semibold tracking-[-0.03em]">We run it for you</h3>
+							<p class="mt-2 max-w-[46ch] text-[13.5px] leading-[1.65] text-muted">
+								Nothing to install or keep running. Sign in and you're on step one.
+							</p>
+							<div class="mt-8 flex flex-wrap gap-2 md:mt-auto md:pt-8">
+								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
+									Get started <Icon name="arrow-right" />
+								</Action>
+							</div>
 						</div>
-						<div class="mt-6 flex flex-wrap justify-center gap-2">
-							<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
-								Start a server <Icon name="arrow-right" />
-							</Action>
-							<Action analytics="deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
-								Deploy to Cloudflare <Icon name="external" />
-							</Action>
+
+						<div class="flex min-w-0 flex-col rounded-[16px] border border-line bg-canvas p-6 sm:p-8">
+							<Label>Self-hosted</Label>
+							<h3 class="mt-4 text-[20px] font-semibold tracking-[-0.03em] text-balance">
+								Deploy to your own Cloudflare account
+							</h3>
+							<p class="mt-2 max-w-[46ch] text-[13.5px] leading-[1.65] text-muted">
+								The Deploy button copies the code to your GitHub and sets everything up on your Cloudflare account.
+								Your copy shares nothing with ours except the code.
+							</p>
+							<p class="mt-4 font-mono text-[10.5px] uppercase tracking-[0.12em] text-faint">
+								Workers · Durable Objects · D1 · R2
+							</p>
+							<div class="mt-8 flex flex-wrap gap-2 md:mt-auto md:pt-8">
+								<Action analytics="deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
+									Deploy to Cloudflare <Icon name="external" />
+								</Action>
+								<Action
+									analytics="self_hosting_guide_clicked"
+									class={`${BUTTON.ghost} ${BUTTON.md}`}
+									href={SELF_HOSTING}
+									location="cta"
+								>
+									Self-hosting guide <Icon name="arrow-right" />
+								</Action>
+							</div>
 						</div>
 					</div>
 				</section>
