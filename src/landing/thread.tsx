@@ -155,9 +155,9 @@ const WAYS_IN: readonly Endpoint[] = [
 /** What the agent can reach for once a turn starts. */
 const WAYS_OUT: readonly Endpoint[] = [
 	{ name: "Your apps", note: "MCP servers", icon: () => <BrandIcon class="size-4 text-muted" name="mcp" /> },
-	{ name: "Plugins", note: "OpenCode plugins", icon: () => <Icon class="size-4 text-muted" name="puzzle" /> },
-	{ name: "Your computer", note: "paired, opt-in", icon: () => <Icon class="size-4 text-muted" name="terminal" /> },
+	{ name: "Your computer", note: "runs jobs", icon: () => <Icon class="size-4 text-muted" name="terminal" /> },
 	{ name: "Its own files", note: "workspace", icon: () => <Icon class="size-4 text-muted" name="file" /> },
+	{ name: "Plugins", note: "OpenCode plugins", icon: () => <Icon class="size-4 text-muted" name="puzzle" /> },
 ];
 
 function EndpointChip(props: { endpoint: Endpoint }) {
@@ -175,11 +175,10 @@ function EndpointChip(props: { endpoint: Endpoint }) {
 }
 
 /** A group heading inside the diagram: `In` or `Out`, and what it means. */
-function FlowHead(props: { mark: string; children: string }) {
+function FlowHead(props: { children: string }) {
 	return (
-		<div class="mb-2.5 flex items-baseline justify-between gap-3">
-			<Label class="text-brand">{props.mark}</Label>
-			<span class="truncate text-[12px] text-faint">{props.children}</span>
+		<div class="mb-2.5">
+			<Label class="text-brand">{props.children}</Label>
 		</div>
 	);
 }
@@ -211,14 +210,14 @@ function FlowDiagram() {
 		<div class="w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]">
 			<p class="sr-only">
 				How eryn works: messages come in from Discord, iMessage through SendBlue, webhooks, MCP triggers from other
-				agents, and anything else that can send a webhook. Each one starts a turn for one OpenCode agent, which can
-				use your apps through MCP servers, OpenCode plugins, a computer you have paired, and its own workspace files.
+				agents, and anything else that can send a webhook. Each one starts an agent that can use your apps through MCP
+				servers, OpenCode plugins, a computer you have paired, and its own workspace files.
 			</p>
 			<div
 				aria-hidden="true"
 				class="rounded-[18px] border border-line-strong bg-panel p-4 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] sm:p-5"
 			>
-				<FlowHead mark="In">Where messages come from</FlowHead>
+				<FlowHead>Connections</FlowHead>
 				<ul class="grid grid-cols-2 gap-2">
 					{WAYS_IN.map((endpoint) => (
 						<EndpointChip endpoint={endpoint} />
@@ -233,7 +232,7 @@ function FlowDiagram() {
 
 				{/* The funnel: its ends sit over the centres of the two columns. */}
 				<div class="mx-[25%] h-3 rounded-b-[10px] border-x border-b border-line-strong" />
-				<Stem>starts a turn</Stem>
+				<Stem>starts an agent</Stem>
 
 				<div class="relative mt-1 rounded-[14px] border border-brand/50 bg-brand/[0.07] p-4 shadow-[0_0_40px_-12px_var(--color-brand)]">
 					<div class="flex items-center gap-3">
@@ -264,7 +263,7 @@ function FlowDiagram() {
 					<Icon class="size-3 text-line-strong" name="chevron-down" />
 				</div>
 
-				<FlowHead mark="Out">What it can use</FlowHead>
+				<FlowHead>Tools</FlowHead>
 				<ul class="grid grid-cols-2 gap-2">
 					{WAYS_OUT.map((endpoint) => (
 						<EndpointChip endpoint={endpoint} />
