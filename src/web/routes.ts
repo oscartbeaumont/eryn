@@ -247,6 +247,12 @@ async function sendCode(request: Request, env: Env): Promise<Response> {
 	try {
 		const result = await control(env).requestCode(email);
 
+		if (result.cooldown) {
+			// A code is already on its way. A second submit (double click, refresh,
+			// or a retry after a slow mail) belongs on the code page, not an error.
+			return redirect("/verify?email=" + encodeURIComponent(email));
+		}
+
 		if (!result.sent) {
 			return loginPage({ email, error: result.error ?? "The login email could not be sent. Try again." });
 		}

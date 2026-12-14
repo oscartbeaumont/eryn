@@ -216,48 +216,63 @@ export function control(env: Env, background: Background = (work) => void work.c
 
 	return {
 		/** Send a login code, refusing to spam an address. */
-		requestCode: guard("requestCode", async (address: string): Promise<{ sent: boolean; error?: string }> => {
-			const email = normaliseEmail(address);
+		requestCode: guard(
+			"requestCode",
+			async (address: string): Promise<{ sent: boolean; cooldown?: boolean; error?: string }> => {
+				const email = normaliseEmail(address);
 
-			if (!EMAIL_PATTERN.test(email)) throw botError("Enter a valid email address.");
-			const code = numericCode();
-			const now = Date.now();
-			// One statement both checks the cooldown and stores the code, so two
-			// requests at once cannot both send.
-			const stored = await (await db())
-				.prepare(
-					`INSERT INTO login_code (email, hash, expires_at, attempts, created_at) VALUES (?1, ?2, ?3, 0, ?4)
-					 ON CONFLICT (email) DO UPDATE SET hash = ?2, expires_at = ?3, attempts = 0, created_at = ?4
-					 WHERE login_code.created_at <= ?5
-					 RETURNING email`,
-				)
-				.bind(email, await codeHash(email, code, secret()), now + CODE_TTL_MS, now, now - CODE_COOLDOWN_MS)
-				.first();
+				if (!EMAIL_PATTERN.test(email)) throw botError("Enter a valid email address.");
+				const code = numericCode();
+				const hash = await codeHash(email, code, secret());
+				const now = Date.now();
+				// One statement both checks the cooldown and stores the code, so two
+				// requests at once cannot both send.
+				const stored = await (await db())
+					.prepare(
+						`INSERT INTO login_code (email, hash, expires_at, attempts, created_at) VALUES (?1, ?2, ?3, 0, ?4)
+						 ON CONFLICT (email) DO UPDATE SET hash = ?2, expires_at = ?3, attempts = 0, created_at = ?4
+						 WHERE login_code.created_at <= ?5
+						 RETURNING email`,
+					)
+					.bind(email, hash, now + CODE_TTL_MS, now, now - CODE_COOLDOWN_MS)
+					.first();
 
-			if (!stored) throw botError("A code was just sent. Wait a minute before asking for another.");
+				// A recent code is already in the person's inbox. Treat a second
+				// submit as success rather than an error over a form they just sent,
+				// so a double click or a page refresh lands on the code page.
+				if (!stored) return { sent: false, cooldown: true };
 
-			const account = await userByEmail(email);
-			const sent = await mailer(env).send({ to: email, code });
+				const account = await userByEmail(email);
+				const sent = await mailer(env).send({ to: email, code });
 
-			// A first-time address has no user id yet, so the request is attributed
-			// to a keyed pseudonym rather than the address itself.
-			background(
-				(async () => {
-					const identity = account?.id ?? (await pseudonym(env, email));
+				// A code nobody received must not block the retry for a minute.
+				if (!sent.sent) {
+					await (await db())
+						.prepare("DELETE FROM login_code WHERE email = ? AND hash = ?")
+						.bind(email, hash)
+						.run();
+				}
 
-					if (identity) {
-						await capture(
-							env,
-							"login_code_requested",
-							{ delivered: sent.sent, existing_user: account !== undefined },
-							{ userId: identity },
-						);
-					}
-				})(),
-			);
+				// A first-time address has no user id yet, so the request is
+				// attributed to a keyed pseudonym rather than the address itself.
+				background(
+					(async () => {
+						const identity = account?.id ?? (await pseudonym(env, email));
 
-			return sent.error === undefined ? { sent: sent.sent } : { sent: sent.sent, error: sent.error };
-		}),
+						if (identity) {
+							await capture(
+								env,
+								"login_code_requested",
+								{ delivered: sent.sent, existing_user: account !== undefined },
+								{ userId: identity },
+							);
+						}
+					})(),
+				);
+
+				return sent.error === undefined ? { sent: sent.sent } : { sent: sent.sent, error: sent.error };
+			},
+		),
 
 		/** Exchange a code for a session, creating the user on first login. */
 		verifyCode: guard("verifyCode", async (address: string, code: string, userAgent?: string): Promise<{ session: string; user: User }> => {
