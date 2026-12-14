@@ -342,7 +342,7 @@ export function dashboardPage(input: {
 
 	const content = h`<div class="page-enter stack">${pageHeader({
 		title: "Servers",
-		description: "Each server is a unique OpenCode instance.",
+		description: "Each server is it's own agent with shared state, configuration and tools.",
 		actions: h`<a class="btn btn-primary" href="/console/new">${icon("plus")} New server</a>`,
 	})}${input.error ? alert("destructive", input.error) : ""}${count ? h`<section class="panel"><div class="rows">${serverRows}</div></section>` : serverRows}</div>`;
 
