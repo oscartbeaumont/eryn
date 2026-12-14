@@ -10,7 +10,8 @@ import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
  * chat to an agent that does things, and each fact has one home:
  *
  * - Hero: the promise, and that it is open source and built on OpenCode. The
- *   visual is an empty conversation, waiting for its first message.
+ *   visual is the payoff: a group chat handed to eryn that comes back as a
+ *   plan, in a chat it was added to weeks ago.
  * - Setup: the three steps. Step 1 owns the chat apps (and that it is one
  *   agent in both), step 2 owns providers, model choice and billing, step 3
  *   owns the first reply.
@@ -53,7 +54,7 @@ const NOTES = {
 		mark: "3",
 		plain: "It asks before it acts",
 		part: "your rules",
-		body: "You decide who may talk to it and what needs your OK. Anything your rules say to ask about waits for a yes, and only the person who asked can give it.",
+		body: "You decide who can talk to it and what needs your OK. Those requests wait for a yes, and only the person who asked can give it.",
 	},
 	memory: {
 		mark: "4",
@@ -65,7 +66,7 @@ const NOTES = {
 		mark: "5",
 		plain: "It can use your computer",
 		part: "paired computer",
-		body: "Pair your own computer and it can run things there. It's opt-in, and you can revoke its access at any time.",
+		body: "Pair your own computer and it can run things there. It's opt-in, and you can revoke access at any time.",
 	},
 } as const satisfies Record<string, Note>;
 
@@ -79,6 +80,9 @@ const PROVIDERS: readonly { name: string; how: string }[] = [
 	{ name: "Anthropic", how: "Key" },
 	{ name: "Google", how: "Key" },
 ];
+
+/** Small inline mono tags next to plain text (`agent`, `key`, `via SendBlue`). */
+const TAG = "font-mono text-[10px] uppercase tracking-[0.12em] text-faint";
 
 function Label(props: { children: JSX.Element; class?: string }) {
 	return (
@@ -99,74 +103,153 @@ function Mark(props: { children: string; class?: string }) {
 
 function SectionHead(props: { label: string; title: string; children?: JSX.Element }) {
 	return (
-		<div class="grid gap-4 border-b border-line pb-6 md:grid-cols-[12rem_minmax(0,1fr)]">
-			<Label class="md:pt-2">{props.label}</Label>
+		<div class="grid gap-4 border-b border-line pb-8 md:grid-cols-[12rem_minmax(0,1fr)] md:items-baseline">
+			<Label>{props.label}</Label>
 			<div class="min-w-0">
-				<h2 class="text-[clamp(1.5rem,3vw,2.25rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-balance">
+				<h2 class="text-[clamp(1.75rem,3.4vw,2.5rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-balance">
 					{props.title}
 				</h2>
-				{props.children ? <p class="mt-3 max-w-[62ch] text-[14px] leading-[1.7] text-muted">{props.children}</p> : null}
-			</div>
-		</div>
-	);
-}
-
-function Annotation(props: { note: Note }) {
-	return (
-		<div class="flex items-start gap-3">
-			<Mark class="mt-px">{props.note.mark}</Mark>
-			<div class="min-w-0">
-				<p class="text-[13.5px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
-				<p class="mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">{props.note.part}</p>
-				<p class="mt-1.5 text-[13px] leading-[1.6] text-muted">{props.note.body}</p>
+				{props.children ? <p class="mt-3 max-w-[60ch] text-[15px] leading-[1.65] text-muted">{props.children}</p> : null}
 			</div>
 		</div>
 	);
 }
 
 /**
- * The hero object: a brand-new conversation with eryn, nothing sent yet. The
- * setup section below is how you get here; step 3 fills it in.
+ * One note beside the phone. Below xl it stacks; at xl the name sits in its
+ * own column so the body keeps a readable line length.
  */
-function EmptyChat() {
+function Annotation(props: { note: Note }) {
 	return (
-		<div
-			aria-hidden="true"
-			class="w-full min-w-0 overflow-hidden rounded-[18px] border border-line-strong bg-panel shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] lg:ml-auto lg:max-w-[28rem]"
-		>
-			<div class="flex items-center gap-2.5 border-b border-line px-5 py-3.5">
-				<img alt="" class="size-6 flex-none rounded-md object-cover" height="24" src={BRAND.icon} width="24" />
-				<span class="text-[13.5px] font-semibold tracking-[-0.02em]">eryn</span>
-				<span class="ml-auto inline-flex items-center gap-1.5">
-					<span class="size-1.5 rounded-full bg-success" />
-					<Label>online</Label>
-				</span>
+		<div class="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 xl:grid-cols-[auto_13rem_minmax(0,1fr)] xl:gap-x-6">
+			<Mark class="mt-0.5">{props.note.mark}</Mark>
+			<div class="min-w-0">
+				<p class="text-[14px] font-semibold leading-[22px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
+				<p class={`mt-0.5 ${TAG}`}>{props.note.part}</p>
 			</div>
+			<p class="col-start-2 mt-2 max-w-[52ch] text-[14px] leading-[22px] text-muted xl:col-start-3 xl:mt-0">
+				{props.note.body}
+			</p>
+		</div>
+	);
+}
 
-			<div class="flex flex-col items-center px-6 pt-14 pb-12 text-center">
-				<img
-					alt=""
-					class="size-16 rounded-[18px] object-cover shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
-					height="64"
-					src={BRAND.icon}
-					width="64"
-				/>
-				<p class="mt-4 text-[17px] font-semibold tracking-[-0.025em]">eryn</p>
-				<p class="mt-1 text-[12.5px] text-muted">Your agent</p>
-				<p class="mt-8 max-w-[26ch] text-[12.5px] leading-[1.6] text-faint">
-					This is the start of your conversation. Say hello.
-				</p>
+/** Someone in the hero's group chat. eryn's own avatar is its brand mark. */
+function Person(props: { initial: string; name: string; children: JSX.Element }) {
+	return (
+		<div class="flex items-start gap-2.5">
+			<span class="grid size-7 flex-none place-items-center rounded-full bg-raised text-[11px] font-semibold text-muted">
+				{props.initial}
+			</span>
+			<div class="min-w-0">
+				<p class="text-[12px] font-semibold leading-[16px] tracking-[-0.01em] text-muted">{props.name}</p>
+				<p class="mt-0.5 text-[13px] leading-[1.45] text-ink">{props.children}</p>
 			</div>
+		</div>
+	);
+}
 
-			<div class="border-t border-line p-3">
-				<div class="flex h-11 items-center gap-3 rounded-[12px] border border-line-strong bg-canvas pr-1.5 pl-4 text-[13.5px]">
-					<span class="min-w-0 flex-1 truncate text-ink">
-						hey eryn
-						<span class="ml-px inline-block h-[15px] w-px translate-y-[3px] bg-brand" />
+/** What eryn did between being asked and answering, done in order. */
+const TRAIL: readonly string[] = [
+	"Read 42 messages in this chat",
+	"Compared flights for all three of you",
+	"Found a place to stay that fits everyone",
+];
+
+/**
+ * The hero object: a group chat where a long back-and-forth gets handed to
+ * eryn and comes back as a plan. It shows the payoff, the work it did on the
+ * way, and a header that says eryn joined weeks ago, so it reads as set up
+ * once rather than set up now. The setup section below shows how.
+ */
+function PlanLanding() {
+	return (
+		<div class="w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]">
+			<p class="sr-only">
+				Example: in a group chat planning a weekend away, Maya and Jonah can't agree on flights, so you ask eryn to turn
+				the conversation into a plan. eryn reads the chat, compares flights, finds somewhere to stay, and replies with
+				the plan as a file.
+			</p>
+			<div
+				aria-hidden="true"
+				class="overflow-hidden rounded-[18px] border border-line-strong bg-panel shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)]"
+			>
+				<div class="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+					<div class="min-w-0 flex-1">
+						<p class="truncate text-[13.5px] font-semibold tracking-[-0.02em]">Weekend away</p>
+						<p class="truncate text-[11.5px] text-faint">You, Maya, Jonah and eryn</p>
+					</div>
+					<span class="flex-none text-[11.5px] text-faint max-sm:hidden">eryn added 6 weeks ago</span>
+				</div>
+
+				<div class="flex flex-col gap-4 px-4 pt-5 pb-4 sm:px-5">
+					<Person initial="M" name="Maya">
+						so are we flying friday or saturday??
+					</Person>
+					<Person initial="J" name="Jonah">
+						no idea, it's somewhere in the last 40 messages
+					</Person>
+					<Person initial="Y" name="You">
+						<span class="text-brand">@eryn</span> can you turn this chat into an actual plan?
+					</Person>
+
+					<div class="flex items-start gap-2.5">
+						<img alt="" class="size-7 flex-none rounded-full object-cover" height="28" src={BRAND.icon} width="28" />
+						<div class="min-w-0 flex-1">
+							<p class="flex items-center gap-2 text-[12px] font-semibold leading-[16px] tracking-[-0.01em]">
+								eryn
+								<span class={`${TAG} font-normal`}>agent</span>
+							</p>
+
+							<ol class="mt-2 grid gap-1.5 border-l border-line pl-3 text-[12px] leading-[1.45] text-muted">
+								{TRAIL.map((step) => (
+									<li class="flex items-start gap-2">
+										<Icon class="mt-px size-3.5 flex-none text-faint" name="check" />
+										<span class="min-w-0">{step}</span>
+									</li>
+								))}
+							</ol>
+
+							<p class="mt-3 text-[13px] leading-[1.45] text-ink">
+								Here's the plan. Friday works for everyone, and it's the cheapest day to fly.
+							</p>
+
+							<div class="mt-2.5 rounded-[12px] border border-brand/45 bg-canvas p-3">
+								<div class="flex items-center gap-2.5">
+									<span class="grid size-8 flex-none place-items-center rounded-[9px] border border-brand/30 bg-brand/10 text-brand">
+										<Icon class="size-4" name="file" />
+									</span>
+									<div class="min-w-0 flex-1">
+										<p class="truncate text-[13px] font-semibold tracking-[-0.01em]">weekend-plan.md</p>
+										<p class="truncate text-[11.5px] text-faint">Flights, where to stay, 3 days</p>
+									</div>
+								</div>
+								<ul class="mt-3 grid gap-1 border-t border-line pt-3 text-[12px] leading-[1.45] text-muted">
+									<li class="flex gap-3">
+										<span class={`w-8 flex-none pt-px ${TAG}`}>Fri</span>
+										<span class="min-w-0">Evening flight out, check in by 10</span>
+									</li>
+									<li class="flex gap-3">
+										<span class={`w-8 flex-none pt-px ${TAG}`}>Sat</span>
+										<span class="min-w-0">Old town, then the dinner Maya found</span>
+									</li>
+									<li class="flex gap-3">
+										<span class={`w-8 flex-none pt-px ${TAG}`}>Sun</span>
+										<span class="min-w-0">Late checkout, home by 8</span>
+									</li>
+								</ul>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="flex items-center gap-2 border-t border-line px-4 py-2.5 text-[11.5px] text-faint sm:px-5">
+					<span class="inline-flex gap-0.5">
+						<span class="size-1 rounded-full bg-faint motion-safe:animate-pulse" />
+						<span class="size-1 rounded-full bg-faint motion-safe:animate-pulse [animation-delay:150ms]" />
+						<span class="size-1 rounded-full bg-faint motion-safe:animate-pulse [animation-delay:300ms]" />
 					</span>
-					<span class="grid size-8 flex-none place-items-center rounded-[9px] bg-brand text-canvas">
-						<Icon class="size-3.5" name="arrow-right" />
-					</span>
+					Maya is typing
 				</div>
 			</div>
 		</div>
@@ -174,23 +257,20 @@ function EmptyChat() {
 }
 
 /** One setup step: what to do in words, then what it looks like. */
+/**
+ * One setup step: what to do in words, then what it looks like. At lg the
+ * cards share two subgrid rows, so the dividers line up across all three and
+ * each visual gets the same height to sit centred in.
+ */
 function StepCard(props: { step: number; title: string; body: string; children: JSX.Element }) {
 	return (
-		<li class="flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel">
-			<div class="px-5 pt-5 pb-5 sm:px-6">
-				<span class="inline-flex items-center gap-2">
-					<span
-						aria-hidden="true"
-						class="grid size-6 place-items-center rounded-full border border-brand/60 font-mono text-[11px] text-brand"
-					>
-						{props.step}
-					</span>
-					<Label>{`Step ${props.step}`}</Label>
-				</span>
-				<h3 class="mt-4 text-[18px] font-semibold tracking-[-0.025em]">{props.title}</h3>
-				<p class="mt-2 text-[13.5px] leading-[1.65] text-muted">{props.body}</p>
+		<li class="flex min-w-0 flex-col overflow-hidden rounded-[16px] border border-line-strong bg-panel lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-0">
+			<div class="p-5 sm:p-6">
+				<Label>{`Step ${props.step}`}</Label>
+				<h3 class="mt-3 text-[18px] font-semibold tracking-[-0.025em]">{props.title}</h3>
+				<p class="mt-2 max-w-[48ch] text-[13.5px] leading-[1.65] text-muted">{props.body}</p>
 			</div>
-			<div class="mt-auto border-t border-line bg-canvas/40 px-5 py-5 sm:px-6">{props.children}</div>
+			<div class="flex flex-col justify-center border-t border-line bg-canvas/40 p-5 sm:p-6">{props.children}</div>
 		</li>
 	);
 }
@@ -227,7 +307,7 @@ function ConnectorStep() {
 						<p class="text-[13.5px] font-semibold">iMessage</p>
 						<p class="text-[12px] text-muted">Text it like a person</p>
 					</div>
-					<span class="ml-auto flex-none font-mono text-[10px] uppercase tracking-[0.12em] text-faint">via SendBlue</span>
+					<span class={`ml-auto flex-none ${TAG}`}>via SendBlue</span>
 				</li>
 			</ul>
 		</StepCard>
@@ -250,7 +330,7 @@ function InferenceStep() {
 					>
 						{index === 0 ? <Icon class="size-3 text-brand" name="check" /> : null}
 						{provider.name}
-						<span class="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">{provider.how}</span>
+						<span class={TAG}>{provider.how}</span>
 					</li>
 				))}
 				<li class="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1 text-[12.5px] text-muted">
@@ -262,7 +342,7 @@ function InferenceStep() {
 				aria-hidden="true"
 				class="mt-3 flex h-10 items-center gap-3 rounded-[10px] border border-line bg-panel px-3.5 text-[12.5px]"
 			>
-				<Label>Model</Label>
+				<span class={TAG}>Model</span>
 				<span class="min-w-0 flex-1 truncate text-ink">Your pick</span>
 				<Icon class="size-3.5 flex-none text-faint" name="chevron-down" />
 			</div>
@@ -367,13 +447,13 @@ export function ThreadLanding() {
 			<main id="main">
 				<section class="relative isolate border-b border-line" id="hero">
 					<div aria-hidden="true" class="bp-grid bp-fade absolute inset-0 -z-10" />
-					<div class="mx-auto grid w-full max-w-[1280px] gap-12 px-5 pt-20 pb-20 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:pt-28 lg:pb-24">
+					<div class="mx-auto grid w-full max-w-[1280px] gap-14 px-5 pt-16 pb-20 sm:px-8 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:pt-24 lg:pb-28">
 						<div class="min-w-0">
 							<Label>{TAGLINE}</Label>
-							<h1 class="mt-6 max-w-[15ch] text-[clamp(2.5rem,6vw,4.75rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
+							<h1 class="mt-6 max-w-[15ch] text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
 								Your own AI agent, <span class="text-brand">a message away.</span>
 							</h1>
-							<p class="mt-6 max-w-[44ch] text-[15px] leading-[1.7] text-muted">{LEDE}</p>
+							<p class="mt-6 max-w-[42ch] text-[16px] leading-[1.65] text-muted">{LEDE}</p>
 							<div class="mt-9 flex flex-wrap gap-2">
 								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="hero">
 									Get started <Icon name="arrow-right" />
@@ -387,20 +467,20 @@ export function ThreadLanding() {
 									<Icon name="github" /> View source
 								</Action>
 							</div>
-							<p class="mt-5 font-mono text-[11px] uppercase tracking-[0.12em] text-faint">
-								Built on OpenCode · source on GitHub
-							</p>
+							<div class="mt-12 max-w-[30rem] border-t border-line pt-5">
+								<Label>Built on OpenCode · source on GitHub</Label>
+							</div>
 						</div>
 
-						<EmptyChat />
+						<PlanLanding />
 					</div>
 				</section>
 
-				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="setup">
+				<section class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28" id="setup">
 					<SectionHead label="Setting up" title="Three steps to your first reply.">
 						Sign in with your email; the console has a checklist for the rest.
 					</SectionHead>
-					<ol class="mt-10 grid gap-4 lg:grid-cols-3">
+					<ol class="mt-10 grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_auto]">
 						<ConnectorStep />
 						<InferenceStep />
 						<HelloStep />
@@ -408,21 +488,26 @@ export function ThreadLanding() {
 				</section>
 
 				<section class="border-y border-line bg-page" id="capabilities">
-					<div class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8">
+					<div class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28">
 						<SectionHead label="Once it's running" title="Then just ask.">
 							One evening of texts with eryn. Each number marks something it did.
 						</SectionHead>
-						<figure class="mt-12 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-center lg:gap-16">
+						<figure class="mt-12 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
 							<div class="flex justify-center lg:justify-start">
 								<PhoneWindow />
 							</div>
-							<figcaption class="min-w-0">
+							{/*
+							 * At lg the notes stretch to the phone's height and split it into
+							 * five equal rows, starting below the phone's header, so each note
+							 * sits roughly level with the reply it marks.
+							 */}
+							<figcaption class="mx-auto w-full min-w-0 max-w-[36rem] lg:mx-0 lg:flex lg:max-w-none lg:flex-col lg:pt-36">
 								<span class="sr-only">
 									An iMessage conversation with eryn, annotated with what the agent does at each reply.
 								</span>
-								<ol class="divide-y divide-line border-y border-line">
+								<ol class="divide-y divide-line border-y border-line lg:grid lg:flex-1 lg:grid-rows-5">
 									{EVENING_NOTES.map((note) => (
-										<li class="py-5">
+										<li class="flex items-center py-5">
 											<Annotation note={note} />
 										</li>
 									))}
@@ -432,16 +517,16 @@ export function ThreadLanding() {
 					</div>
 				</section>
 
-				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="start">
+				<section class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28" id="start">
 					<SectionHead label="Where it runs" title="We host it, or you do." />
 					<div class="mt-10 grid gap-4 md:grid-cols-2">
 						<div class="flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel p-6 sm:p-8">
 							<Label>Hosted</Label>
-							<h3 class="mt-4 text-[20px] font-semibold tracking-[-0.03em]">We run it for you</h3>
-							<p class="mt-2 max-w-[46ch] text-[13.5px] leading-[1.65] text-muted">
-								Nothing to install or keep running. Sign in and you're on step one.
+							<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em]">We run it for you</h3>
+							<p class="mt-2 mb-8 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
+								Nothing to install or keep running. Sign in with your email and you're on step one.
 							</p>
-							<div class="mt-8 flex flex-wrap gap-2 md:mt-auto md:pt-8">
+							<div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-6">
 								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
 									Get started <Icon name="arrow-right" />
 								</Action>
@@ -450,17 +535,15 @@ export function ThreadLanding() {
 
 						<div class="flex min-w-0 flex-col rounded-[16px] border border-line bg-canvas p-6 sm:p-8">
 							<Label>Self-hosted</Label>
-							<h3 class="mt-4 text-[20px] font-semibold tracking-[-0.03em] text-balance">
-								Deploy to your own Cloudflare account
+							<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">
+								Run it on your own Cloudflare account
 							</h3>
-							<p class="mt-2 max-w-[46ch] text-[13.5px] leading-[1.65] text-muted">
-								The Deploy button copies the code to your GitHub and sets everything up on your Cloudflare account.
-								Your copy shares nothing with ours except the code.
+							<p class="mt-2 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
+								The Deploy button copies the code to your GitHub and sets it up on your Cloudflare account. Your copy
+								shares nothing with ours but the code.
 							</p>
-							<p class="mt-4 font-mono text-[10.5px] uppercase tracking-[0.12em] text-faint">
-								Workers · Durable Objects · D1 · R2
-							</p>
-							<div class="mt-8 flex flex-wrap gap-2 md:mt-auto md:pt-8">
+							<p class={`mt-4 mb-8 ${TAG}`}>Workers · Durable Objects · D1 · R2</p>
+							<div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-6">
 								<Action analytics="deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
 									Deploy to Cloudflare <Icon name="external" />
 								</Action>
