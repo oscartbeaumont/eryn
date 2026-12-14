@@ -13,7 +13,7 @@
 import { Schema } from "effect";
 
 import { capture } from "../analytics.ts";
-import type { AnalyticsValue } from "../analytics.ts";
+import type { AnalyticsEvent, AnalyticsProperties } from "../analytics.ts";
 import { KEYS, log } from "../config.ts";
 import { cursor as newCursor, newId } from "../core/ids.ts";
 import {
@@ -239,7 +239,7 @@ export class Hub extends RpcObject {
 	}
 
 	/** Coarse product analytics for this server; never blocks the call. */
-	private track(event: string, properties: Record<string, AnalyticsValue> = {}): void {
+	private track<E extends AnalyticsEvent>(event: E, properties?: AnalyticsProperties<E>): void {
 		this.ctx.waitUntil(capture(this.env, event, properties, { serverId: this.serverId }));
 	}
 
@@ -583,6 +583,7 @@ export class Hub extends RpcObject {
 			};
 
 			await this.store.putSealed(KEYS.messagingConnection + existing.id, MessagingConnectionSchema, next);
+			this.track("eryn_connection_updated", { provider: "discord", field: "credentials" });
 
 			return this.publicConnection(next);
 		}
@@ -602,7 +603,7 @@ export class Hub extends RpcObject {
 		};
 
 		await this.store.putSealed(KEYS.messagingConnection + connection.id, MessagingConnectionSchema, connection);
-		this.track("discord_connected");
+		this.track("eryn_connection_created", { provider: "discord", scope: connection.scope });
 
 		return this.publicConnection(connection);
 	}
@@ -631,7 +632,7 @@ export class Hub extends RpcObject {
 		};
 
 		await this.store.putSealed(KEYS.messagingConnection + connection.id, MessagingConnectionSchema, connection);
-		this.track("imessage_connected");
+		this.track("eryn_connection_created", { provider: "imessage", scope: connection.scope });
 
 		return this.publicConnection(connection);
 	}
@@ -658,6 +659,7 @@ export class Hub extends RpcObject {
 		};
 
 		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+		this.track("eryn_connection_updated", { provider: "imessage", field: "credentials" });
 
 		return this.publicConnection(next);
 	}
@@ -670,6 +672,7 @@ export class Hub extends RpcObject {
 		const next: MessagingConnection = { ...existing, scope, updatedAt: Date.now() };
 
 		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+		this.track("eryn_connection_updated", { provider: existing.kind, field: "scope" });
 
 		return this.publicConnection(next);
 	}
@@ -701,6 +704,7 @@ export class Hub extends RpcObject {
 		const next: MessagingConnection = { ...existing, note: trimmed, updatedAt: Date.now() };
 
 		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+		this.track("eryn_connection_updated", { provider: "discord", field: "note" });
 
 		return this.publicConnection(next);
 	}
@@ -715,6 +719,7 @@ export class Hub extends RpcObject {
 		const next: MessagingConnection = { ...existing, name: trimmed, updatedAt: Date.now() };
 
 		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+		this.track("eryn_connection_updated", { provider: existing.kind, field: "name" });
 
 		return this.publicConnection(next);
 	}
@@ -732,7 +737,7 @@ export class Hub extends RpcObject {
 
 		await this.store.remove(KEYS.messagingConnection + id);
 
-		this.track("connection_removed", { provider: existing.kind });
+		this.track("eryn_connection_deleted", { provider: existing.kind });
 
 		return {
 			kind: existing.kind,
@@ -943,7 +948,7 @@ export class Hub extends RpcObject {
 		const stored = this.record(received);
 		const event = { ...stored, channel: received.channel };
 
-		this.track("message_received", {
+		this.track("eryn_message_received", {
 			provider: received.provider,
 			attachments: received.attachments.length,
 			addressed: received.addressed === true,
@@ -1034,7 +1039,7 @@ export class Hub extends RpcObject {
 				createdAt: Date.now(),
 				outbound: true,
 			});
-			this.track("message_sent", {
+			this.track("eryn_message_sent", {
 				provider: binding.provider,
 				success: true,
 				attachments: input.attachments?.length ?? 0,
@@ -1043,7 +1048,12 @@ export class Hub extends RpcObject {
 			return result.id;
 		} catch (error) {
 			log("hub", `could not send to ${binding.externalId}: ${describeError(error)}`);
-			this.track("message_sent", { provider: binding.provider, success: false, error_class: classifyError(error) });
+			this.track("eryn_message_sent", {
+				provider: binding.provider,
+				success: false,
+				attachments: 0,
+				error_class: classifyError(error),
+			});
 
 			throw error instanceof BotError ? error : botError(describeError(error));
 		}
@@ -1158,7 +1168,7 @@ export class Hub extends RpcObject {
 				const thread = await ops.startThread(target, title);
 
 				await this.putBinding(newBinding(kind, targetBinding.connectionId, thread.id, "thread", title));
-				this.track("thread_created", { provider: kind });
+				this.track("eryn_thread_created", { provider: kind });
 
 				return { channel: thread.id };
 			}

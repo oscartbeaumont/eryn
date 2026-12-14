@@ -632,7 +632,7 @@ export function ThreadLanding() {
 			<header class="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
 				<div class="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-6 px-5 sm:px-8">
 					<Brand />
-					<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.sm}`} href={CONSOLE} location="nav">
+					<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.sm}`} href={CONSOLE} location="nav">
 						Get started
 					</Action>
 				</div>
@@ -650,11 +650,11 @@ export function ThreadLanding() {
 								{LEDE}
 							</p>
 							<div class="enter mt-9 flex flex-wrap gap-2" style={delay(0.2)}>
-								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="hero">
+								<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="hero">
 									Get started <Icon name="arrow-right" />
 								</Action>
 								<Action
-									analytics="repository_clicked"
+									analytics="landing_repository_clicked"
 									class={`${BUTTON.outline} ${BUTTON.md}`}
 									href={REPOSITORY}
 									location="hero"
@@ -746,7 +746,7 @@ export function ThreadLanding() {
 								</p>
 							</div>
 							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
-								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
+								<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
 									Get started <Icon name="arrow-right" />
 								</Action>
 							</div>
@@ -768,11 +768,11 @@ export function ThreadLanding() {
 								</p>
 							</div>
 							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
-								<Action analytics="deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
+								<Action analytics="landing_deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
 									Deploy to Cloudflare <Icon name="external" />
 								</Action>
 								<Action
-									analytics="self_hosting_guide_clicked"
+									analytics="landing_self_hosting_clicked"
 									class={`${BUTTON.ghost} ${BUTTON.md}`}
 									href={SELF_HOSTING}
 									location="cta"

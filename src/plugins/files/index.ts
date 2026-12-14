@@ -147,7 +147,7 @@ export function filesPlugin(options: FilesPluginOptions) {
 				});
 				void capture(
 					options.env,
-					"file_shared",
+					"eryn_file_shared",
 					{ mime: mimeOf(name), size: bytes.byteLength },
 					{ serverId: options.serverId },
 				);

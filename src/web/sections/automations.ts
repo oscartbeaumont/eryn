@@ -35,13 +35,17 @@ export function automationsCard(data: ServerPageData): Markup {
 }
 
 export const actions: ActionMap = {
-	"automations/toggle": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).automationAction(field(fields, "automationID"), field(fields, "action") === "resume" ? "resume" : "pause");
+	"automations/toggle": async ({ env, id, origin, fields, track }) => {
+		const resume = field(fields, "action") === "resume";
+
+		await fromWorker(env, origin).server(id).automationAction(field(fields, "automationID"), resume ? "resume" : "pause");
+		track(resume ? "eryn_automation_resumed" : "eryn_automation_paused");
 
 		return { ok: "Automation updated." };
 	},
-	"automations/remove": async ({ env, id, origin, fields }) => {
+	"automations/remove": async ({ env, id, origin, fields, track }) => {
 		await fromWorker(env, origin).server(id).automationAction(field(fields, "automationID"), "delete");
+		track("eryn_automation_deleted");
 
 		return { ok: "Automation removed." };
 	},

@@ -62,7 +62,7 @@ export function policyPlugin(options: PolicyPluginOptions) {
 						event.message = "This tool is not allowed in this conversation.";
 						void capture(
 							options.env,
-							"tool_denied",
+							"eryn_tool_denied",
 							{ tool: event.action },
 							{ serverId: options.serverId },
 						);

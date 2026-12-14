@@ -146,7 +146,7 @@ export function discordAccessCard(data: ServerPageData, connection: ConnectionVi
 }
 
 export const actions: ActionMap = {
-	"access/members/invite": async ({ env, id, origin, fields, access }) => {
+	"access/members/invite": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const email = field(fields, "email").trim().toLowerCase();
 
@@ -159,28 +159,33 @@ export const actions: ActionMap = {
 			throw botError("That email is already a member. Change their role in the member list instead.");
 		}
 		await fromWorker(env, origin).server(id).addMember(email, roleId);
+		track("eryn_member_invited", { role: roleId });
 
 		return { ok: email + " was added to the server." };
 	},
-	"access/members/role": async ({ env, id, origin, fields, access }) => {
+	"access/members/role": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const userId = field(fields, "userId");
 
 		if (!userId) throw botError("That member no longer exists.");
-		await fromWorker(env, origin).server(id).setMemberRole(userId, field(fields, "roleId"));
+		const roleId = field(fields, "roleId");
+
+		await fromWorker(env, origin).server(id).setMemberRole(userId, roleId);
+		track("eryn_member_role_updated", { role: roleId });
 
 		return { ok: "Member role saved." };
 	},
-	"access/members/remove": async ({ env, id, origin, fields, access }) => {
+	"access/members/remove": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const userId = field(fields, "userId");
 
 		if (!userId) throw botError("That member no longer exists.");
 		await fromWorker(env, origin).server(id).removeMember(userId);
+		track("eryn_member_removed");
 
 		return { ok: "Member removed." };
 	},
-	"access/default": async ({ env, id, origin, fields, access }) => {
+	"access/default": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const policy = await target.policy();
@@ -188,10 +193,11 @@ export const actions: ActionMap = {
 
 		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
 		await target.setPolicy({ ...policy, defaultRoleId: roleId });
+		track("eryn_default_role_updated", { role: roleId });
 
 		return { ok: "Default role saved." };
 	},
-	"access/assignments/add": async ({ env, id, origin, fields, access }) => {
+	"access/assignments/add": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const connectionId = field(fields, "connectionId");
@@ -213,10 +219,11 @@ export const actions: ActionMap = {
 
 		assignments.push({ subject, roleId, label: role?.name ?? discordRoleId });
 		await target.setPolicy({ ...policy, assignments });
+		track("eryn_discord_role_mapped", { role: roleId });
 
 		return { ok: "Discord role mapped." };
 	},
-	"access/assignments/remove": async ({ env, id, origin, fields, access }) => {
+	"access/assignments/remove": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const connectionId = field(fields, "connectionId");
@@ -229,10 +236,11 @@ export const actions: ActionMap = {
 		const policy = await target.policy();
 
 		await target.setPolicy({ ...policy, assignments: policy.assignments.filter((entry) => entry.subject !== subject) });
+		track("eryn_discord_role_unmapped");
 
 		return { ok: "Discord role removed." };
 	},
-	"access/assignments/everyone": async ({ env, id, origin, fields, access }) => {
+	"access/assignments/everyone": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const connectionId = field(fields, "connectionId");
@@ -251,6 +259,7 @@ export const actions: ActionMap = {
 		}
 
 		await target.setPolicy({ ...policy, assignments });
+		track("eryn_discord_everyone_role_updated", roleId ? { role: roleId } : {});
 
 		return { ok: roleId ? "@everyone role saved." : "@everyone uses the server default." };
 	},

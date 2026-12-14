@@ -114,6 +114,25 @@ function toServer(row: ServerRow): ServerRef {
 	return { id: row.id, name: row.name, ownerId: row.owner_id, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
+/**
+ * Report a refused login attempt without letting the address leave the object.
+ *
+ * An existing account is the subject; a first-time address is a keyed
+ * pseudonym, so attempts against it are not tied to a person.
+ */
+async function reportLoginFailure(
+	env: Env,
+	email: string,
+	account: User | undefined,
+	reason: "invalid_code" | "expired_code" | "too_many_attempts" | "code_reused",
+): Promise<void> {
+	const identity = account?.id ?? (await pseudonym(env, email));
+
+	if (!identity) return;
+
+	await capture(env, "eryn_login_failed", { reason }, { userId: identity, identified: account !== undefined });
+}
+
 /** Runs work after the response, where the caller can; otherwise lets it float. */
 export type Background = (work: Promise<unknown>) => void;
 
@@ -292,9 +311,9 @@ export function control(env: Env, background: Background = (work) => void work.c
 						if (identity) {
 							await capture(
 								env,
-								"login_code_requested",
+								"eryn_login_started",
 								{ delivered: sent.sent, existing_user: account !== undefined },
-								{ userId: identity },
+								{ userId: identity, identified: account !== undefined },
 							);
 						}
 					})(),
@@ -308,6 +327,7 @@ export function control(env: Env, background: Background = (work) => void work.c
 		verifyCode: guard("verifyCode", async (address: string, code: string, userAgent?: string): Promise<{ session: string; user: User }> => {
 			const email = normaliseEmail(address);
 			const database = await db();
+			const account = await userByEmail(email);
 			const now = Date.now();
 			// Every guess counts, right or wrong, and the count is taken before the
 			// comparison so parallel guesses cannot share one attempt.
@@ -324,13 +344,21 @@ export function control(env: Env, background: Background = (work) => void work.c
 					.bind(email)
 					.first<CodeRow>();
 
-				if (row && row.expires_at >= now) throw botError("Too many attempts. Ask for a new code.");
+				if (row && row.expires_at >= now) {
+					background(reportLoginFailure(env, email, account, "too_many_attempts"));
+					throw botError("Too many attempts. Ask for a new code.");
+				}
+
+				background(reportLoginFailure(env, email, account, "expired_code"));
 				throw botError("That code has expired. Ask for a new one.");
 			}
 
 			const hash = await codeHash(email, code.trim(), secret());
 
-			if (!sameHash(hash, pending.hash)) throw botError("That code is not right.");
+			if (!sameHash(hash, pending.hash)) {
+				background(reportLoginFailure(env, email, account, "invalid_code"));
+				throw botError("That code is not right.");
+			}
 
 			// Single use: only the request that deletes the code gets a session.
 			const consumed = await database
@@ -338,7 +366,10 @@ export function control(env: Env, background: Background = (work) => void work.c
 				.bind(email, pending.hash)
 				.first();
 
-			if (!consumed) throw botError("That code has expired. Ask for a new one.");
+			if (!consumed) {
+				background(reportLoginFailure(env, email, account, "code_reused"));
+				throw botError("That code has expired. Ask for a new one.");
+			}
 
 			const { user, created } = await userFor(email);
 			const session = newId("ses");
@@ -348,7 +379,7 @@ export function control(env: Env, background: Background = (work) => void work.c
 				.bind(session, user.id, now, now + SESSION_TTL_MS, userAgent ?? null)
 				.run();
 
-			background(capture(env, "login_completed", { method: "email", new_user: created }, { userId: user.id }));
+			background(capture(env, "eryn_login_completed", { method: "email", new_user: created }, { userId: user.id }));
 
 			return { session, user };
 		}),
