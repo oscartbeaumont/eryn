@@ -1,17 +1,25 @@
 import type { JSX } from "@solidjs/web";
 
 import { BRAND } from "../public";
-import { CONSOLE, DEPLOY, FEATURES, REPOSITORY, STEPS, SUMMARY, TAGLINE } from "./content";
+import { CONSOLE, DEPLOY, REPOSITORY, STEPS, TAGLINE } from "./content";
 import { BrandIcon, Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
 
 /**
- * Thread. One Discord conversation is the hero, set inside a quiet document
- * of hairlines and monospace labels. Numbered marks and leader lines point at
- * what happens behind each message, each note leading in plain language with
- * the technical name second. One violet accent, used for the marks and the
- * agent card.
+ * Thread. The page makes one argument, and each fact has one home:
+ *
+ * - Hero: the promise, and the agent card, which owns the structure (Discord
+ *   and iMessage, OpenCode, your model, tools and rules) and where it runs.
+ * - How it works: one Discord request, annotated. It owns identity, tool
+ *   calls, rules and the approval answers.
+ * - Away from the desk: an iMessage exchange that shows only what the thread
+ *   could not: paired machines, personal tools and the workspace.
+ * - Setting up: the console checklist, as things to do.
+ * - Start: actions only. Hosting is explained once, in the agent card.
+ *
+ * Notes lead in plain language with the technical name second. One violet
+ * accent, used for the marks and the agent node.
  */
 
 interface Note {
@@ -23,76 +31,63 @@ interface Note {
 	readonly body: string;
 }
 
+/** The hero's one-line promise. The agent card beside it carries the specifics. */
+const LEDE = "Ask it the way you'd ask a teammate. It looks things up, does the work, and replies where you asked.";
+
 const NOTES = {
 	gateway: {
 		mark: "1",
-		plain: "Discord and iMessage arrive here",
+		plain: "It knows who's asking",
 		part: "gateway",
-		body: "Someone mentions @eryn. Who they are, and the role they hold, decides what the agent may do for them.",
+		body: "Anyone can mention @eryn. maya's Discord role decides what the agent may do on maya's behalf.",
 	},
 	server: {
 		mark: "2",
-		plain: "The agent gets to work",
+		plain: "It works in the open",
 		part: "server · MCP",
-		body: "OpenCode runs in this conversation's own project and uses the tools you connected, here GitHub and Linear.",
+		body: "OpenCode reads the commits and issues through GitHub and Linear, then answers with what it found.",
 	},
-	hub: {
+	rules: {
 		mark: "3",
-		plain: "Your rules are checked",
-		part: "hub",
-		body: "Server-wide rules live here. Posting in another channel acts outside this conversation, so it needs a yes first.",
+		plain: "It checks your rules",
+		part: "opencode · permission rules",
+		body: "Reading commits is allowed. Your rules say posting to another channel needs a yes, so the agent stops and asks.",
 	},
 	approval: {
 		mark: "4",
-		plain: "It asks before acting",
+		plain: "Only the person who asked can answer",
 		part: "approval",
-		body: "When a step needs permission, the agent asks right in the chat: Allow once, Always, or Block.",
+		body: "Allow once lets it through this time. Always stops the question for the rest of the session. Block stops it, and the agent is told no.",
 	},
 	machines: {
 		mark: "5",
 		plain: "Your own computer can help",
 		part: "machines",
-		body: "A computer you paired, running OpenCode with Eryn's plugin. It only takes work from servers you allow.",
+		body: "Pair a computer running OpenCode with Eryn's plugin and the agent can hand it work. It only takes work from servers you allow, and you can revoke its access at any time.",
+	},
+	personal: {
+		mark: "6",
+		plain: "Some tools are just yours",
+		part: "personal MCP",
+		body: "Shared tools, like GitHub in #eng, work for everyone. Personal ones sign in as whoever is talking, so this is maya's own calendar.",
+	},
+	workspace: {
+		mark: "7",
+		plain: "It remembers",
+		part: "workspace",
+		body: "Each conversation has its own OpenCode project. Files, notes and skills stay there between chats, so tomorrow's note is waiting tomorrow.",
 	},
 } as const satisfies Record<string, Note>;
 
-const FIGURE_NOTES: readonly Note[] = [NOTES.gateway, NOTES.server, NOTES.hub, NOTES.approval];
-
-const pad = (text: string, width: number) => text.padEnd(width, " ");
-
-const DIAGRAM = [
-	" Discord  ──────▶ Gateway ───┐",
-	`${pad("", 29)}├──▶ Server ─── OpenCode, files, models`,
-	" iMessage ──────▶ Webhook ───┘      │",
-	`${pad("", 36)}├──▶ Hub ────── policy, events, MCP`,
-	`${pad(" Browser  ──────▶ Control", 36)}│`,
-	`${pad("", 36)}└──▶ Machines ─▶ your computers`,
-].join("\n");
+const THREAD_NOTES: readonly Note[] = [NOTES.gateway, NOTES.server, NOTES.rules, NOTES.approval];
+const PHONE_NOTES: readonly Note[] = [NOTES.machines, NOTES.personal, NOTES.workspace];
 
 /** What the agent is built from, under the agent node in the hero card. */
 const PARTS: readonly { icon: IconName; title: string; body: string; part: string }[] = [
-	{ icon: "key", title: "Your model", body: "Your provider, your key", part: "bring your own" },
+	{ icon: "key", title: "Your model", body: "Any provider, on your bill", part: "bring your own key" },
 	{ icon: "plug", title: "Your tools", body: "The services you connect", part: "MCP · plugins" },
-	{ icon: "shield", title: "Your rules", body: "Roles you choose decide access", part: "permission rules" },
+	{ icon: "shield", title: "Your rules", body: "You decide what needs a yes", part: "permission rules" },
 ];
-
-const ANSWERS = [
-	{
-		label: "Allow once",
-		class: "bg-[#248046] text-white",
-		body: "Go ahead this time. The next time it comes up, the agent asks again.",
-	},
-	{
-		label: "Always",
-		class: "bg-raised text-ink",
-		body: "Always in this session. The agent stops asking for the rest of the session.",
-	},
-	{
-		label: "Block",
-		class: "bg-raised text-[#f08b83]",
-		body: "Denied. The action doesn't happen, and the agent is told no.",
-	},
-] as const;
 
 function Label(props: { children: JSX.Element; class?: string }) {
 	return (
@@ -316,7 +311,7 @@ function AnnotatedThread() {
 				</div>
 			</Row>
 
-			<Row note={NOTES.hub}>
+			<Row note={NOTES.rules}>
 				<p class="pt-5 pr-10 pl-[60px] text-[13.5px] leading-[1.55] text-[#d9d9d2] sm:pr-12 sm:pl-[64px]">
 					14 commits, 3 issues closed. Biggest change: the new billing page. Draft is ready.
 				</p>
@@ -342,7 +337,11 @@ function AnnotatedThread() {
 	);
 }
 
-function MessagesWindow() {
+/** The iMessage exchange. Each reply carries the mark of the note beside it. */
+function PhoneWindow() {
+	const sent = "ml-auto max-w-[78%] rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-white";
+	const received = "max-w-[82%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2";
+
 	return (
 		<div
 			aria-hidden="true"
@@ -354,20 +353,22 @@ function MessagesWindow() {
 					<span class="text-[11px] text-muted">eryn</span>
 				</div>
 				<div class="flex flex-col gap-1.5 p-3.5 text-[13px] leading-[1.4]">
-					<p class="ml-auto max-w-[78%] rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-white">
-						is the build on my desktop done?
-					</p>
+					<span class="mb-1 text-center text-[10px] text-faint">iMessage · Today 6:42 PM</span>
+					<p class={sent}>is the build on my desktop done?</p>
 					<div class="flex items-end gap-1.5">
-						<p class="max-w-[82%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2">
-							Yes — finished on studio-mac 4 min ago. All tests passed.
-						</p>
+						<p class={received}>Yes, finished on studio-mac 4 min ago. All tests passed.</p>
 						<Mark class="mb-1">{NOTES.machines.mark}</Mark>
 					</div>
-					<p class="ml-auto max-w-[78%] rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-white">
-						nice. add "ship it" to tomorrow's notes
-					</p>
-					<p class="max-w-[82%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2">Added to notes/tomorrow.md ✓</p>
-					<span class="mt-1 text-center text-[10px] text-faint">iMessage</span>
+					<p class={`mt-2 ${sent}`}>anything on my calendar tomorrow?</p>
+					<div class="flex items-end gap-1.5">
+						<p class={received}>Standup at 10, design review at 2.</p>
+						<Mark class="mb-1">{NOTES.personal.mark}</Mark>
+					</div>
+					<p class={`mt-2 ${sent}`}>nice. add "ship it" to tomorrow's notes</p>
+					<div class="flex items-end gap-1.5">
+						<p class={received}>Added to notes/tomorrow.md ✓</p>
+						<Mark class="mb-1">{NOTES.workspace.mark}</Mark>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -390,13 +391,13 @@ export function ThreadLanding() {
 			<main id="main">
 				<section class="relative isolate border-b border-line" id="hero">
 					<div aria-hidden="true" class="bp-grid bp-fade absolute inset-0 -z-10" />
-					<div class="mx-auto grid w-full max-w-[1280px] gap-12 px-5 pt-20 pb-16 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:items-end lg:pt-28">
+					<div class="mx-auto grid w-full max-w-[1280px] gap-12 px-5 pt-20 pb-20 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:pt-28 lg:pb-24">
 						<div class="min-w-0">
 							<Label>{TAGLINE}</Label>
 							<h1 class="mt-6 max-w-[16ch] text-[clamp(2.5rem,6vw,4.75rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
 								Message your agent. <span class="text-brand">It does the work.</span>
 							</h1>
-							<p class="mt-6 max-w-[56ch] text-[15px] leading-[1.7] text-muted">{SUMMARY}</p>
+							<p class="mt-6 max-w-[46ch] text-[15px] leading-[1.7] text-muted">{LEDE}</p>
 							<div class="mt-9 flex flex-wrap gap-2">
 								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="hero">
 									Start a server <Icon name="arrow-right" />
@@ -414,157 +415,54 @@ export function ThreadLanding() {
 
 						<AgentCard />
 					</div>
-
-					<div class="mx-auto w-full max-w-[1280px] px-5 pb-24 sm:px-8">
-						<figure class="border border-line bg-canvas/80">
-							<figcaption class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-								<Label class="text-ink">A conversation, and what happens behind it</Label>
-								<Label class="hidden sm:inline">discord · #eng · 9:14</Label>
-							</figcaption>
-							<div class="mx-auto w-full max-w-[1000px] px-4 py-10 sm:px-8 lg:py-14">
-								<p class="mb-8 max-w-[60ch] text-[14px] leading-[1.7] text-muted">
-									A teammate asks for a deploy summary in Discord. Follow the numbers: each note says what Eryn is doing
-									behind that message, in plain words first, with the name of the part underneath.
-								</p>
-								<AnnotatedThread />
-								<ol class="mt-10 grid gap-5 border-t border-line pt-6 sm:grid-cols-2 lg:hidden">
-									{FIGURE_NOTES.map((note) => (
-										<li>
-											<Annotation note={note} />
-										</li>
-									))}
-								</ol>
-							</div>
-						</figure>
-					</div>
 				</section>
 
 				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="how-it-works">
-					<SectionHead label="How it works" title="Every message takes the same route.">
-						You don't need any of this to use Eryn, but it helps to see it once. Whichever app you write from, your
-						message reaches the same agent, which checks your rules and can hand work to your own computers. The numbers
-						match the conversation above.
+					<SectionHead label="How it works" title="One request, start to finish.">
+						maya asks for a deploy summary in Discord. Each number marks what Eryn does behind that message.
 					</SectionHead>
-					<div class="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
-						<figure class="min-w-0 border border-line">
-							<figcaption class="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-								<Label class="text-ink">The message path</Label>
-								<Label class="hidden sm:inline">one worker · five objects</Label>
-							</figcaption>
-							<pre
-								aria-label="Discord reaches the Gateway and iMessage reaches a webhook; both feed the Server, which uses the Hub for policy and events and Machines for your computers. The browser reaches the Control object."
-								class="overflow-x-auto p-6 font-mono text-[12.5px] leading-[1.75] text-[#cfcfc8] sm:p-8"
-								role="img"
-							>
-								{DIAGRAM}
-							</pre>
-							<ul class="grid gap-x-6 gap-y-3 border-t border-line px-4 py-4 sm:grid-cols-2">
-								{[NOTES.gateway, NOTES.server, NOTES.hub, NOTES.machines].map((note) => (
-									<li class="flex items-start gap-2.5">
-										<Mark>{note.mark}</Mark>
-										<span class="min-w-0 text-[12.5px] leading-[18px] text-muted">
-											{note.plain}
-											<span class="ml-2 font-mono text-[10.5px] uppercase tracking-[0.12em] text-faint">{note.part}</span>
-										</span>
-									</li>
-								))}
-							</ul>
-						</figure>
-
-						<figure class="flex flex-col items-center gap-6 lg:items-start">
-							<MessagesWindow />
-							<figcaption class="w-full max-w-[300px] border-t border-line pt-4">
-								<Label class="text-ink">The same agent, in iMessage</Label>
-								<p class="mt-2 text-[12.5px] leading-[1.55] text-muted">
-									Someone checks on a build from their phone. The agent asks their paired desktop, then saves a note
-									for tomorrow.
-								</p>
-								<div class="mt-4">
-									<Annotation note={NOTES.machines} />
-								</div>
-							</figcaption>
-						</figure>
-					</div>
-
-					<div class="mt-16 grid gap-8 border-t border-line pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-						<div class="min-w-0">
-							<div class="flex items-center gap-3">
-								<Mark>{NOTES.approval.mark}</Mark>
-								<Label class="text-ink">When it asks first</Label>
-							</div>
-							<p class="mt-4 max-w-[52ch] text-[14px] leading-[1.7] text-muted">
-								You decide who may talk to the agent and what it may do for them. Everyone else starts on Blocked. When
-								a rule says to ask, the question shows up in the chat, like the card in the conversation above, and
-								the person who asked taps a button.
-							</p>
-							<p class="mt-3 max-w-[52ch] text-[12.5px] leading-[1.6] text-faint">
-								Under the hood, roles are OpenCode permission rules, evaluated by OpenCode itself.
-							</p>
-						</div>
-						<figure class="min-w-0 border border-line bg-canvas">
-							<figcaption class="border-b border-line px-4 py-2.5">
-								<Label>What each answer does</Label>
-							</figcaption>
-							<dl class="divide-y divide-line text-[13px]">
-								{ANSWERS.map((answer) => (
-									<div class="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-3 px-4 py-3.5">
-										<dt>
-											<span class={`rounded-md px-2 py-1 text-[11.5px] font-medium ${answer.class}`}>{answer.label}</span>
-										</dt>
-										<dd class="leading-[1.55] text-muted">{answer.body}</dd>
-									</div>
-								))}
-							</dl>
-						</figure>
-					</div>
-
-					<blockquote class="mt-16 grid gap-4 border-l-2 border-brand py-1 pl-5 md:grid-cols-[12rem_minmax(0,1fr)] md:border-l-0 md:pl-0">
-						<Label class="md:pt-2">Field note</Label>
-						<div class="min-w-0 md:border-l-2 md:border-brand md:pl-6">
-							<p class="max-w-[40ch] text-[clamp(1.25rem,2.4vw,1.75rem)] font-medium leading-[1.3] tracking-[-0.025em] text-balance">
-								“nice. add ‘ship it’ to tomorrow's notes”
-							</p>
-							<p class="mt-3 max-w-[60ch] text-[13.5px] leading-[1.7] text-muted">
-								The best line on this page isn't ours. It's somebody finishing their day from their phone, and an agent
-								that remembers it in the morning.
-							</p>
-						</div>
-					</blockquote>
+					<figure class="mx-auto mt-12 w-full max-w-[1000px]">
+						<figcaption class="sr-only">
+							A Discord conversation in #eng, annotated with what the agent does at each step.
+						</figcaption>
+						<AnnotatedThread />
+						<ol class="mt-10 grid gap-5 border-t border-line pt-6 sm:grid-cols-2 lg:hidden">
+							{THREAD_NOTES.map((note) => (
+								<li>
+									<Annotation note={note} />
+								</li>
+							))}
+						</ol>
+					</figure>
 				</section>
 
 				<section class="border-y border-line bg-page" id="capabilities">
 					<div class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8">
-						<SectionHead label="What it can do" title="Ask in plain language. It knows where everything is.">
-							Each of these is a setting in the console, saved separately for each server. On the right is something you
-							might say that uses it.
+						<SectionHead label="Away from the desk" title="That evening, from a phone.">
+							maya texts eryn directly. This time the agent reaches past the chat: to a computer at home, to accounts that
+							are only maya's, and to notes it kept.
 						</SectionHead>
-						<div class="divide-y divide-line border-b border-line">
-							{FEATURES.map((feature) => (
-								<div class="grid gap-x-6 gap-y-3 py-7 md:grid-cols-[12rem_minmax(0,1fr)_minmax(0,17rem)] md:items-start">
-									<span class="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-faint md:pt-1">
-										<Icon class="size-3.5" name={feature.icon} />
-										{feature.area}
-									</span>
-									<div class="min-w-0">
-										<h3 class="text-[16px] font-semibold tracking-[-0.015em]">{feature.title}</h3>
-										<p class="mt-1.5 max-w-[56ch] text-[13.5px] leading-[1.6] text-muted">{feature.body}</p>
-									</div>
-									<div class="flex items-start gap-2 md:justify-end">
-										<span aria-hidden="true" class="mt-[13px] hidden h-px w-6 flex-none bg-line-strong md:block" />
-										<p class="rounded-[14px] rounded-br-[4px] border border-line bg-raised px-3 py-1.5 text-[12.5px] text-ink">
-											<span class="sr-only">For example: </span>
-											{feature.example}
-										</p>
-									</div>
-								</div>
-							))}
-						</div>
+						<figure class="mt-12 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-center lg:gap-16">
+							<div class="flex justify-center lg:justify-start">
+								<PhoneWindow />
+							</div>
+							<figcaption class="min-w-0">
+								<span class="sr-only">An iMessage conversation with eryn, annotated with what the agent does.</span>
+								<ol class="divide-y divide-line border-y border-line">
+									{PHONE_NOTES.map((note) => (
+										<li class="py-6">
+											<Annotation note={note} />
+										</li>
+									))}
+								</ol>
+							</figcaption>
+						</figure>
 					</div>
 				</section>
 
 				<section class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8" id="setup">
-					<SectionHead label="Setting up" title="Up and talking in minutes.">
-						Four steps, the same checklist you'll see in the console once you sign in.
+					<SectionHead label="Setting up" title="Four steps to the first reply.">
+						The same checklist you'll see in the console once you sign in.
 					</SectionHead>
 					<ol class="grid border-b border-line sm:grid-cols-2 md:grid-cols-4">
 						{STEPS.map((step, index) => (
@@ -578,58 +476,26 @@ export function ThreadLanding() {
 				</section>
 
 				<section class="border-t border-line" id="start">
-					<div class="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8">
-						<SectionHead label="Get started" title="Say hello to eryn.">
-							Create a server, connect a chat, and send your first message. Let us run it for you, or run your own copy.
-						</SectionHead>
-
+					<div class="mx-auto flex w-full max-w-[720px] flex-col items-center px-5 py-24 text-center sm:px-8">
+						<h2 class="text-[clamp(1.75rem,4vw,2.75rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-balance">
+							Say hello to eryn.
+						</h2>
 						<div
 							aria-hidden="true"
-							class="mt-10 flex h-12 items-center gap-3 rounded-[12px] border border-line-strong bg-panel px-4 text-[13.5px] text-faint"
+							class="mt-8 flex h-12 w-full items-center gap-3 rounded-[12px] border border-line-strong bg-panel px-4 text-left text-[13.5px] text-faint"
 						>
 							<Icon class="size-4 flex-none" name="plus" />
 							<span class="min-w-0 flex-1 truncate">
-								<span class="text-discord">@eryn</span> hello — what can you do?
+								<span class="text-discord">@eryn</span> hello, what can you do?
 							</span>
 							<span class="hidden font-mono text-[11px] uppercase tracking-[0.12em] sm:inline">↵ send</span>
 						</div>
-
-						<div class="mt-4 grid gap-4 md:grid-cols-2">
-							<Action
-								analytics="app_clicked"
-								class="group flex flex-col border border-line p-7 transition-colors hover:border-line-strong hover:bg-panel"
-								href={CONSOLE}
-								location="cta"
-							>
-								<Label>Hosted</Label>
-								<span class="mt-4 text-[22px] font-semibold tracking-[-0.03em]">Use the console</span>
-								<span class="mt-2 text-[13.5px] leading-[1.6] text-muted">
-									The easiest way in. Sign in with an email code and bring a key for your AI provider.
-								</span>
-								<span class="mt-6 inline-flex items-center gap-1.5 font-mono text-[12px] text-ink">
-									start a server
-									<Icon class="size-3.5 transition-transform group-hover:translate-x-1" name="arrow-right" />
-								</span>
+						<div class="mt-6 flex flex-wrap justify-center gap-2">
+							<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
+								Start a server <Icon name="arrow-right" />
 							</Action>
-							<Action
-								analytics="deploy_clicked"
-								class="group flex flex-col border border-line p-7 transition-colors hover:border-line-strong hover:bg-panel"
-								href={DEPLOY}
-								location="cta"
-							>
-								<Label>Self-hosted</Label>
-								<span class="mt-4 text-[22px] font-semibold tracking-[-0.03em]">Run it yourself</span>
-								<span class="mt-2 text-[13.5px] leading-[1.6] text-muted">
-									Deploy your own copy to your Cloudflare account. It's open source.
-								</span>
-								<span class="mt-1.5 font-mono text-[11px] text-faint">One Worker, five Durable Objects, one R2 bucket.</span>
-								<span class="mt-6 inline-flex items-center gap-1.5 font-mono text-[12px] text-ink">
-									deploy to cloudflare
-									<Icon
-										class="size-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-										name="external"
-									/>
-								</span>
+							<Action analytics="deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
+								Deploy to Cloudflare <Icon name="external" />
 							</Action>
 						</div>
 					</div>
