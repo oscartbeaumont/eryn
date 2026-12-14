@@ -49,6 +49,8 @@ export interface PageOptions {
 	readonly title: string;
 	readonly body: Markup;
 	readonly description?: string;
+	/** Ask crawlers to leave this response out of their index. */
+	readonly noindex?: boolean;
 	readonly bodyClass?: string;
 	/** Re-request the page after this many seconds. */
 	readonly refresh?: number;
@@ -69,9 +71,16 @@ export function page(options: PageOptions): string {
 		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
 		'<meta name="color-scheme" content="dark">',
 		'<meta name="theme-color" content="#10100f">',
+		...(options.noindex ? ['<meta name="robots" content="noindex">'] : []),
 		'<link rel="icon" href="/favicon.ico">',
 		'<link rel="icon" type="image/png" href="/brand/icon-64.png" sizes="64x64">',
-		'<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">',
+		'<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" sizes="180x180">',
+		'<link rel="manifest" href="/manifest.webmanifest">',
+		'<meta name="application-name" content="Eryn">',
+		'<meta name="mobile-web-app-capable" content="yes">',
+		'<meta name="apple-mobile-web-app-capable" content="yes">',
+		'<meta name="apple-mobile-web-app-title" content="Eryn">',
+		'<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
 		description,
 		"<title>" + escapeHtml(options.title) + " · Eryn</title>",
 		...(options.refresh
@@ -149,6 +158,22 @@ export interface AppShellInput {
 const TAB_SCROLL =
 	'<script>document.querySelector(".site-tabs [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });</script>';
 
+/**
+ * A redirect lands back on a page with its result in the URL, often above the
+ * viewport. Bring a failed action into view and put focus on it so it is
+ * announced once, rather than leaving the reader at the old scroll position.
+ */
+const FLASH_SCRIPT =
+	'<script>(function(){var target=document.querySelector("[data-alert=destructive][data-flash]");if(!target)return;target.scrollIntoView({ block: "center" });try{target.focus({ preventScroll: true });}catch(error){target.focus();}})();</script>';
+
+/**
+ * Server posts are ordinary navigations. Mark the submitting form busy and
+ * ignore a second submit so a slow action is not posted twice; the browser's
+ * own loading indicator remains the primary feedback.
+ */
+const SUBMIT_BUSY_SCRIPT =
+	'<script>(function(){function buttons(form){var list=[];Array.prototype.forEach.call(form.querySelectorAll("button[type=submit],button:not([type])"),function(button){list.push(button);});if(form.id){Array.prototype.forEach.call(document.querySelectorAll("button[form]"),function(button){if(button.getAttribute("form")===form.id)list.push(button);});}return list;}function reset(){Array.prototype.forEach.call(document.querySelectorAll("form[aria-busy=true]"),function(form){form.removeAttribute("aria-busy");});Array.prototype.forEach.call(document.querySelectorAll("[data-busy-button]"),function(button){button.removeAttribute("data-busy-button");button.removeAttribute("aria-disabled");});}Array.prototype.forEach.call(document.querySelectorAll("form[method=post]"),function(form){if(form.hasAttribute("data-busy-label"))return;form.addEventListener("submit",function(event){if(event.defaultPrevented)return;if(form.getAttribute("aria-busy")==="true"){event.preventDefault();return;}form.setAttribute("aria-busy","true");Array.prototype.forEach.call(buttons(form),function(button){button.setAttribute("aria-disabled","true");button.setAttribute("data-busy-button","");});window.setTimeout(function(){if(event.defaultPrevented)reset();},0);},true);});window.addEventListener("pageshow",reset);})();</script>';
+
 /** The console frame: primary navigation, server tabs and content column. */
 export function appShell(input: AppShellInput): Response {
 	const { server } = input;
@@ -173,7 +198,7 @@ export function appShell(input: AppShellInput): Response {
 			})}</div>${raw(TAB_SCROLL)}`
 		: "";
 	const siteHeader = h`<header class="site-head${server ? " has-tabs" : ""}"><div class="site-head-inner">${brand("/console")}${crumb}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div>${sectionTabs}</header>`;
-	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}<main id="main" class="content">${input.content}</main></div>`;
+	const body = h`<div class="app"><a class="skip-link" href="#main">Skip to content</a>${siteHeader}<main id="main" class="content" tabindex="-1">${input.content}</main></div>${raw(FLASH_SCRIPT)}${raw(SUBMIT_BUSY_SCRIPT)}`;
 
 	return html(
 		page({
@@ -198,7 +223,7 @@ function authShell(input: {
 	/** The code step gets one entrance for the whole card, not a stagger. */
 	state?: "email" | "code";
 }): Response {
-	const body = h`${raw(AUTH_JS_FLAG)}<div class="auth-body" data-state="${input.state ?? "email"}"><div class="auth-backdrop" aria-hidden="true"></div><header class="auth-head"><div class="auth-head-inner">${brand()}</div></header><main class="auth-main" id="main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
+	const body = h`${raw(AUTH_JS_FLAG)}<div class="auth-body" data-state="${input.state ?? "email"}"><div class="auth-backdrop" aria-hidden="true"></div><header class="auth-head"><div class="auth-head-inner">${brand()}</div></header><main class="auth-main" id="main">${input.content}</main><footer class="auth-foot"><nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></nav></footer></div>`;
 
 	return html(
 		page({
@@ -219,12 +244,13 @@ export function publicShell(input: {
 	readonly cacheControl?: string;
 	readonly status?: number;
 }): Response {
-	const content = h`<div class="public-body"><header class="public-head"><div class="public-head-inner">${brand()}<a class="btn btn-primary" href="/console">Get started</a></div></header><main class="public-main${input.narrow ? " narrow" : ""}">${input.content}</main><footer class="public-foot"><div class="public-foot-inner"><p>Created by <a href="https://otbeaumont.me" rel="noreferrer">Oscar Beaumont</a></p><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a><a href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">GitHub</a></nav></div></footer></div>`;
+	const content = h`<div class="public-body"><a class="skip-link" href="#main">Skip to content</a><header class="public-head"><div class="public-head-inner">${brand()}<a class="btn btn-primary" href="/console">Get started</a></div></header><main class="public-main${input.narrow ? " narrow" : ""}" id="main" tabindex="-1">${input.content}</main><footer class="public-foot"><div class="public-foot-inner"><p>Created by <a href="https://otbeaumont.me" rel="noreferrer">Oscar Beaumont</a></p><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a><a href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">GitHub</a></nav></div></footer></div>`;
 
 	return new Response(
 		page({
 			title: input.title,
 			description: input.description,
+			noindex: (input.status ?? 200) >= 400,
 			body: content,
 		}),
 		{
@@ -251,7 +277,7 @@ export function publicShell(input: {
  *   once (paste or autofill) submits.
  */
 const AUTH_SCRIPT = raw(
-	String.raw`<script>(function(){var live=document.getElementById("auth-live");function say(text){if(!live)return;live.textContent="";window.setTimeout(function(){live.textContent=text;},50);}function digits(value){return value.replace(/\D/g,"").slice(0,6);}var otp=document.querySelector("[data-otp]");var code=otp&&otp.querySelector("input");var hint=document.getElementById("code-hint");var hintText=hint?hint.textContent:"";var slots=otp?otp.querySelectorAll(".otp-slot"):[];function draw(){if(!code)return;var value=code.value;var focused=document.activeElement===code;var start=code.selectionStart==null?value.length:code.selectionStart;var end=code.selectionEnd==null?start:code.selectionEnd;var collapsed=start===end;Array.prototype.forEach.call(slots,function(slot,index){var char=value.charAt(index);var glyph=slot.querySelector(".otp-char");if(glyph.textContent!==char){var next=document.createElement("span");next.className="otp-char";next.textContent=char;slot.replaceChild(next,glyph);}var active=focused&&(collapsed?index===Math.min(start,5):index>=start&&index<end);slot.toggleAttribute("data-filled",char!=="");slot.toggleAttribute("data-active",active);slot.toggleAttribute("data-caret",active&&collapsed&&char==="");});}function clearInvalid(){if(!code||!otp.hasAttribute("data-invalid"))return;otp.removeAttribute("data-invalid");code.removeAttribute("aria-invalid");if(hint){hint.textContent=hintText;hint.classList.remove("is-error");}}function invalid(message){otp.setAttribute("data-invalid","");code.setAttribute("aria-invalid","true");if(hint){hint.textContent=message;hint.classList.add("is-error");}say(message);code.focus();}if(code){code.form.noValidate=true;var previous=code.value.length;code.addEventListener("input",function(){var clean=digits(code.value);if(clean!==code.value){code.value=clean;code.setSelectionRange(clean.length,clean.length);}clearInvalid();draw();var jumped=clean.length===6&&clean.length-previous>1;previous=clean.length;if(jumped&&code.form.requestSubmit)code.form.requestSubmit();});code.addEventListener("paste",function(event){var text=digits((event.clipboardData||window.clipboardData).getData("text")||"");event.preventDefault();if(!text)return;code.value=text;code.setSelectionRange(text.length,text.length);code.dispatchEvent(new Event("input",{bubbles:true}));});code.addEventListener("click",function(){if(code.selectionStart===code.selectionEnd)code.setSelectionRange(code.value.length,code.value.length);draw();});["focus","blur","keyup","select"].forEach(function(name){code.addEventListener(name,draw);});document.addEventListener("selectionchange",function(){if(document.activeElement===code)draw();});code.focus();draw();}Array.prototype.forEach.call(document.querySelectorAll("form[data-busy-label]"),function(form){var button=form.querySelector("button[type=submit]");var label=button&&button.querySelector(".btn-text");var idle=label?label.textContent:"";var fields=form.querySelectorAll("input:not([type=hidden])");function reset(){form.removeAttribute("aria-busy");if(button)button.disabled=false;if(label)label.textContent=idle;Array.prototype.forEach.call(fields,function(field){field.readOnly=false;});}form.addEventListener("submit",function(event){if(form.getAttribute("aria-busy")==="true"){event.preventDefault();return;}if(code&&code.form===form&&digits(code.value).length!==6){event.preventDefault();invalid("Enter all six digits.");return;}var busy=form.getAttribute("data-busy-label");form.setAttribute("aria-busy","true");if(button)button.disabled=true;if(label)label.textContent=busy;Array.prototype.forEach.call(fields,function(field){field.readOnly=true;});say(busy);});window.addEventListener("pageshow",function(){reset();if(live)live.textContent="";draw();});});})();</script>`,
+	String.raw`<script>(function(){var live=document.getElementById("auth-live");function say(text){if(!live)return;live.textContent="";window.setTimeout(function(){live.textContent=text;},50);}function digits(value){return value.replace(/\D/g,"").slice(0,6);}var otp=document.querySelector("[data-otp]");var code=otp&&otp.querySelector("input");var hint=document.getElementById("code-hint");var hintText=hint?hint.textContent:"";var slots=otp?otp.querySelectorAll(".otp-slot"):[];function draw(){if(!code)return;var value=code.value;var focused=document.activeElement===code;var start=code.selectionStart==null?value.length:code.selectionStart;var end=code.selectionEnd==null?start:code.selectionEnd;var collapsed=start===end;Array.prototype.forEach.call(slots,function(slot,index){var char=value.charAt(index);var glyph=slot.querySelector(".otp-char");if(glyph.textContent!==char){var next=document.createElement("span");next.className="otp-char";next.textContent=char;slot.replaceChild(next,glyph);}var active=focused&&(collapsed?index===Math.min(start,5):index>=start&&index<end);slot.toggleAttribute("data-filled",char!=="");slot.toggleAttribute("data-active",active);slot.toggleAttribute("data-caret",active&&collapsed&&char==="");});}function clearInvalid(){if(!code||!otp.hasAttribute("data-invalid"))return;otp.removeAttribute("data-invalid");code.removeAttribute("aria-invalid");if(hint){hint.textContent=hintText;hint.classList.remove("is-error");}}function invalid(message){otp.setAttribute("data-invalid","");code.setAttribute("aria-invalid","true");if(hint){hint.textContent=message;hint.classList.add("is-error");}say(message);code.focus();}if(code){code.form.noValidate=true;var previous=code.value.length;code.addEventListener("input",function(){var clean=digits(code.value);if(clean!==code.value){code.value=clean;code.setSelectionRange(clean.length,clean.length);}clearInvalid();draw();var jumped=clean.length===6&&clean.length-previous>1;previous=clean.length;if(jumped&&code.form.requestSubmit)code.form.requestSubmit();});code.addEventListener("paste",function(event){var clipboard=event.clipboardData||window.clipboardData;var text=clipboard?digits(clipboard.getData("text")||""):"";event.preventDefault();if(!text)return;code.value=text;code.setSelectionRange(text.length,text.length);code.dispatchEvent(new Event("input",{bubbles:true}));});code.addEventListener("click",function(){if(code.selectionStart===code.selectionEnd)code.setSelectionRange(code.value.length,code.value.length);draw();});["focus","blur","keyup","select"].forEach(function(name){code.addEventListener(name,draw);});document.addEventListener("selectionchange",function(){if(document.activeElement===code)draw();});code.focus();draw();}Array.prototype.forEach.call(document.querySelectorAll("form[data-busy-label]"),function(form){var button=form.querySelector("button[type=submit]");var label=button&&button.querySelector(".btn-text");var idle=label?label.textContent:"";var fields=form.querySelectorAll("input:not([type=hidden])");function reset(){form.removeAttribute("aria-busy");if(button)button.removeAttribute("aria-disabled");if(label)label.textContent=idle;Array.prototype.forEach.call(fields,function(field){field.readOnly=false;});}form.addEventListener("submit",function(event){if(form.getAttribute("aria-busy")==="true"){event.preventDefault();return;}if(code&&code.form===form&&digits(code.value).length!==6){event.preventDefault();invalid("Enter all six digits.");return;}var busy=form.getAttribute("data-busy-label");form.setAttribute("aria-busy","true");if(button)button.setAttribute("aria-disabled","true");if(label)label.textContent=busy;Array.prototype.forEach.call(fields,function(field){field.readOnly=true;});say(busy);});window.addEventListener("pageshow",function(){reset();if(live)live.textContent="";draw();});});})();</script>`,
 );
 
 /** A sign-in submit button with room for the spinner `AUTH_SCRIPT` reveals. */
@@ -272,7 +298,7 @@ export function loginPage(input: {
 	const slots = h`<span class="otp-slots" aria-hidden="true">${slot}${slot}${slot}<span class="otp-sep"></span>${slot}${slot}${slot}</span>`;
 
 	const form = input.sent
-		? h`<form method="post" action="/verify" class="auth-form" data-busy-label="Signing in…"><input type="hidden" name="email" value="${email}"><div class="auth-sent" id="code-sent"><span class="auth-sent-text">Sent to <strong class="auth-sent-email">${email || "your email"}</strong></span><a class="auth-change" href="/login">Use a different email</a></div><div class="field"><label class="label" for="code">Six-digit code</label><div class="otp"${input.error ? raw(" data-invalid") : ""} data-otp><input class="otp-input" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" title="Enter the six-digit code" aria-describedby="${describedBy("code-sent code-hint")}"${invalid} autofocus>${slots}</div><p class="hint" id="code-hint">Paste it or type it in. Check spam if it has not arrived.</p></div>${authSubmit("Sign in")}</form>`
+		? h`<form method="post" action="/verify" class="auth-form" data-busy-label="Signing in…"><input type="hidden" name="email" value="${email}"><div class="auth-sent"><span class="auth-sent-text" id="code-sent-text">Sent to <strong class="auth-sent-email">${email || "your email"}</strong></span><a class="auth-change" href="/login">Use a different email</a></div><div class="field"><label class="label" for="code">Six-digit code</label><div class="otp"${input.error ? raw(" data-invalid") : ""} data-otp><input class="otp-input" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" title="Enter the six-digit code" aria-describedby="${describedBy("code-sent-text code-hint")}"${invalid} autofocus>${slots}</div><p class="hint" id="code-hint">Paste it or type it in. Check spam if it has not arrived.</p></div>${authSubmit("Sign in")}</form>`
 		: h`<form method="post" action="/login" class="auth-form" data-busy-label="Sending code…"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" value="${email}" required autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="you@example.com"${input.error ? raw(' aria-describedby="auth-error"') : ""}${invalid} autofocus></div>${authSubmit("Send code")}</form>`;
 
 	const content = h`<div class="auth-stack"><header class="auth-intro"><h1 id="auth-title">${input.sent ? h`Check your <span class="auth-accent">email</span>` : h`Sign in to <span class="auth-accent">Eryn</span>`}</h1><p class="auth-lede">${input.sent ? "Enter the code we sent to finish signing in." : "Login to manage your Eryn agents."}</p></header><section class="auth-card" aria-labelledby="auth-title">${error}${form}<p class="sr-only" id="auth-live" role="status" aria-live="polite"></p></section></div>${AUTH_SCRIPT}`;

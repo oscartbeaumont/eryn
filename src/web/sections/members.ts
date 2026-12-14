@@ -24,7 +24,7 @@ function memberRow(data: ServerPageData, member: Member, admin: boolean): Markup
 	const controls = owner
 		? ""
 		: admin
-			? h`<form method="post" action="${base(data)}/access/members/role" class="inline"><input type="hidden" name="userId" value="${member.userId}"><div class="mapping-control"><select class="select" name="roleId" aria-label="Role for ${member.email}">${roleOptions(data.policy, member.roleId)}</select></div><button class="btn btn-outline btn-sm" type="submit">Save</button></form><form method="post" action="${base(data)}/access/members/remove"><input type="hidden" name="userId" value="${member.userId}"><button class="btn-link danger" type="submit">Remove</button></form>`
+			? h`<form method="post" action="${base(data)}/access/members/role" class="inline"><input type="hidden" name="userId" value="${member.userId}"><div class="mapping-control"><select class="select" name="roleId" aria-label="Role for ${member.email}">${roleOptions(data.policy, member.roleId)}</select></div><button class="btn btn-outline btn-sm" type="submit" aria-label="Save role for ${member.email}">Save</button></form><form method="post" action="${base(data)}/access/members/remove"><input type="hidden" name="userId" value="${member.userId}"><button class="btn-link danger" type="submit" aria-label="Remove ${member.email}">Remove</button></form>`
 			: badge(roleName(data, member.roleId), "info");
 
 	return h`<div class="row"><span class="mark">${icon("users")}</span><div class="row-main"><div class="row-title"><span class="truncate" title="${member.email}">${member.email}</span>${owner ? badge("Owner", "brand") : ""}</div><div class="row-sub">${owner ? "The server owner. Always an admin." : "Signs in with email and speaks through their linked identities."}</div></div><div class="row-actions">${controls}</div></div>`;
@@ -35,7 +35,7 @@ function inviteForm(data: ServerPageData): Markup {
 	const policy = data.policy;
 	const inviteRoleId = policy.roles.some((role) => role.id === "member") ? "member" : (policy.roles[0]?.id ?? "");
 
-	return h`<div class="panel-body"><form method="post" action="${base(data)}/access/members/invite" class="form-grid"><div class="grid-3"><div class="field"><label class="label" for="inviteEmail">Email</label><input class="input" id="inviteEmail" name="email" type="email" required placeholder="person@example.com" autocomplete="off"></div><div class="field"><label class="label" for="inviteRole">Role</label><select class="select" id="inviteRole" name="roleId">${roleOptions(policy, inviteRoleId)}</select></div><div class="field"><span class="label" aria-hidden="true">&nbsp;</span><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Invite</button></div></div></div><p class="hint">A new email address gets an Eryn account when it is invited.</p></form></div>`;
+	return h`<div class="panel-body"><form method="post" action="${base(data)}/access/members/invite" class="form-grid"><div class="grid-3"><div class="field"><label class="label" for="inviteEmail">Email</label><input class="input" id="inviteEmail" name="email" type="email" required placeholder="person@example.com" autocomplete="off" aria-describedby="inviteEmail-hint"></div><div class="field"><label class="label" for="inviteRole">Role</label><select class="select" id="inviteRole" name="roleId">${roleOptions(policy, inviteRoleId)}</select></div><div class="field"><span class="label" aria-hidden="true">&nbsp;</span><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Invite</button></div></div></div><p class="hint" id="inviteEmail-hint">A new email address gets an Eryn account when it is invited.</p></form></div>`;
 }
 
 /** The members list, and for admins the form that adds one. */
@@ -56,7 +56,7 @@ export function membersCard(data: ServerPageData, admin: boolean): Markup {
 
 /** The role that applies to anyone who is not a member and has no Discord role mapped. */
 export function defaultRoleCard(data: ServerPageData): Markup {
-	const form = h`<form id="default-role-form" method="post" action="${base(data)}/access/default" class="form-grid"><div class="field field-narrow"><label class="label" for="defaultRole">Default role</label><select class="select" id="defaultRole" name="roleId">${roleOptions(data.policy, data.policy.defaultRoleId)}</select><p class="hint">Blocked ignores strangers entirely.</p></div></form>`;
+	const form = h`<form id="default-role-form" method="post" action="${base(data)}/access/default" class="form-grid"><div class="field field-narrow"><label class="label" for="defaultRole">Default role</label><select class="select" id="defaultRole" name="roleId" aria-describedby="defaultRole-hint">${roleOptions(data.policy, data.policy.defaultRoleId)}</select><p class="hint" id="defaultRole-hint">Blocked ignores strangers entirely.</p></div></form>`;
 
 	return card({
 		title: "Everyone else",
@@ -116,12 +116,12 @@ export function discordAccessCard(data: ServerPageData, connection: ConnectionVi
 		});
 	}
 
-	const everyoneForm = h`<form method="post" action="${base(data)}/access/assignments/everyone" class="form-grid"><input type="hidden" name="connectionId" value="${connection.id}">${back}<div class="field field-narrow"><label class="label" for="everyoneRole">Eryn role</label><select class="select" id="everyoneRole" name="roleId">${option("", "Use the server default", everyone === "")}${roleOptions(policy, everyone)}</select><p class="hint">This is the role for everyone in the Discord server who is not a member and matches no role below.</p></div><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save @everyone</button></div></form>`;
+	const everyoneForm = h`<form method="post" action="${base(data)}/access/assignments/everyone" class="form-grid"><input type="hidden" name="connectionId" value="${connection.id}">${back}<div class="field field-narrow"><label class="label" for="everyoneRole">Eryn role</label><select class="select" id="everyoneRole" name="roleId" aria-describedby="everyoneRole-hint">${option("", "Use the server default", everyone === "")}${roleOptions(policy, everyone)}</select><p class="hint" id="everyoneRole-hint">This is the role for everyone in the Discord server who is not a member and matches no role below.</p></div><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save @everyone</button></div></form>`;
 
 	const mappedRows = mapped.length
 		? h`<div class="rows">${mapped.map(
 				(entry) =>
-					h`<div class="row"><span class="mark">${icon("users")}</span><div class="row-main"><div class="row-title"><span class="truncate">${names.get(entry.roleId) ?? entry.roleId}</span></div><div class="row-sub">Speaks with ${roleLink(data, entry.role)}.</div></div><div class="row-actions"><form method="post" action="${base(data)}/access/assignments/remove"><input type="hidden" name="connectionId" value="${connection.id}"><input type="hidden" name="discordRoleId" value="${entry.roleId}">${back}<button class="btn-link danger" type="submit">Remove</button></form></div></div>`,
+					h`<div class="row"><span class="mark">${icon("users")}</span><div class="row-main"><div class="row-title"><span class="truncate">${names.get(entry.roleId) ?? entry.roleId}</span></div><div class="row-sub">Speaks with ${roleLink(data, entry.role)}.</div></div><div class="row-actions"><form method="post" action="${base(data)}/access/assignments/remove"><input type="hidden" name="connectionId" value="${connection.id}"><input type="hidden" name="discordRoleId" value="${entry.roleId}">${back}<button class="btn-link danger" type="submit" aria-label="Remove ${names.get(entry.roleId) ?? entry.roleId} mapping">Remove</button></form></div></div>`,
 			)}</div>`
 		: h`<div class="panel-body"><p class="hint">No roles yet. Add one of this Discord server's roles and give it an Eryn role.</p></div>`;
 

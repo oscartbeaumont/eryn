@@ -21,21 +21,32 @@ import { publicShell } from "./web/pages.ts";
 const CONTACT = "oscar@otbeaumont.me";
 
 const UPDATED = "14 December 2026";
+const UPDATED_ISO = "2026-12-14";
 
-const MAIL = `<a href="mailto:${CONTACT}">${CONTACT}</a>`;
+/**
+ * A link inside the policy copy. External destinations are marked as such,
+ * and `sr-only` text can extend a label that would be too short to stand on
+ * its own in a list of links.
+ */
+function link(href: string, label: string, external = false): string {
+	const rel = external ? ' rel="noopener noreferrer"' : "";
+	return `<a href="${href}"${rel}>${label}</a>`;
+}
 
-const ATTRIBUTION = `<p><em>Adapted from the <a href="https://github.com/basecamp/policies" rel="noreferrer">37signals policies</a>, used under <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>.</em></p>`;
+const MAIL = link(`mailto:${CONTACT}`, CONTACT);
+
+const ATTRIBUTION = `<p><em>Adapted from the ${link("https://github.com/basecamp/policies", "37signals policies", true)}, used under ${link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0", true)}.</em></p>`;
 
 function shell(title: string, description: string, body: string): Response {
 	return publicShell({
 		title,
 		description,
 		content: raw(
-			'<div class="public-copy"><div class="public-eyebrow">Legal</div>' +
+			'<article class="public-copy"><div class="public-eyebrow">Legal</div>' +
 				`<h1>${title}</h1>` +
-				`<p class="public-meta"><span class="public-meta-label">Last updated:</span><span class="public-meta-date">${UPDATED}</span></p>` +
+				`<p class="public-meta"><span class="public-meta-label">Last updated:</span><time class="public-meta-date" datetime="${UPDATED_ISO}">${UPDATED}</time></p>` +
 				body +
-				"</div>",
+				"</article>",
 		),
 		cacheControl: "public, max-age=3600",
 	});
@@ -49,9 +60,9 @@ export function termsPage(): Response {
 
 <p>When we say "we", "our", or "us", we mean Oscar Beaumont, who operates Eryn. When we say "Eryn" or "the Service", we mean the hosted service at eryn.otbeaumont.me, including the web console, the Discord bot, iMessage connections, the machine plugin, and the MCP endpoints. When we say "you", we mean anyone who uses the Service: someone with an Eryn account, someone who adds Eryn to a Discord server or connects a phone number, and someone who messages Eryn in a conversation it is part of.</p>
 
-<p>The Eryn source code is open source and covered by the licence in its <a href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">repository</a>. These Terms cover only the hosted Service. If you use a copy of Eryn that someone else runs, ask that person about their terms.</p>
+<p>The Eryn source code is open source and covered by the licence in its ${link("https://github.com/oscartbeaumont/eryn", 'repository<span class="sr-only"> (the Eryn source code)</span>', true)}. These Terms cover only the hosted Service. If you use a copy of Eryn that someone else runs, ask that person about their terms.</p>
 
-<p>By using Eryn you agree to the latest version of these Terms and to our <a href="/privacy">Privacy Policy</a>. If you do not agree, do not use Eryn. If we don't enforce a provision of these Terms at some point, that does not mean we have given up the right to. <strong>These Terms contain a limitation of our liability.</strong></p>
+<p>By using Eryn you agree to the latest version of these Terms and to our ${link("/privacy", "Privacy Policy")}. If you do not agree, do not use Eryn. If we don't enforce a provision of these Terms at some point, that does not mean we have given up the right to. <strong>These Terms contain a limitation of our liability.</strong></p>
 
 <p>If you break these Terms, we may suspend or end your access. That is a broad statement, and it means you have to trust us. We try to earn that trust by keeping the code open and by answering questions at ${MAIL}.</p>
 
@@ -100,7 +111,7 @@ export function termsPage(): Response {
 
 <h2>Ending your use, and termination</h2>
 <ul>
-<li>You can stop using Eryn at any time. A server owner can delete a server from the console, which deletes that server's settings, credentials, conversations, and workspace files. You can remove Eryn from a Discord server, disconnect a phone number, and revoke a paired computer at any time. To delete your account itself, email ${MAIL}; we do not yet offer this in the console. The <a href="/privacy">Privacy Policy</a> explains how long deleted data can remain in backups.</li>
+<li>You can stop using Eryn at any time. A server owner can delete a server from the console, which deletes that server's settings, credentials, conversations, and workspace files. You can remove Eryn from a Discord server, disconnect a phone number, and revoke a paired computer at any time. To delete your account itself, email ${MAIL}; we do not yet offer this in the console. The ${link("/privacy", "Privacy Policy")} explains how long deleted data can remain in backups.</li>
 <li>We may suspend or end access to Eryn, for a person or a server, at any time and for any reason. We will most likely do this if these Terms are broken, if a server creates a security or cost risk, or if the law requires it. Ending access can include deleting the server and its content.</li>
 <li>Verbal, physical, written, or other abuse (including threats of abuse or retribution) aimed at the people who run Eryn will result in immediate termination.</li>
 </ul>
@@ -112,7 +123,7 @@ export function termsPage(): Response {
 <ul>
 <li>You use Eryn at your own risk. We provide it on an "as is" and "as available" basis, without a service-level agreement or any promise of uninterrupted operation.</li>
 <li>We may temporarily limit a server whose usage is far above normal, or that puts the Service or other servers at risk.</li>
-<li>We protect your data with encryption in transit and by sealing stored credentials. See the <a href="/privacy">Privacy Policy</a> for details.</li>
+<li>We protect your data with encryption in transit and by sealing stored credentials. See the ${link("/privacy", "Privacy Policy")} for details.</li>
 <li>You agree that we may process your data as described in the Privacy Policy and for no other purpose. We as humans look at your content only to fix an error that stopped Eryn from working, to help with a support request you made, to investigate abuse or protect the Service, or when the law requires it.</li>
 </ul>
 
@@ -132,7 +143,7 @@ export function termsPage(): Response {
 <p>In other words, choosing Eryn means betting on a free service run by one person. If the bet does not work out, that is on you, not us. We try hard to be a safe bet.</p>
 
 <h2>Changes to these Terms</h2>
-<p>We may update these Terms. You can see every change in the <a href="https://github.com/oscartbeaumont/eryn/commits/main/src/legal.ts" rel="noreferrer">project's history on GitHub</a>. When we make a significant change, we will update the date at the top of this page and take other reasonable steps to let people know. If you keep using Eryn after a change, you accept the updated Terms.</p>
+<p>We may update these Terms. You can see every change in the ${link("https://github.com/oscartbeaumont/eryn/commits/main/src/legal.ts", "project's history on GitHub", true)}. When we make a significant change, we will update the date at the top of this page and take other reasonable steps to let people know. If you keep using Eryn after a change, you accept the updated Terms.</p>
 
 <h2>Contact</h2>
 <p>If you have a question about these Terms, email ${MAIL}.</p>
@@ -166,7 +177,7 @@ export function privacyPage(): Response {
 
 <p><strong>Operational data.</strong> Cloudflare keeps request logs, errors, and traces for Eryn, which we use to run and debug the Service. We do not log message text on purpose, but an error report can include technical details about a failed request. These logs are kept for a short period, normally days, and then deleted.</p>
 
-<p><strong>Website and product analytics.</strong> On the website we use <a href="https://posthog.com" rel="noreferrer">PostHog</a> to count page views and clicks on links such as "Get started". It is set up without advertising cookies, session recording, autocapture, or surveys. It keeps an anonymous visitor ID in your browser's local storage, and receives your IP address, which it uses to estimate your approximate location. Inside the Service, we send PostHog coarse product events, such as a server being created, a sign-in, a turn finishing and how long it took, which provider and model ran it, and the size or type of a shared file. These events are tied to a random Eryn server or account ID, or to a keyed pseudonym, never to your name or contact details. They never include message text, prompts, replies, attachments, email addresses, phone numbers, usernames, channel names, URLs, tool arguments, or Discord IDs.</p>
+<p><strong>Website and product analytics.</strong> On the website we use ${link("https://posthog.com", "PostHog", true)} to count page views and clicks on links such as "Get started". It is set up without advertising cookies, session recording, autocapture, or surveys. It keeps an anonymous visitor ID in your browser's local storage, and receives your IP address, which it uses to estimate your approximate location. Inside the Service, we send PostHog coarse product events, such as a server being created, a sign-in, a turn finishing and how long it took, which provider and model ran it, and the size or type of a shared file. These events are tied to a random Eryn server or account ID, or to a keyed pseudonym, never to your name or contact details. They never include message text, prompts, replies, attachments, email addresses, phone numbers, usernames, channel names, URLs, tool arguments, or Discord IDs.</p>
 
 <p><strong>Correspondence.</strong> If you email us, we keep the conversation so that we have the history if you get in touch again.</p>
 
@@ -209,7 +220,7 @@ export function privacyPage(): Response {
 <li><strong>Right to withdraw consent.</strong> Where processing relies on consent, such as a connected account, you can withdraw it by removing the connection or by asking us.</li>
 <li><strong>Right to complain.</strong> You can complain to the data protection or privacy authority where you live.</li>
 </ul>
-<p>Server owners can remove provider credentials, MCP links, plugins, automations, members, and connections, or delete the whole server, from the <a href="/console">console</a>. Anyone can revoke a paired computer from their account page. For anything else, including deleting your account or data about you held in someone else's server, email ${MAIL}, with the Discord user ID, phone number, or email address involved. We may need to confirm that the data is yours before we act on a request.</p>
+<p>Server owners can remove provider credentials, MCP links, plugins, automations, members, and connections, or delete the whole server, from the ${link("/console", "console")}. Anyone can revoke a paired computer from their account page. For anything else, including deleting your account or data about you held in someone else's server, email ${MAIL}, with the Discord user ID, phone number, or email address involved. We may need to confirm that the data is yours before we act on a request.</p>
 
 <h2>How we secure your data</h2>
 <p>All traffic to Eryn is encrypted with TLS. Provider keys, OAuth tokens, SendBlue credentials, and MCP tokens are sealed with AES-GCM under a key held only by the deployment, and are never shown again after they are saved. Machine tokens are stored as hashes. Shared files are reached only through signed links that expire. Plugins run in separate sandboxed isolates. Data is stored in Cloudflare D1, Durable Objects, and R2, and only the person who runs Eryn can access it. No system is perfectly secure, so do not send Eryn secrets you would not want processed by the providers and tools you configured.</p>
@@ -235,7 +246,7 @@ export function privacyPage(): Response {
 <p>Eryn is not for children under 13, or under the minimum age to agree to data processing in their country, or under Discord's minimum age where Discord is involved. If you believe a child has given us data, email ${MAIL} and we will delete it.</p>
 
 <h2>Changes and questions</h2>
-<p>We may update this policy when Eryn changes or the law requires it. You can see every change in the <a href="https://github.com/oscartbeaumont/eryn/commits/main/src/legal.ts" rel="noreferrer">project's history on GitHub</a>. When we make a significant change, we will update the date at the top of this page and take other reasonable steps to let people know.</p>
+<p>We may update this policy when Eryn changes or the law requires it. You can see every change in the ${link("https://github.com/oscartbeaumont/eryn/commits/main/src/legal.ts", "project's history on GitHub", true)}. When we make a significant change, we will update the date at the top of this page and take other reasonable steps to let people know.</p>
 <p>If you have questions or concerns about this policy, your data, or your rights, email ${MAIL}.</p>
 
 ${ATTRIBUTION}`,

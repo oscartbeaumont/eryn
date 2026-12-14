@@ -25,15 +25,34 @@
 	--color-warning: #e0a04a;
 	--color-info: #7aa2f7;
 	--color-discord: #93a6ff;
+	/* White text needs 4.5:1 on the iMessage bubble; #0a84ff only reaches 3.65:1. */
+	--color-imessage: #0b6fd8;
 
 	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 	--font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 }
 
 @layer base {
+	/*
+	 * The safe-area insets are mirrored here once, so the sticky header,
+	 * the footer and anchor jumps all use the same values. Every expression
+	 * is a base size plus the inset: a zero inset is valid, and common on
+	 * non-notched devices and in landscape.
+	 */
+	:root {
+		--safe-area-top: env(safe-area-inset-top, 0px);
+		--safe-area-right: env(safe-area-inset-right, 0px);
+		--safe-area-bottom: env(safe-area-inset-bottom, 0px);
+		--safe-area-left: env(safe-area-inset-left, 0px);
+		--header-height: calc(3.5rem + var(--safe-area-top));
+	}
+
 	html {
 		scroll-behavior: smooth;
 		scrollbar-gutter: stable;
+		scroll-padding-top: var(--header-height);
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
 	}
 
 	body {
@@ -42,6 +61,9 @@
 		-webkit-font-smoothing: antialiased;
 		text-rendering: optimizeLegibility;
 		letter-spacing: -0.005em;
+		overflow-wrap: break-word;
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
 	}
 
 	a {
@@ -68,6 +90,55 @@
 	line-height: 1;
 	text-box-trim: trim-both;
 	text-box-edge: cap alphabetic;
+}
+
+/*
+ * Edge-anchored chrome. The header pads the status-bar area (and the page
+ * tints the status bar from its own background in Safari); the footer pads
+ * the home indicator; the page keeps content out of the landscape notch.
+ */
+.site-header {
+	padding-top: var(--safe-area-top);
+}
+
+.site-footer {
+	padding-bottom: calc(2.5rem + var(--safe-area-bottom));
+}
+
+.page-shell {
+	padding-inline: var(--safe-area-left) var(--safe-area-right);
+	/* The second declaration wins where dvh exists; 100vh is the fallback. */
+	min-block-size: 100vh;
+	min-block-size: 100dvh;
+}
+
+/* Keep the skip link clear of the status bar and a landscape notch. */
+.skip-link:focus {
+	inset-block-start: calc(1rem + var(--safe-area-top));
+	inset-inline-start: calc(1rem + var(--safe-area-left));
+}
+
+/*
+ * Touch targets. Coarse pointers get a 44x44 minimum. Body text keeps its
+ * selection and callout behaviour; tap-flash handling is opt-in below.
+ */
+.tap {
+	touch-action: manipulation;
+}
+
+/*
+ * Only button-shaped links suppress the system tap flash: they also scale on
+ * press. Plain text links keep the flash as their only touch feedback.
+ */
+.action-tap {
+	-webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+	.tap {
+		min-block-size: 2.75rem;
+		min-inline-size: 2.75rem;
+	}
 }
 
 /* The drafting grid on the hero backdrop, as a first-class utility. */
@@ -178,6 +249,15 @@
 	100% {
 		opacity: 0;
 		transform: scale(0.9);
+	}
+}
+
+/* The agent card's status dot, gently radiating while it "works". */
+@keyframes ping-soft {
+	75%,
+	100% {
+		transform: scale(2);
+		opacity: 0;
 	}
 }
 
@@ -411,6 +491,60 @@
 	opacity: 0;
 }
 
+/*
+ * The hero loop's pause control. It is a real button, so WCAG 2.2.2 holds for
+ * people who have not asked for reduced motion. The loop only runs once the
+ * head script sets `.js`; without script the diagram is static and the
+ * control stays hidden. The pseudo-element extends the 28px button to a
+ * 44px target on touch.
+ */
+.flow-pause {
+	position: absolute;
+	inset-block-start: 0.75rem;
+	inset-inline-end: 0.75rem;
+	z-index: 1;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	border: 1px solid var(--color-line);
+	border-radius: 0.375rem;
+	background-color: var(--color-panel);
+	color: var(--color-muted);
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.flow-pause::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
+}
+
+.flow-pause:active {
+	color: var(--color-ink);
+}
+
+.flow-play-icon {
+	display: none;
+}
+
+.flow[data-paused] .flow-pause-icon {
+	display: none;
+}
+
+.flow[data-paused] .flow-play-icon {
+	display: block;
+}
+
+@media (hover: hover) {
+	.flow-pause:hover {
+		border-color: var(--color-line-strong);
+		color: var(--color-ink);
+	}
+}
+
 @media (prefers-reduced-motion: no-preference) {
 	/* The hero, once on load. */
 	.enter {
@@ -490,48 +624,80 @@
 		--start: 2s;
 	}
 
-	.flow .flow-in {
+	.js .flow-pause {
+		display: inline-flex;
+	}
+
+	.js .flow-ping {
+		animation: ping-soft 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+	}
+
+	.js .flow .flow-in {
 		animation: flow-chip calc(var(--p) * 4) linear calc(var(--start) + var(--p) * var(--n)) infinite both;
 	}
 
-	.flow .flow-out {
+	.js .flow .flow-out {
 		animation: flow-chip calc(var(--p) * 4) linear calc(var(--start) + var(--p) * (var(--n) + 0.88)) infinite both;
 	}
 
-	.flow .flow-funnel-left {
+	.js .flow .flow-funnel-left {
 		animation: flow-funnel-left calc(var(--p) * 2) linear var(--start) infinite both;
 	}
 
-	.flow .flow-funnel-right {
+	.js .flow .flow-funnel-right {
 		animation: flow-funnel-right calc(var(--p) * 2) linear calc(var(--start) + var(--p)) infinite both;
 	}
 
-	.flow .flow-stem-in {
+	.js .flow .flow-stem-in {
 		animation: flow-stem-in var(--p) ease-in var(--start) infinite both;
 	}
 
-	.flow .flow-agent {
+	.js .flow .flow-agent {
 		animation: flow-agent var(--p) ease-in-out var(--start) infinite both;
 	}
 
-	.flow .flow-sweep {
+	.js .flow .flow-sweep {
 		animation: flow-sweep var(--p) ease-in-out var(--start) infinite both;
 	}
 
-	.flow .flow-stem-out {
+	.js .flow .flow-stem-out {
 		animation: flow-stem-out var(--p) ease-in var(--start) infinite both;
 	}
 
-	.flow .flow-fan-right {
+	.js .flow .flow-fan-right {
 		animation: flow-fan-right calc(var(--p) * 2) linear var(--start) infinite both;
 	}
 
-	.flow .flow-fan-left {
+	.js .flow .flow-fan-left {
 		animation: flow-fan-left calc(var(--p) * 2) linear calc(var(--start) + var(--p)) infinite both;
 	}
 
-	/* No manual pause now, so keep the loop still while the hero is off screen. */
+	/* Keep the loop still while the hero is off screen. */
 	.flow[data-offscreen] * {
 		animation-play-state: paused !important;
+	}
+
+	/*
+	 * A manual pause stops only the loop, never the one-shot entry animations,
+	 * so pausing early cannot leave the diagram half built.
+	 */
+	.flow[data-paused] .flow-in,
+	.flow[data-paused] .flow-out,
+	.flow[data-paused] .flow-funnel-left,
+	.flow[data-paused] .flow-funnel-right,
+	.flow[data-paused] .flow-stem-in,
+	.flow[data-paused] .flow-agent,
+	.flow[data-paused] .flow-sweep,
+	.flow[data-paused] .flow-stem-out,
+	.flow[data-paused] .flow-fan-right,
+	.flow[data-paused] .flow-fan-left,
+	.flow[data-paused] .flow-ping {
+		animation-play-state: paused !important;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.js .flow-pause {
+		display: none;
 	}
 }

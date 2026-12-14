@@ -45,7 +45,7 @@ function configCard(data: ServerPageData): Markup {
 		});
 	}
 
-	const editor = h`<form id="config-form" method="post" action="${base(data)}/configuration/save" class="form-grid"><div class="field"><label class="sr-only" for="config">OpenCode config</label><textarea class="textarea code config-editor" id="config" name="config" spellcheck="false" required>${data.configuration.raw}</textarea></div></form>`;
+	const editor = h`<form id="config-form" method="post" action="${base(data)}/configuration/save" class="form-grid"><div class="field"><label class="sr-only" for="config-jsonc">OpenCode config</label><textarea class="textarea code config-editor" id="config-jsonc" name="config" spellcheck="false" required>${data.configuration.raw}</textarea></div></form>`;
 
 	return card({
 		id: "config",
@@ -68,10 +68,10 @@ function experimentalCard(data: ServerPageData): Markup {
 function dangerCard(data: ServerPageData): Markup {
 	const reset = h`<div class="stack-sm"><div class="row-main"><div class="row-title">Reset files</div><div class="row-sub">Remove every file in the server's shared workspace and restore the seeded defaults. Credentials and conversation history are kept.</div></div><form method="post" action="${base(data)}/reset"><button class="btn btn-danger" type="submit">${icon("refresh")} Reset files</button></form></div>`;
 	const remove = data.viewer.owner
-		? h`<details class="disclosure"><summary>${icon("chevron-right")} Delete this server</summary><div class="disclosure-body"><p class="hint">This removes the server, its workspace, conversations, and connections for everyone. Type <strong>${data.name}</strong> to confirm.</p><form method="post" action="${base(data)}/delete" class="form-grid"><div class="field field-narrow"><label class="label" for="deleteConfirm">Server name</label><input class="input" id="deleteConfirm" name="confirm" required autocomplete="off" spellcheck="false"></div><div class="form-actions"><button class="btn btn-danger" type="submit">${icon("trash")} Delete server</button></div></form></div></details>`
+		? h`<details class="disclosure"><summary>${icon("chevron-right")} Delete this server</summary><div class="disclosure-body"><p class="hint" id="deleteConfirm-hint">This removes the server, its workspace, conversations, and connections for everyone. Type <strong>${data.name}</strong> to confirm.</p><form method="post" action="${base(data)}/delete" class="form-grid"><div class="field field-narrow"><label class="label" for="deleteConfirm">Server name</label><input class="input" id="deleteConfirm" name="confirm" required autocomplete="off" spellcheck="false" aria-describedby="deleteConfirm-hint"></div><div class="form-actions"><button class="btn btn-danger" type="submit">${icon("trash")} Delete server</button></div></form></div></details>`
 		: h`<p class="hint">Only the server's owner can delete it.</p>`;
 
-	return h`<section class="panel card-danger"><div class="panel-head"><div><div class="panel-title">Danger zone</div><div class="panel-desc">These actions affect the whole server.</div></div></div><div class="panel-body"><div class="stack">${reset}<div class="divider"></div>${remove}</div></div></section>`;
+	return h`<section class="panel card-danger"><div class="panel-head"><div><h2 class="panel-title">Danger zone</h2><div class="panel-desc">These actions affect the whole server.</div></div></div><div class="panel-body"><div class="stack">${reset}<div class="divider"></div>${remove}</div></div></section>`;
 }
 
 export function settings(data: ServerPageData): Markup {

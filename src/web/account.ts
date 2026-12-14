@@ -256,32 +256,32 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 }
 
 function emailPanel(email: string): Markup {
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Email</div><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Email</h2><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`;
 }
 
 function discordPanel(identities: readonly Identity[]): Markup {
 	const rows = identities.length
 		? h`<div class="rows">${identities.map(
 				(identity) =>
-					h`<div class="row"><span class="mark mark-discord">${brandIcon("discord")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("Discord", "discord")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/discord/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit">Unlink</button></form></div></div>`,
+					h`<div class="row"><span class="mark mark-discord">${brandIcon("discord")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("Discord", "discord")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/discord/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit" aria-label="Unlink ${identity.label ?? identity.externalId}">Unlink</button></form></div></div>`,
 			)}</div>`
 		: "";
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Discord</div><div class="panel-desc">Messages you send in a connected Discord server are treated as you.</div></div><div class="panel-action"><form method="post" action="${ACCOUNT_PATH}/discord"><button class="btn btn-outline btn-sm" type="submit">${icon("link")} Connect Discord</button></form></div></div>${rows}</section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Discord</h2><div class="panel-desc">Messages you send in a connected Discord server are treated as you.</div></div><div class="panel-action"><form method="post" action="${ACCOUNT_PATH}/discord"><button class="btn btn-outline btn-sm" type="submit">${icon("link")} Connect Discord</button></form></div></div>${rows}</section>`;
 }
 
 function imessagePanel(identities: readonly Identity[], pending?: PendingImessage): Markup {
 	const rows = identities.length
 		? h`<div class="rows">${identities.map(
 				(identity) =>
-					h`<div class="row"><span class="mark mark-imessage">${brandIcon("imessage")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("iMessage", "success")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/imessage/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit">Unlink</button></form></div></div>`,
+					h`<div class="row"><span class="mark mark-imessage">${brandIcon("imessage")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("iMessage", "success")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/imessage/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit" aria-label="Unlink ${identity.label ?? identity.externalId}">Unlink</button></form></div></div>`,
 			)}</div>`
 		: "";
 	const waiting = pending
 		? h`<div class="stack-sm"><div class="label">Finish linking ${pending.number}</div><pre class="pre">link ${pending.code}</pre><p class="hint">Text that to any Eryn iMessage number from ${pending.number}. It works once, and the code expires at ${clock(pending.expiresAt)} (${remaining(pending.expiresAt, Date.now())}). <a href="${ACCOUNT_PATH}">Open your account</a> once it is sent and the number will be listed.</p></div>`
 		: "";
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">iMessage</div><div class="panel-desc">Numbers you have proved you own. A message from one speaks as you.</div></div><span class="badge">${identities.length}</span></div>${rows}<div class="panel-body"><div class="stack-sm">${waiting}<form method="post" action="${ACCOUNT_PATH}/imessage" class="form-grid"><div class="field field-narrow"><label class="label" for="imessageNumber">Phone number</label><input class="input" id="imessageNumber" name="number" type="tel" placeholder="+1 555 010 4477" required autocomplete="tel"><p class="hint">You prove the number by texting a short code back, so nothing is sent until you do.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add number</button></div></form></div></div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">iMessage</h2><div class="panel-desc">Numbers you have proved you own. A message from one speaks as you.</div></div><span class="badge">${identities.length}</span></div>${rows}<div class="panel-body"><div class="stack-sm">${waiting}<form method="post" action="${ACCOUNT_PATH}/imessage" class="form-grid"><div class="field field-narrow"><label class="label" for="imessageNumber">Phone number</label><input class="input" id="imessageNumber" name="number" type="tel" placeholder="+1 555 010 4477" required autocomplete="tel" aria-describedby="imessageNumber-hint"><p class="hint" id="imessageNumber-hint">You prove the number by texting a short code back, so nothing is sent until you do.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add number</button></div></form></div></div></section>`;
 }
 
 async function accountPage(input: {
@@ -327,7 +327,7 @@ async function accountPage(input: {
 	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${alert(
 		"info",
 		"Linked identities make your messages speak as you: your role in each server, your personal connections, and your machines.",
-	)}${emailPanel(user.email)}${discordPanel(discord)}${imessagePanel(numbers, input.pending)}<section id="machines" class="stack" aria-label="Machines"><div><div class="card-title">Machines</div><div class="card-desc">Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.</div></div>${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</section></div>`;
+	)}${emailPanel(user.email)}${discordPanel(discord)}${imessagePanel(numbers, input.pending)}<section id="machines" class="stack" aria-labelledby="machines-title"><div><h2 class="card-title" id="machines-title">Machines</h2><div class="card-desc">Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.</div></div>${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</section></div>`;
 
 	return appShell({
 		title: "Account",
@@ -347,7 +347,7 @@ function refreshUrl(pair: string, expiresAt: number, since: number): string {
 }
 
 function devicePanel(code: string): Markup {
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Approve this machine</div><div class="panel-desc">A computer running OpenCode is asking to join your account. Only approve it if you started adding it just now.</div></div>${badge("Waiting", "warning", true)}</div><div class="panel-body"><div class="stack-sm"><div class="field field-narrow"><span class="label">Code shown on the machine</span><pre class="pre">${code}</pre></div><div class="form-actions"><form method="post" action="${MACHINES_PATH}/device"><input type="hidden" name="code" value="${code}"><input type="hidden" name="decision" value="approve"><button class="btn btn-primary" type="submit">${icon("check")} Approve</button></form><form method="post" action="${MACHINES_PATH}/device"><input type="hidden" name="code" value="${code}"><input type="hidden" name="decision" value="deny"><button class="btn btn-outline" type="submit">Deny</button></form></div></div></div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h3 class="panel-title">Approve this machine</h3><div class="panel-desc">A computer running OpenCode is asking to join your account. Only approve it if you started adding it just now.</div></div>${badge("Waiting", "warning", true)}</div><div class="panel-body"><div class="stack-sm"><div class="field field-narrow"><span class="label">Code shown on the machine</span><pre class="pre">${code}</pre></div><div class="form-actions"><form method="post" action="${MACHINES_PATH}/device"><input type="hidden" name="code" value="${code}"><input type="hidden" name="decision" value="approve"><button class="btn btn-primary" type="submit">${icon("check")} Approve</button></form><form method="post" action="${MACHINES_PATH}/device"><input type="hidden" name="code" value="${code}"><input type="hidden" name="decision" value="deny"><button class="btn btn-outline" type="submit">Deny</button></form></div></div></div></section>`;
 }
 
 function allowPanel(
@@ -355,7 +355,7 @@ function allowPanel(
 	allowed: readonly string[],
 ): Markup {
 	if (servers.length === 0) {
-		return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">1. Allow servers</div><div class="panel-desc">Choose which of your servers may use these machines.</div></div></div><div class="panel-body">${emptyState({
+		return h`<section class="panel"><div class="panel-head"><div><h3 class="panel-title">1. Allow servers</h3><div class="panel-desc">Choose which of your servers may use these machines.</div></div></div><div class="panel-body">${emptyState({
 			icon: "servers",
 			title: "No servers yet",
 			description: "Create a server first, then come back and allow it to use your machines.",
@@ -367,7 +367,7 @@ function allowPanel(
 			h`<div class="check-item"><span class="row-main"><span class="row-title"><span class="truncate">${server.name}</span></span><span class="row-sub mono">${server.id}</span></span><span class="row-actions"><label class="check"><input type="checkbox" name="server:${server.id}" value="on"${allowed.includes(server.id) ? raw(" checked") : ""}><span class="sr-only">Allow ${server.name}</span></label></span></div>`,
 	);
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">1. Allow servers</div><div class="panel-desc">Choose which of your servers may send work to these machines. With none ticked, no server can use them.</div></div></div><form method="post" action="${MACHINES_PATH}/servers"><div class="checklist">${rows}</div><div class="panel-body"><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Save allowed servers</button></div></div></form></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h3 class="panel-title">1. Allow servers</h3><div class="panel-desc">Choose which of your servers may send work to these machines. With none ticked, no server can use them.</div></div></div><form method="post" action="${MACHINES_PATH}/servers"><div class="checklist">${rows}</div><div class="panel-body"><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Save allowed servers</button></div></div></form></section>`;
 }
 
 function addPanel(
@@ -386,7 +386,7 @@ function addPanel(
 				? h`<div class="stack-sm">${alert("warning", "That pairing code expired before a machine connected. Create a new one.")}${form}</div>`
 				: form;
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">2. Add a machine</div><div class="panel-desc">OpenCode on that computer needs one plugin entry. Pairing is one-time; afterwards it reconnects on its own.</div></div></div><div class="panel-body">${body}</div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h3 class="panel-title">2. Add a machine</h3><div class="panel-desc">OpenCode on that computer needs one plugin entry. Pairing is one-time; afterwards it reconnects on its own.</div></div></div><div class="panel-body">${body}</div></section>`;
 }
 
 function pairingBody(origin: string, code: string, expiresAt: number, refreshing: boolean): Markup {
@@ -399,7 +399,7 @@ function pairingBody(origin: string, code: string, expiresAt: number, refreshing
 		"Add this plugin entry to my global OpenCode config (create the file if needed, keep existing settings), then tell me to restart OpenCode:\n\n" +
 		config;
 
-	return h`<div class="stack"><div><div class="label">Config entry</div><p class="hint">Add this to the global OpenCode config on that machine: <code>~/.config/opencode/opencode.jsonc</code> on macOS and Linux, or <code>%APPDATA%\\opencode\\opencode.jsonc</code> on Windows.</p><pre class="pre">${config}</pre></div><div class="field"><label class="label" for="pairPrompt">Or ask OpenCode</label><textarea class="textarea code" id="pairPrompt" rows="6"${raw(" readonly")}>${prompt}</textarea><p class="hint">Paste that into a conversation with OpenCode on the machine you are adding.</p></div><p class="hint">Then restart OpenCode there. This page shows the machine below once it connects.${refreshing ? " It checks every few seconds." : ""}</p><p class="hint">The code is <span class="code-chip">${code}</span> and expires at ${clock(expiresAt)}.</p><div class="form-actions"><a class="btn btn-ghost btn-sm" href="${machinesPath()}">Hide this code</a></div></div>`;
+	return h`<div class="stack"><div><div class="label">Config entry</div><p class="hint">Add this to the global OpenCode config on that machine: <code>~/.config/opencode/opencode.jsonc</code> on macOS and Linux, or <code>%APPDATA%\\opencode\\opencode.jsonc</code> on Windows.</p><pre class="pre">${config}</pre></div><div class="field"><label class="label" for="pairPrompt">Or ask OpenCode</label><textarea class="textarea code" id="pairPrompt" rows="6"${raw(" readonly")} aria-describedby="pairPrompt-hint">${prompt}</textarea><p class="hint" id="pairPrompt-hint">Paste that into a conversation with OpenCode on the machine you are adding.</p></div><p class="hint">Then restart OpenCode there. This page shows the machine below once it connects.${refreshing ? " It checks every few seconds." : ""}</p><p class="hint">The code is <span class="code-chip">${code}</span> and expires at ${clock(expiresAt)}.</p><div class="form-actions"><a class="btn btn-ghost btn-sm" href="${machinesPath()}">Hide this code</a></div></div>`;
 }
 
 function listPanel(
@@ -415,7 +415,7 @@ function listPanel(
 				description: "Add one above. Once it connects, its name, directories, and queued work appear here.",
 			})}</div>`;
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Your machines</div><div class="panel-desc">Computers that run work for Eryn, and the jobs they have taken.</div></div><span class="badge">${machines.length}</span></div>${body}</section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h3 class="panel-title">Your machines</h3><div class="panel-desc">Computers that run work for Eryn, and the jobs they have taken.</div></div><span class="badge">${machines.length}</span></div>${body}</section>`;
 }
 
 function machineBlock(machine: MachineView, jobs: readonly JobView[], now: number): Markup {
@@ -435,30 +435,30 @@ function machineBlock(machine: MachineView, jobs: readonly JobView[], now: numbe
 		? ""
 		: h`${renameForm(machine)}${removeForm(machine)}`;
 
-	return h`<div class="mapping"><div class="mapping-top"><span class="mark">${icon("terminal")}</span><div class="mapping-main"><div class="row-title"><span class="truncate">${machine.name}</span>${state}${machine.queued > 0 ? badge(machine.queued + " queued", "warning") : ""}</div><div class="row-sub">${meta}</div>${directories}</div></div>${actions}${jobsBlock(jobs, now)}</div>`;
+	return h`<div class="mapping"><div class="mapping-top"><span class="mark">${icon("terminal")}</span><div class="mapping-main"><div class="row-title"><span class="truncate">${machine.name}</span>${state}${machine.queued > 0 ? badge(machine.queued + " queued", "warning") : ""}</div><div class="row-sub">${meta}</div>${directories}</div></div>${actions}${jobsBlock(jobs, now, machine.name)}</div>`;
 }
 
 function renameForm(machine: MachineView): Markup {
 	const id = "machine-name-" + machine.id;
 
-	return h`<details class="disclosure"><summary>${icon("chevron-right")} Rename</summary><div class="disclosure-body"><form method="post" action="${MACHINES_PATH}/rename" class="form-grid"><input type="hidden" name="id" value="${machine.id}"><div class="field"><label class="label" for="${id}">Name</label><input class="input" id="${id}" name="name" value="${machine.name}" maxlength="80" required></div><button class="btn btn-outline btn-sm" type="submit">Save name</button></form></div></details>`;
+	return h`<details class="disclosure"><summary>${icon("chevron-right")} Rename<span class="sr-only"> ${machine.name}</span></summary><div class="disclosure-body"><form method="post" action="${MACHINES_PATH}/rename" class="form-grid"><input type="hidden" name="id" value="${machine.id}"><div class="field"><label class="label" for="${id}">Name</label><input class="input" id="${id}" name="name" value="${machine.name}" maxlength="80" required></div><button class="btn btn-outline btn-sm" type="submit" aria-label="Save name for ${machine.name}">Save name</button></form></div></details>`;
 }
 
 function removeForm(machine: MachineView): Markup {
-	return h`<details class="disclosure"><summary>${icon("chevron-right")} Remove</summary><div class="disclosure-body"><p class="hint">Revoking stops this machine's connection and cancels its queued work. Pair it again to bring it back.</p><form method="post" action="${MACHINES_PATH}/remove"><input type="hidden" name="id" value="${machine.id}"><button class="btn btn-danger btn-sm" type="submit">Revoke access</button></form></div></details>`;
+	return h`<details class="disclosure"><summary>${icon("chevron-right")} Remove<span class="sr-only"> ${machine.name}</span></summary><div class="disclosure-body"><p class="hint">Revoking stops this machine's connection and cancels its queued work. Pair it again to bring it back.</p><form method="post" action="${MACHINES_PATH}/remove"><input type="hidden" name="id" value="${machine.id}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Revoke access to ${machine.name}">Revoke access</button></form></div></details>`;
 }
 
-function jobsBlock(jobs: readonly JobView[], now: number): Markup {
+function jobsBlock(jobs: readonly JobView[], now: number, machineName: string): Markup {
 	const body = jobs.length
 		? h`<div class="rows">${jobs.slice(0, 10).map((job) => jobRow(job, now))}</div>`
 		: h`<p class="hint">No work has run on this machine yet.</p>`;
 
-	return h`<details class="disclosure"><summary>${icon("chevron-right")} Recent jobs${jobs.length > 0 ? badge(String(jobs.length), "outline") : ""}</summary><div class="disclosure-body">${body}${jobs.length > 10 ? h`<p class="hint">Showing the 10 most recent.</p>` : ""}</div></details>`;
+	return h`<details class="disclosure"><summary>${icon("chevron-right")} Recent jobs<span class="sr-only"> for ${machineName}</span>${jobs.length > 0 ? badge(String(jobs.length), "outline") : ""}</summary><div class="disclosure-body">${body}${jobs.length > 10 ? h`<p class="hint">Showing the 10 most recent.</p>` : ""}</div></details>`;
 }
 
 function jobRow(job: JobView, now: number): Markup {
 	const cancel = unfinished(job.status)
-		? h`<form method="post" action="${MACHINES_PATH}/cancel"><input type="hidden" name="id" value="${job.id}"><button class="btn-link danger" type="submit">Cancel</button></form>`
+		? h`<form method="post" action="${MACHINES_PATH}/cancel"><input type="hidden" name="id" value="${job.id}"><button class="btn-link danger" type="submit" aria-label="Cancel ${jobLabel(job)} from ${ago(job.createdAt, now)}">Cancel</button></form>`
 		: "";
 	const detail = ago(job.createdAt, now) + (job.error ? " · " + job.error : "");
 

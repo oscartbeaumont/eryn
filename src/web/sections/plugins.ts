@@ -38,7 +38,7 @@ function pluginRow(data: ServerPageData, plugin: PluginStatus, admin: boolean): 
 	const fetched = fetchedLabel(plugin.fetchedAt);
 	const options = plugin.hasOptions ? badge("Options") : "";
 	const remove = admin
-		? h`<form method="post" action="${base(data)}/plugins/remove"><input type="hidden" name="spec" value="${plugin.spec}"><button class="btn-link danger" type="submit">Remove</button></form>`
+		? h`<form method="post" action="${base(data)}/plugins/remove"><input type="hidden" name="spec" value="${plugin.spec}"><button class="btn-link danger" type="submit" aria-label="Remove ${plugin.spec}">Remove</button></form>`
 		: "";
 
 	return h`<div class="row"><span class="mark">${icon(plugin.spec.startsWith("https://") ? "link" : "puzzle")}</span><div class="row-main"><div class="row-title"><span class="truncate" title="${plugin.spec}">${plugin.spec}</span>${pluginBadge(plugin.state)}${options}</div><div class="row-sub">${plugin.resolved ? h`Resolved <span class="mono">${plugin.resolved}</span>` : "Not resolved yet"}${plugin.integrity ? h` · integrity <span class="mono" title="${plugin.integrity}">${plugin.integrity.slice(0, 8)}</span>` : ""}${fetched ? " · fetched " + fetched : ""}</div>${plugin.error ? alert("destructive", plugin.error) : ""}</div><div class="row-actions">${remove}</div></div>`;
@@ -67,7 +67,7 @@ export function pluginsCard(data: ServerPageData): Markup {
 		: h`<div class="panel-body"><p class="hint">Only an admin can add, update, or remove plugins. This is the set this server runs.</p></div>`;
 
 	const add = admin
-		? h`<div class="panel-body"><form method="post" action="${base(data)}/plugins/add" class="form-grid"><div class="field"><label class="label" for="pluginSpec">Add a plugin</label><input class="input" id="pluginSpec" name="spec" placeholder="@acme/opencode-plugin or https://example.com/plugin.js" required autocomplete="off" spellcheck="false"><p class="hint">An npm package name, <code>name@version</code>, or an <code>https://</code> URL. Eryn fetches it, pins the version it resolved, and appends it to the config's plugins array.</p></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add plugin</button></div></form></div>`
+		? h`<div class="panel-body"><form method="post" action="${base(data)}/plugins/add" class="form-grid"><div class="field"><label class="label" for="pluginSpec">Add a plugin</label><input class="input" id="pluginSpec" name="spec" placeholder="@acme/opencode-plugin or https://example.com/plugin.js" required autocomplete="off" spellcheck="false" aria-describedby="pluginSpec-hint"><p class="hint" id="pluginSpec-hint">An npm package name, <code>name@version</code>, or an <code>https://</code> URL. Eryn fetches it, pins the version it resolved, and appends it to the config's plugins array.</p></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add plugin</button></div></form></div>`
 		: "";
 
 	const foot = h`<div class="panel-foot"><span class="hint">Plugins live in the OpenCode config's <code>plugins</code> array, in the same format OpenCode uses. Eryn fetches each npm package through esm.sh (or the URL directly), pins the resolved version, and runs it in a sandboxed isolate. Options are an object entry, <code>{ "package": "...", "options": { ... } }</code>, which you can edit in the <a class="btn-link" href="${serverHref(data.id, "settings")}#config">OpenCode config</a>.</span></div>`;

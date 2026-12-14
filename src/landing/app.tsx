@@ -5,7 +5,7 @@ import { ThreadLanding } from "./thread";
 /** The landing page. */
 export function Landing() {
 	return (
-		<div class="min-h-screen font-sans">
+		<div class="font-sans">
 			<ThreadLanding />
 		</div>
 	);

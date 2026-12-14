@@ -12,7 +12,13 @@ export default function Document(props: { children: JSX.Element }) {
 		<html lang="en">
 			<head>
 				<meta charset="utf-8" />
-				<meta name="viewport" content="width=device-width, initial-scale=1" />
+				<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+				<meta name="text-scale" content="scale" />
+				<meta name="application-name" content="Eryn" />
+				<meta name="mobile-web-app-capable" content="yes" />
+				<meta name="apple-mobile-web-app-capable" content="yes" />
+				<meta name="apple-mobile-web-app-title" content="Eryn" />
+				<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 				<title>Eryn — your personal agent</title>
 				<meta
 					name="description"
@@ -22,7 +28,8 @@ export default function Document(props: { children: JSX.Element }) {
 				<meta name="theme-color" content="#10100f" />
 				<link rel="icon" href={BRAND.favicon} sizes="any" />
 				<link rel="icon" type="image/png" href={BRAND.icon} sizes="64x64" />
-				<link rel="apple-touch-icon" href={BRAND.appleIcon} />
+				<link rel="apple-touch-icon" href={BRAND.appleIcon} sizes="180x180" />
+				<link rel="manifest" href={BRAND.manifest} />
 				<meta property="og:type" content="website" />
 				<meta property="og:site_name" content="Eryn" />
 				<meta property="og:title" content="Eryn — your personal agent" />
