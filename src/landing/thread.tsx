@@ -3,13 +3,15 @@ import type { JSX } from "@solidjs/web";
 import { BRAND } from "../public";
 import { CONSOLE, DEPLOY, FEATURES, REPOSITORY, STEPS, SUMMARY, TAGLINE } from "./content";
 import { BrandIcon, Icon } from "./icons";
+import type { IconName } from "./icons";
 import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
 
 /**
  * Thread. One Discord conversation is the hero, set inside a quiet document
  * of hairlines and monospace labels. Numbered marks and leader lines point at
  * what happens behind each message, each note leading in plain language with
- * the technical name second. One violet accent, used for the marks.
+ * the technical name second. One violet accent, used for the marks and the
+ * agent card.
  */
 
 interface Note {
@@ -67,15 +69,12 @@ const DIAGRAM = [
 	`${pad("", 36)}└──▶ Machines ─▶ your computers`,
 ].join("\n");
 
-/** The short version, in plain words first and the technical term second. */
-const SPEC = [
-	["Chat apps", "Discord and iMessage", "gateway · SendBlue"],
-	["The agent", "OpenCode, built in", "embedded"],
-	["AI model", "Your provider, your key", "bring your own"],
-	["Tools", "The services you connect", "MCP · npm plugins"],
-	["Who can do what", "Roles you choose", "OpenCode permission rules"],
-	["Runs on", "Hosted, or your own Cloudflare", "Durable Objects"],
-] as const;
+/** What the agent is built from, under the agent node in the hero card. */
+const PARTS: readonly { icon: IconName; title: string; body: string; part: string }[] = [
+	{ icon: "key", title: "Your model", body: "Your provider, your key", part: "bring your own" },
+	{ icon: "plug", title: "Your tools", body: "The services you connect", part: "MCP · plugins" },
+	{ icon: "shield", title: "Your rules", body: "Roles you choose decide access", part: "permission rules" },
+];
 
 const ANSWERS = [
 	{
@@ -174,6 +173,99 @@ function ToolChip(props: { children: JSX.Element }) {
 			<Icon class="size-3 text-success" name="check" />
 			{props.children}
 		</span>
+	);
+}
+
+/**
+ * The hero object: the agent drawn as a small hairline diagram. Chat apps sit
+ * on top, the agent in the middle, and what it is built from underneath,
+ * joined by short rules. Where it runs closes the card.
+ */
+function AgentCard() {
+	return (
+		<div
+			aria-label="How Eryn fits together"
+			class="w-full min-w-0 rounded-[18px] border border-line-strong bg-panel shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] lg:ml-auto lg:max-w-[30rem]"
+			role="group"
+		>
+			<div class="flex items-center gap-2.5 border-b border-line px-5 py-3.5">
+				<img alt="" class="size-6 flex-none rounded-md object-cover" height="24" src={BRAND.icon} width="24" />
+				<span class="text-[13.5px] font-semibold tracking-[-0.02em]">eryn</span>
+				<span aria-hidden="true" class="ml-auto inline-flex items-center gap-1.5">
+					<span class="size-1.5 rounded-full bg-success" />
+					<Label>online</Label>
+				</span>
+			</div>
+
+			<div class="px-5 pt-7 pb-6 sm:px-7">
+				<ul aria-label="Reach it from" class="grid grid-cols-2">
+					<li class="flex justify-center">
+						<span class="inline-flex h-8 items-center gap-2 rounded-full border border-line bg-canvas px-3.5 text-[12.5px]">
+							<BrandIcon class="size-3.5 text-discord" name="discord" />
+							Discord
+						</span>
+					</li>
+					<li class="flex justify-center">
+						<span class="inline-flex h-8 items-center gap-2 rounded-full border border-line bg-canvas px-3.5 text-[12.5px]">
+							<BrandIcon class="size-3.5 text-success" name="imessage" />
+							iMessage
+						</span>
+					</li>
+				</ul>
+
+				<div aria-hidden="true" class="relative mx-auto h-6 w-1/2">
+					<span class="absolute inset-x-0 top-0 h-3 rounded-b-[6px] border-x border-b border-line-strong" />
+					<span class="absolute top-3 left-1/2 h-3 w-px bg-line-strong" />
+				</div>
+
+				<div class="flex items-center gap-3 rounded-[12px] border border-brand/40 bg-canvas px-4 py-3.5 shadow-[0_0_0_4px_rgba(179,164,245,0.05)]">
+					<span
+						aria-hidden="true"
+						class="grid size-9 flex-none place-items-center rounded-[10px] border border-line bg-raised text-brand"
+					>
+						<Icon class="size-4" name="terminal" />
+					</span>
+					<div class="min-w-0">
+						<p class="text-[14.5px] font-semibold tracking-[-0.015em]">OpenCode, built in</p>
+						<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">The same agent answers in both.</p>
+					</div>
+					<Label class="ml-auto hidden flex-none sm:inline">the agent</Label>
+				</div>
+
+				<div aria-hidden="true" class="relative hidden h-6 sm:block">
+					<span class="absolute top-0 left-1/2 h-6 w-px bg-line-strong" />
+					<span class="absolute inset-x-[16.6667%] top-3 h-3 rounded-t-[6px] border-x border-t border-line-strong" />
+				</div>
+
+				<ul class="mt-5 grid divide-y divide-line sm:mt-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+					{PARTS.map((part) => (
+						<li class="flex items-start gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-col sm:items-center sm:gap-2.5 sm:px-3 sm:py-0 sm:text-center">
+							<span
+								aria-hidden="true"
+								class="grid size-8 flex-none place-items-center rounded-full border border-line bg-canvas text-muted"
+							>
+								<Icon class="size-3.5" name={part.icon} />
+							</span>
+							<div class="min-w-0">
+								<p class="text-[13px] font-semibold tracking-[-0.01em]">{part.title}</p>
+								<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">{part.body}</p>
+								<p class="mt-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-faint">{part.part}</p>
+							</div>
+						</li>
+					))}
+				</ul>
+			</div>
+
+			<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-line px-5 py-3.5">
+				<Icon class="size-3.5 flex-none text-faint" name="globe" />
+				<p class="min-w-0 text-[12.5px] text-muted">
+					Runs <span class="text-ink">hosted, or on your own Cloudflare</span>
+				</p>
+				<span class="ml-auto hidden font-mono text-[10px] uppercase tracking-[0.12em] text-faint sm:inline">
+					Durable Objects
+				</span>
+			</div>
+		</div>
 	);
 }
 
@@ -320,24 +412,7 @@ export function ThreadLanding() {
 							</div>
 						</div>
 
-						<div class="min-w-0">
-							<div class="border border-b-0 border-line px-4 py-2.5">
-								<Label>At a glance</Label>
-							</div>
-							<dl class="border border-line bg-canvas/80 text-[13px]">
-								{SPEC.map(([key, value, detail]) => (
-									<div class="grid grid-cols-[7rem_minmax(0,1fr)] border-b border-line last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)]">
-										<dt class="border-r border-line px-3 py-2.5 font-mono text-[11px] uppercase leading-[1.5] tracking-[0.1em] text-faint sm:px-4">
-											{key}
-										</dt>
-										<dd class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2.5 sm:px-4">
-											<span class="text-ink">{value}</span>
-											<span class="font-mono text-[10.5px] text-faint">{detail}</span>
-										</dd>
-									</div>
-								))}
-							</dl>
-						</div>
+						<AgentCard />
 					</div>
 
 					<div class="mx-auto w-full max-w-[1280px] px-5 pb-24 sm:px-8">
