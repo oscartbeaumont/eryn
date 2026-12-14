@@ -3,7 +3,7 @@
 
 /*
  * The console's tokens (src/web/styles.ts), so the landing page and the
- * console read as one product: warm neutrals, hairlines, one violet brand
+ * console read as one product: warm neutrals, hairlines, one coral brand
  * colour used only where it carries meaning.
  */
 @theme {
@@ -20,7 +20,6 @@
 	--color-accent: #eeeee8;
 	--color-accent-ink: #151514;
 	--color-brand: #f0a19a;
-	--color-brand-bg: #241f3a;
 	--color-ring: #e88b83;
 	--color-success: #4fbf8f;
 	--color-warning: #e0a04a;
@@ -58,19 +57,17 @@
 	}
 }
 
-@layer components {
-	/* The drafting grid on the hero and figure backdrops. */
-	.bp-grid {
-		background-image:
-			linear-gradient(rgba(236, 236, 230, 0.045) 1px, transparent 1px),
-			linear-gradient(90deg, rgba(236, 236, 230, 0.045) 1px, transparent 1px);
-		background-size: 28px 28px;
-		background-position: -1px -1px;
-	}
+/* The drafting grid on the hero backdrop, as a first-class utility. */
+@utility bp-grid {
+	background-image:
+		linear-gradient(rgba(236, 236, 230, 0.045) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(236, 236, 230, 0.045) 1px, transparent 1px);
+	background-size: 28px 28px;
+	background-position: -1px -1px;
+}
 
-	.bp-fade {
-		mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%);
-	}
+@utility bp-fade {
+	mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
