@@ -84,9 +84,12 @@ const PROVIDERS: readonly { name: string; how: string }[] = [
 /** Small inline mono tags next to plain text (`agent`, `key`, `via SendBlue`). */
 const TAG = "font-mono text-[10px] uppercase tracking-[0.12em] text-faint";
 
-function Label(props: { children: JSX.Element; class?: string }) {
+/** A mono section label. The colour is its own prop: a second `text-*` class would not reliably win. */
+function Label(props: { children: JSX.Element; class?: string; tone?: string }) {
 	return (
-		<span class={`font-mono text-[11px] uppercase tracking-[0.14em] text-faint ${props.class ?? ""}`}>{props.children}</span>
+		<span class={`font-mono text-[11px] uppercase tracking-[0.14em] ${props.tone ?? "text-faint"} ${props.class ?? ""}`}>
+			{props.children}
+		</span>
 	);
 }
 
@@ -166,7 +169,7 @@ function EndpointChip(props: { endpoint: Endpoint }) {
 		<li class="flex min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas px-2.5 py-2.5 sm:gap-2.5 sm:px-3">
 			<span class="grid size-4 flex-none place-items-center">{props.endpoint.icon()}</span>
 			<span class="min-w-0">
-				<span class="block truncate text-[13px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">
+				<span class="block text-[13px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">
 					{props.endpoint.name}
 				</span>
 				{props.endpoint.note ? <span class={`block text-pretty ${NOTE}`}>{props.endpoint.note}</span> : null}
@@ -175,11 +178,11 @@ function EndpointChip(props: { endpoint: Endpoint }) {
 	);
 }
 
-/** A group heading inside the diagram: `In` or `Out`, and what it means. */
+/** A group heading inside the diagram: `Connections` or `Tools`. */
 function FlowHead(props: { children: string }) {
 	return (
 		<div class="mb-2.5">
-			<Label class="text-brand">{props.children}</Label>
+			<Label tone="text-brand">{props.children}</Label>
 		</div>
 	);
 }
@@ -374,7 +377,7 @@ function HelloStep() {
 	return (
 		<StepCard body="Send it a message. It replies in the same chat." step={3} title="Say hello">
 			<p class="sr-only">Example: you say hey, and eryn replies that it's set up and asks what to start with.</p>
-			<div aria-hidden="true" class="flex flex-col gap-1.5 text-[13px] leading-[1.4]">
+			<div aria-hidden="true" class="mx-auto flex w-full max-w-[22rem] flex-col gap-1.5 text-[13px] leading-[1.4]">
 				<span class="mb-1 text-center text-[10px] text-faint">Today 9:02 AM</span>
 				<p class={sent}>hey eryn</p>
 				<div class="flex items-end gap-2">
@@ -519,8 +522,8 @@ export function ThreadLanding() {
 						<SectionHead label="Once it's running" title="Then just ask.">
 							An evening of texts. Each number marks something eryn did.
 						</SectionHead>
-						<figure class="mt-12 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
-							<div class="flex justify-center lg:justify-start">
+						<figure class="mt-10 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
+							<div class="flex items-start justify-center lg:justify-start">
 								<PhoneWindow />
 							</div>
 							{/*
@@ -547,31 +550,39 @@ export function ThreadLanding() {
 
 				<section class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28" id="start">
 					<SectionHead label="Where it runs" title="We host it, or you do." />
-					<div class="mt-10 grid gap-4 md:grid-cols-2">
-						<div class="flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel p-6 sm:p-8">
-							<Label>Hosted</Label>
-							<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em]">We run it for you</h3>
-							<p class="mt-2 mb-8 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
-								Nothing to install or maintain. Sign in with your email to start setup.
-							</p>
-							<div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-6">
+					{/*
+					 * At md the two cards share two subgrid rows, so the footer hairlines
+					 * stay level even when the self-hosted buttons wrap onto two lines.
+					 */}
+					<div class="mt-10 grid gap-4 md:grid-cols-2 md:grid-rows-[auto_auto] md:gap-y-0">
+						<div class="flex min-w-0 flex-col rounded-[16px] border border-line-strong bg-panel p-6 sm:p-8 md:row-span-2 md:grid md:grid-rows-subgrid md:gap-0">
+							<div>
+								<Label>Hosted</Label>
+								<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">We run it for you</h3>
+								<p class="mt-2 mb-8 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
+									Nothing to install or maintain. Sign in with your email to start setup.
+								</p>
+							</div>
+							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
 								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
 									Get started <Icon name="arrow-right" />
 								</Action>
 							</div>
 						</div>
 
-						<div class="flex min-w-0 flex-col rounded-[16px] border border-line bg-canvas p-6 sm:p-8">
-							<Label>Self-hosted</Label>
-							<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">
-								Run it on your own Cloudflare account
-							</h3>
-							<p class="mt-2 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
-								The Deploy button copies the code to your GitHub and sets it up in your Cloudflare account. Your copy runs
-								separately from ours.
-							</p>
-							<p class={`mt-4 mb-8 ${TAG}`}>Workers · Durable Objects · D1 · R2</p>
-							<div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-6">
+						<div class="flex min-w-0 flex-col rounded-[16px] border border-line bg-canvas p-6 sm:p-8 md:row-span-2 md:grid md:grid-rows-subgrid md:gap-0">
+							<div>
+								<Label>Self-hosted</Label>
+								<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">
+									Run it on your own Cloudflare account
+								</h3>
+								<p class="mt-2 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
+									The Deploy button copies the code to your GitHub and sets it up in your Cloudflare account. Your copy
+									runs separately from ours.
+								</p>
+								<p class={`mt-4 mb-8 ${TAG}`}>Workers · Durable Objects · D1 · R2</p>
+							</div>
+							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
 								<Action analytics="deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
 									Deploy to Cloudflare <Icon name="external" />
 								</Action>
