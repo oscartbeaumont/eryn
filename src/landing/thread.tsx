@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 
 import { BRAND } from "../public";
-import { CONSOLE, DEPLOY, REPOSITORY, TAGLINE } from "./content";
+import { CONSOLE, DEPLOY, REPOSITORY } from "./content";
 import { BrandIcon, Icon } from "./icons";
 import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
 
@@ -9,7 +9,7 @@ import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
  * Thread, rebuilt around setup. The page follows one person from an empty
  * chat to an agent that does things, and each fact has one home:
  *
- * - Hero: the promise, built on OpenCode. The
+ * - Hero: the promise. The
  *   visual is the map: the ways in (chat apps, webhooks, MCP triggers and
  *   more) funnel into one OpenCode agent, which fans out to what it can use.
  * - Setup: the three steps. Step 1 owns the chat apps (and that it is one
@@ -26,7 +26,7 @@ import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
 
 const SELF_HOSTING = `${REPOSITORY}/blob/main/SELF_HOSTING.md`;
 
-const LEDE = "Set it up once in a chat app you already use. After that, you just send it a message.";
+const LEDE = "Set it up once in a chat app you already use. After that, just send it a message.";
 
 interface Note {
 	readonly mark: string;
@@ -42,31 +42,31 @@ const NOTES = {
 		mark: "1",
 		plain: "It looks things up",
 		part: "the web",
-		body: "When a question needs something it doesn't know, it looks it up instead of guessing.",
+		body: "If it doesn't know something, it looks it up instead of guessing.",
 	},
 	apps: {
 		mark: "2",
 		plain: "It uses your apps",
 		part: "connected apps · MCP",
-		body: "Connect the apps you rely on, like your calendar. Some sign in as you, so it sees your calendar and no one else's.",
+		body: "Connect apps like your calendar. Personal connections sign in as whoever is asking, so it sees your calendar, not someone else's.",
 	},
 	rules: {
 		mark: "3",
-		plain: "It asks before it acts",
+		plain: "It asks first",
 		part: "your rules",
-		body: "You decide who can talk to it and what needs your OK. Those requests wait for a yes, and only the person who asked can give it.",
+		body: "You choose who can talk to it and what needs approval. It asks in the chat, and only the person who made the request can answer.",
 	},
 	memory: {
 		mark: "4",
 		plain: "It remembers",
 		part: "workspace",
-		body: "Each conversation keeps its own notes and files, so the list is still there next week.",
+		body: "Each conversation keeps its own notes and files, so your list is still there next week.",
 	},
 	computer: {
 		mark: "5",
 		plain: "It can use your computer",
 		part: "paired computer",
-		body: "Pair your own computer and it can run things there. It's opt-in, and you can revoke access at any time.",
+		body: "Pair a computer and it can run tasks there. Pairing is optional, and you can revoke access at any time.",
 	},
 } as const satisfies Record<string, Note>;
 
@@ -146,18 +146,18 @@ interface Endpoint {
 
 /** The ways a message reaches the agent. The last chip says the list is open. */
 const WAYS_IN: readonly Endpoint[] = [
-	{ name: "Discord", note: "@mention", icon: () => <BrandIcon class="size-4 text-discord" name="discord" /> },
+	{ name: "Discord", note: "mention it", icon: () => <BrandIcon class="size-4 text-discord" name="discord" /> },
 	{ name: "iMessage", note: "via SendBlue", icon: () => <BrandIcon class="size-4 text-success" name="imessage" /> },
-	{ name: "Webhook", note: "secret URL", icon: () => <Icon class="size-4 text-muted" name="bolt" /> },
-	{ name: "MCP trigger", note: "agent → agent", icon: () => <BrandIcon class="size-4 text-muted" name="mcp" /> },
+	{ name: "Webhook", note: "from other apps", icon: () => <Icon class="size-4 text-muted" name="bolt" /> },
+	{ name: "MCP trigger", note: "from other agents", icon: () => <BrandIcon class="size-4 text-muted" name="mcp" /> },
 ];
 
 /** What the agent can reach for once a turn starts. */
 const WAYS_OUT: readonly Endpoint[] = [
-	{ name: "Your apps", note: "MCP servers", icon: () => <BrandIcon class="size-4 text-muted" name="mcp" /> },
-	{ name: "Your computer", note: "runs jobs", icon: () => <Icon class="size-4 text-muted" name="terminal" /> },
-	{ name: "Its own files", note: "workspace", icon: () => <Icon class="size-4 text-muted" name="file" /> },
-	{ name: "Plugins", note: "OpenCode plugins", icon: () => <Icon class="size-4 text-muted" name="puzzle" /> },
+	{ name: "Your apps", note: "via MCP", icon: () => <BrandIcon class="size-4 text-muted" name="mcp" /> },
+	{ name: "Your computer", note: "once paired", icon: () => <Icon class="size-4 text-muted" name="terminal" /> },
+	{ name: "Its own files", note: "kept between chats", icon: () => <Icon class="size-4 text-muted" name="file" /> },
+	{ name: "Plugins", note: "from OpenCode", icon: () => <Icon class="size-4 text-muted" name="puzzle" /> },
 ];
 
 function EndpointChip(props: { endpoint: Endpoint }) {
@@ -209,9 +209,9 @@ function FlowDiagram() {
 	return (
 		<div class="w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]">
 			<p class="sr-only">
-				How eryn works: messages come in from Discord, iMessage through SendBlue, webhooks, MCP triggers from other
-				agents, and anything else that can send a webhook. Each one starts an agent that can use your apps through MCP
-				servers, OpenCode plugins, a computer you have paired, and its own workspace files.
+				How eryn works: messages arrive from Discord, iMessage (through SendBlue), other apps through webhooks, and
+				other agents through MCP. Each one starts an agent that can use your apps through MCP, OpenCode plugins, a
+				computer you've paired, and its own files.
 			</p>
 			<div
 				aria-hidden="true"
@@ -243,7 +243,7 @@ function FlowDiagram() {
 								<span class={`${TAG} truncate font-normal`}>OpenCode agent</span>
 							</p>
 							<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">
-								One agent. It does the work and replies in the conversation.
+								Does the work, then replies in the conversation.
 							</p>
 						</div>
 						<span class="relative flex size-2 flex-none max-[380px]:hidden">
@@ -254,7 +254,7 @@ function FlowDiagram() {
 				</div>
 
 				<div class="mt-1">
-					<Stem>uses</Stem>
+					<Stem>can use</Stem>
 				</div>
 				{/* The fan: the mirror of the funnel, with an arrowhead into each column. */}
 				<div class="mx-[25%] h-3 rounded-t-[10px] border-x border-t border-line-strong" />
@@ -297,11 +297,11 @@ function ConnectorStep() {
 
 	return (
 		<StepCard
-			body="Put eryn where you already talk. Add it to a Discord server, or give it an iMessage number to text. Use one or both: it's the same agent in each."
+			body="Add eryn to a Discord server, or give it an iMessage number. Use one or both; it's the same agent in each."
 			step={1}
-			title="Add a connector"
+			title="Pick a chat app"
 		>
-			<ul aria-label="Connectors" class="grid gap-2">
+			<ul aria-label="Chat apps" class="grid gap-2">
 				<li class={row}>
 					<span class={tile}>
 						<BrandIcon class="size-4 text-discord" name="discord" />
@@ -321,7 +321,7 @@ function ConnectorStep() {
 					</span>
 					<div class="min-w-0">
 						<p class="text-[13.5px] font-semibold">iMessage</p>
-						<p class="text-[12px] text-muted">Text it like a person</p>
+						<p class="text-[12px] text-muted">Text it like anyone else</p>
 					</div>
 					<span class={`ml-auto flex-none ${TAG}`}>via SendBlue</span>
 				</li>
@@ -333,11 +333,11 @@ function ConnectorStep() {
 function InferenceStep() {
 	return (
 		<StepCard
-			body="Choose the AI that does the thinking, and the model it uses. It's your own account, so it's your usage and your bill."
+			body="Connect an AI provider and pick a model. It runs on your own account, so usage is billed to you."
 			step={2}
-			title="Connect inference"
+			title="Choose an AI model"
 		>
-			<ul aria-label="Inference providers" class="flex flex-wrap gap-1.5">
+			<ul aria-label="AI providers" class="flex flex-wrap gap-1.5">
 				{PROVIDERS.map((provider, index) => (
 					<li
 						class={`inline-flex h-8 items-center gap-2 rounded-full border bg-panel px-3 text-[12.5px] ${
@@ -371,8 +371,8 @@ function HelloStep() {
 	const received = "max-w-[84%] rounded-[16px] rounded-bl-[5px] bg-raised px-3 py-2";
 
 	return (
-		<StepCard body="Send it a message. It replies right there, in the same chat." step={3} title="Say hello">
-			<p class="sr-only">Example: you say hey, and eryn replies that it is set up and asks what to start with.</p>
+		<StepCard body="Send it a message. It replies in the same chat." step={3} title="Say hello">
+			<p class="sr-only">Example: you say hey, and eryn replies that it's set up and asks what to start with.</p>
 			<div aria-hidden="true" class="flex flex-col gap-1.5 text-[13px] leading-[1.4]">
 				<span class="mb-1 text-center text-[10px] text-faint">Today 9:02 AM</span>
 				<p class={sent}>hey eryn</p>
@@ -432,7 +432,7 @@ function PhoneWindow() {
 
 					<p class={`mt-2 ${sent}`}>add tomatoes to the shopping list</p>
 					<div class="flex items-end gap-1.5">
-						<p class={received}>Added. That's 6 things on it.</p>
+						<p class={received}>Added. That's 6 things on the list.</p>
 						<Mark class="mb-1">{NOTES.memory.mark}</Mark>
 					</div>
 
@@ -465,8 +465,7 @@ export function ThreadLanding() {
 					<div aria-hidden="true" class="bp-grid bp-fade absolute inset-0 -z-10" />
 					<div class="mx-auto grid w-full max-w-[1280px] gap-14 px-5 pt-16 pb-20 sm:px-8 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:pt-24 lg:pb-28">
 						<div class="min-w-0">
-							<Label>{TAGLINE}</Label>
-							<h1 class="mt-6 max-w-[15ch] text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
+							<h1 class="max-w-[15ch] text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
 								Your own AI agent, <span class="text-brand">a message away.</span>
 							</h1>
 							<p class="mt-6 max-w-[42ch] text-[16px] leading-[1.65] text-muted">{LEDE}</p>
@@ -483,9 +482,6 @@ export function ThreadLanding() {
 									<Icon name="github" /> View source
 								</Action>
 							</div>
-							<div class="mt-12 max-w-[30rem] border-t border-line pt-5">
-								<Label>Built on OpenCode · source on GitHub</Label>
-							</div>
 						</div>
 
 						<FlowDiagram />
@@ -493,8 +489,8 @@ export function ThreadLanding() {
 				</section>
 
 				<section class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28" id="setup">
-					<SectionHead label="Setting up" title="Three steps to your first reply.">
-						Sign in with your email; the console has a checklist for the rest.
+					<SectionHead label="Setup" title="Three steps to your first reply.">
+						Sign in with your email. A checklist walks you through the rest.
 					</SectionHead>
 					<ol class="mt-10 grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_auto]">
 						<ConnectorStep />
@@ -506,7 +502,7 @@ export function ThreadLanding() {
 				<section class="border-y border-line bg-page" id="capabilities">
 					<div class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28">
 						<SectionHead label="Once it's running" title="Then just ask.">
-							One evening of texts with eryn. Each number marks something it did.
+							An evening of texts. Each number marks something eryn did.
 						</SectionHead>
 						<figure class="mt-12 grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
 							<div class="flex justify-center lg:justify-start">
@@ -519,7 +515,7 @@ export function ThreadLanding() {
 							 */}
 							<figcaption class="mx-auto w-full min-w-0 max-w-[36rem] lg:mx-0 lg:flex lg:max-w-none lg:flex-col lg:pt-36">
 								<span class="sr-only">
-									An iMessage conversation with eryn, annotated with what the agent does at each reply.
+									An iMessage conversation with eryn. Each numbered note explains what eryn did in that reply.
 								</span>
 								<ol class="divide-y divide-line border-y border-line lg:grid lg:flex-1 lg:grid-rows-5">
 									{EVENING_NOTES.map((note) => (
@@ -540,7 +536,7 @@ export function ThreadLanding() {
 							<Label>Hosted</Label>
 							<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em]">We run it for you</h3>
 							<p class="mt-2 mb-8 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
-								Nothing to install or keep running. Sign in with your email and you're on step one.
+								Nothing to install or maintain. Sign in with your email to start setup.
 							</p>
 							<div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-6">
 								<Action analytics="app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
@@ -555,8 +551,8 @@ export function ThreadLanding() {
 								Run it on your own Cloudflare account
 							</h3>
 							<p class="mt-2 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
-								The Deploy button copies the code to your GitHub and sets it up on your Cloudflare account. Your copy
-								shares nothing with ours but the code.
+								The Deploy button copies the code to your GitHub and sets it up in your Cloudflare account. Your copy runs
+								separately from ours.
 							</p>
 							<p class={`mt-4 mb-8 ${TAG}`}>Workers · Durable Objects · D1 · R2</p>
 							<div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-6">
