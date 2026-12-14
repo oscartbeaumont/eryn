@@ -3,7 +3,7 @@
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
 import { alert, badge, card, codeChip, emptyState } from "../components.ts";
-import { icon } from "../icons.ts";
+import { brandIcon, icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { base, detailShell, masthead } from "./shared.ts";
@@ -63,7 +63,7 @@ function providerAction(data: ServerPageData, id: string): Markup {
 }
 
 function providerRow(data: ServerPageData, id: string, name: string, description: string, featured: boolean): Markup {
-	const mark = featured ? h`<span class="mark mark-model">${icon(id === "opencode" ? "sparkles" : "bolt")}</span>` : h`<span class="mark">${icon("key")}</span>`;
+	const mark = featured ? h`<span class="mark mark-model">${brandIcon(id === "opencode" ? "opencode" : "openrouter")}</span>` : h`<span class="mark">${icon("key")}</span>`;
 	const href = data.viewer.admin && !isConnected(data, id) ? connectHref(data, id) : undefined;
 	const title = href
 		? h`<a class="row-stretch-link truncate" href="${href}">${name}</a>`
