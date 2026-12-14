@@ -98,13 +98,3 @@ export const FOOTER_LINKS = [
 	{ label: "GitHub", href: REPOSITORY },
 ] as const;
 
-export const VARIANTS = [
-	{ id: "1", name: "Console" },
-	{ id: "2", name: "Silver" },
-	{ id: "3", name: "Chat" },
-	{ id: "4", name: "Blueprint" },
-	{ id: "5", name: "Paper" },
-	{ id: "6", name: "Thread" },
-	{ id: "7", name: "Dossier" },
-	{ id: "8", name: "Margin" },
-] as const;

@@ -3,7 +3,6 @@ import type { JSX } from "@solidjs/web";
 
 import { BRAND, DEFAULT_PUBLIC_ORIGIN } from "../public";
 import { analyticsScript } from "./analytics";
-import { variantBootScript, variantSwitchScript } from "./switcher";
 
 const ORIGIN = DEFAULT_PUBLIC_ORIGIN.replace(/\/$/, "");
 
@@ -20,7 +19,6 @@ export default function Document(props: { children: JSX.Element }) {
 				/>
 				<meta name="color-scheme" content="dark" />
 				<meta name="theme-color" content="#10100f" />
-				<script innerHTML={variantBootScript()} />
 				<link rel="icon" href={BRAND.favicon} sizes="any" />
 				<link rel="icon" type="image/png" href={BRAND.icon} sizes="64x64" />
 				<link rel="apple-touch-icon" href={BRAND.appleIcon} />
@@ -45,7 +43,6 @@ export default function Document(props: { children: JSX.Element }) {
 			</head>
 			<body>
 				{props.children}
-				<script innerHTML={variantSwitchScript()} />
 				<script innerHTML={analyticsScript()} />
 			</body>
 		</html>
