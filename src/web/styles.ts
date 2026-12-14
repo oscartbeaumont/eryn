@@ -924,26 +924,6 @@ code { font-family: var(--font-mono); font-size: 11px; }
 .auth-main { flex: 1; display: grid; place-items: center; padding: 40px 20px 72px; }
 .auth-stack { display: flex; flex-direction: column; gap: 28px; width: 100%; max-width: 408px; }
 
-.auth-eyebrow {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin: 0 0 16px;
-	font-family: var(--font-mono);
-	font-size: 11px;
-	line-height: 1.2;
-	letter-spacing: 0.14em;
-	text-transform: uppercase;
-	color: var(--faint);
-}
-.auth-eyebrow-dot {
-	width: 6px;
-	height: 6px;
-	flex: none;
-	border-radius: 50%;
-	background: var(--brand);
-	box-shadow: 0 0 0 3px var(--brand-line);
-}
 .auth-intro h1 {
 	margin: 0;
 	font-size: clamp(2.125rem, 8vw, 2.875rem);
