@@ -59,7 +59,7 @@ export function Brand(props: { class?: string }) {
 	);
 }
 
-/** Each variant renders its own skip link, since only one is visible. */
+/** The first focusable element, so keyboard users can jump past the header. */
 export function SkipLink(props: { target: string }) {
 	return (
 		<a

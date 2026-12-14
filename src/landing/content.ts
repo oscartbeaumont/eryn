@@ -1,4 +1,4 @@
-/** Copy shared by every landing variant, so the styles differ and the claims don't. */
+/** Copy shared by the landing page sections. */
 
 import type { IconName } from "./icons";
 
