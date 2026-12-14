@@ -5,7 +5,7 @@ import { botError } from "../../errors.ts";
 import { field } from "../../platform/clients.ts";
 import type { ServerAccess } from "../../server/do.ts";
 import { badge } from "../components.ts";
-import { h } from "../markup.ts";
+import { escapeHtml, h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { option } from "../pages.ts";
 
@@ -18,12 +18,13 @@ export function effectBadge(effect: Effect): Markup {
 }
 
 /** Editable rule rows. The last two are blank so a new rule needs no JavaScript. */
-export function ruleEditor(rules: readonly Rule[] = []): Markup {
+export function ruleEditor(rules: readonly Rule[] = [], describedBy?: string): Markup {
 	const rows: ReadonlyArray<Rule | undefined> = [...rules, undefined, undefined];
+	const described = describedBy ? raw(' aria-describedby="' + escapeHtml(describedBy) + '"') : "";
 
 	return h`<div class="stack-sm">${rows.map(
 		(rule, index) =>
-			h`<div class="grid-3"><input class="input" name="action-${index}" value="${rule?.action ?? ""}" placeholder="Action, e.g. read" aria-label="Action" autocomplete="off" spellcheck="false"><input class="input" name="resource-${index}" value="${rule?.resource ?? "*"}" placeholder="Resource, e.g. *" aria-label="Resource" autocomplete="off" spellcheck="false"><select class="select" name="effect-${index}" aria-label="Effect">${option("allow", "Allow", (rule?.effect ?? "allow") === "allow")}${option("ask", "Ask", rule?.effect === "ask")}${option("deny", "Deny", rule?.effect === "deny")}</select></div>`,
+			h`<div class="grid-3"><input class="input" name="action-${index}" value="${rule?.action ?? ""}" placeholder="Action, e.g. read" aria-label="Action" autocomplete="off" spellcheck="false"${described}><input class="input" name="resource-${index}" value="${rule?.resource ?? "*"}" placeholder="Resource, e.g. *" aria-label="Resource" autocomplete="off" spellcheck="false"${described}><select class="select" name="effect-${index}" aria-label="Effect"${described}>${option("allow", "Allow", (rule?.effect ?? "allow") === "allow")}${option("ask", "Ask", rule?.effect === "ask")}${option("deny", "Deny", rule?.effect === "deny")}</select></div>`,
 	)}</div>`;
 }
 

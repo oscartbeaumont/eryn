@@ -21,7 +21,7 @@ function oauthCard(data: ServerPageData): Markup {
 		"&attemptID=" +
 		encodeURIComponent(oauth.attemptID);
 
-	return h`<section class="panel"><div class="panel-head"><div><div class="panel-title">${opencode ? "Connect OpenCode Console" : "Finish provider sign-in"}</div><div class="panel-desc">${oauth.instructions}</div></div>${badge("Waiting", "warning", true)}</div><div class="panel-body"><div class="stack-sm"><div class="form-actions"><a class="btn btn-primary" href="${oauth.url}" target="_blank" rel="noreferrer">${icon("external")} ${opencode ? "Open OpenCode Console" : "Open sign-in page"}</a><a class="btn btn-outline" href="${checkUrl}">Check now</a></div>${oauth.mode === "auto" ? h`<p class="hint">This page checks automatically.</p>` : ""}<details class="disclosure"><summary>${icon("chevron-right")} Have a code?</summary><div class="disclosure-body"><form method="post" action="${base(data)}/inference/oauth/complete" class="form-grid"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><div class="field"><label class="label" for="oauthCode">Code</label><input class="input" id="oauthCode" name="code" autocomplete="one-time-code"></div><button class="btn btn-outline btn-sm" type="submit">Finish sign-in</button></form></div></details><form method="post" action="${base(data)}/inference/oauth/cancel"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><button class="btn-link danger" type="submit">Cancel sign-in</button></form></div></div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">${opencode ? "Connect OpenCode Console" : "Finish provider sign-in"}</h2><div class="panel-desc">${oauth.instructions}</div></div>${badge("Waiting", "warning", true)}</div><div class="panel-body"><div class="stack-sm"><div class="form-actions"><a class="btn btn-primary" href="${oauth.url}" target="_blank" rel="noreferrer">${icon("external")} ${opencode ? "Open OpenCode Console" : "Open sign-in page"}</a><a class="btn btn-outline" href="${checkUrl}">Check now</a></div>${oauth.mode === "auto" ? h`<p class="hint">This page checks automatically.</p>` : ""}<details class="disclosure"><summary>${icon("chevron-right")} Have a code?</summary><div class="disclosure-body"><form method="post" action="${base(data)}/inference/oauth/complete" class="form-grid"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><div class="field"><label class="label" for="oauthCode">Code</label><input class="input" id="oauthCode" name="code" autocomplete="one-time-code"></div><button class="btn btn-outline btn-sm" type="submit">Finish sign-in</button></form></div></details><form method="post" action="${base(data)}/inference/oauth/cancel"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><button class="btn-link danger" type="submit">Cancel sign-in</button></form></div></div></section>`;
 }
 
 /** Providers shown first, before the search for any other. */
@@ -48,7 +48,7 @@ function providerAction(data: ServerPageData, id: string): Markup {
 	if (isConnected(data, id)) {
 		const stored = data.providers.some((provider) => provider.integrationID === id);
 		const disconnect = data.viewer.admin && stored
-			? h`<form method="post" action="${base(data)}/inference/disconnect"><input type="hidden" name="integrationID" value="${id}"><button class="btn-link danger" type="submit">Disconnect</button></form>`
+			? h`<form method="post" action="${base(data)}/inference/disconnect"><input type="hidden" name="integrationID" value="${id}"><button class="btn-link danger" type="submit" aria-label="Disconnect ${providerName(data, id)}">Disconnect</button></form>`
 			: "";
 
 		return h`${badge("Connected", "success", true)}${disconnect}`;
@@ -56,10 +56,10 @@ function providerAction(data: ServerPageData, id: string): Markup {
 
 	if (!data.viewer.admin) return badge("Not connected");
 	if (id === "opencode") {
-		return h`<form method="post" action="${base(data)}/inference/oauth/start"><input type="hidden" name="integrationID" value="opencode"><input type="hidden" name="methodID" value="device"><button class="btn btn-primary btn-sm" type="submit">Connect</button></form>`;
+		return h`<form method="post" action="${base(data)}/inference/oauth/start"><input type="hidden" name="integrationID" value="opencode"><input type="hidden" name="methodID" value="device"><button class="btn btn-primary btn-sm" type="submit" aria-label="Connect ${providerName(data, id)}">Connect</button></form>`;
 	}
 
-	return h`<a class="btn btn-outline btn-sm" href="${connectHref(data, id)}">Connect</a>`;
+	return h`<a class="btn btn-outline btn-sm" href="${connectHref(data, id)}" aria-label="Connect ${providerName(data, id)}">Connect</a>`;
 }
 
 function providerRow(data: ServerPageData, id: string, name: string, description: string, featured: boolean): Markup {

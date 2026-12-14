@@ -66,7 +66,7 @@ export function alert(
 		name === "destructive" || name === "warning" ? "alert" : name === "success" ? "check" : "info";
 	const cls = name === "neutral" ? "alert" : "alert alert-" + name;
 
-	return h`<div class="${cls}" role="${name === "destructive" ? "alert" : "status"}">${icon(iconName)}<div class="alert-body">${title ? h`<strong>${title}</strong> ` : ""}${message}</div>${action ? h`<div class="alert-action">${action}</div>` : ""}</div>`;
+	return h`<div class="${cls}" data-alert="${name}" role="${name === "destructive" ? "alert" : "status"}"${name === "destructive" ? raw(' data-flash tabindex="-1"') : ""}>${icon(iconName)}<div class="alert-body">${title ? h`<strong>${title}</strong> ` : ""}${message}</div>${action ? h`<div class="alert-action">${action}</div>` : ""}</div>`;
 }
 
 export function emptyState(input: {
@@ -116,12 +116,14 @@ export function timezoneField(input: {
 		return h`<div class="field"><div class="label">Timezone</div><div>${input.value}</div></div>`;
 	}
 
-	return h`<div class="field"><label class="label" for="timeZone">Timezone</label><input class="input" id="timeZone" name="timeZone" value="${input.value}" list="timeZone-options" autocomplete="off" spellcheck="false" required${input.defaultToBrowser ? raw(' data-default-timezone="true"') : ""}><datalist id="timeZone-options"></datalist><p class="hint">Used for dates, schedules, and what the agent treats as local time.</p></div>${TIMEZONE_SCRIPT}`;
+	return h`<div class="field"><label class="label" for="timeZone">Timezone</label><input class="input" id="timeZone" name="timeZone" value="${input.value}" list="timeZone-options" autocomplete="off" spellcheck="false" required aria-describedby="timeZone-hint"${input.defaultToBrowser ? raw(' data-default-timezone="true"') : ""}><datalist id="timeZone-options"></datalist><p class="hint" id="timeZone-hint">Used for dates, schedules, and what the agent treats as local time.</p></div>${TIMEZONE_SCRIPT}`;
 }
 
 /** A card: optional header/action, a body, and an optional footer. */
 export function card(input: {
 	title?: string;
+	/** Card titles are headings; use 3 when the card sits inside a titled group. */
+	headingLevel?: 2 | 3;
 	description?: Markup | string;
 	action?: Markup;
 	body: Markup;
@@ -131,8 +133,13 @@ export function card(input: {
 	/** Red-tinted, for the destructive actions at the end of a page. */
 	danger?: boolean;
 }): Markup {
+	const title = input.title
+		? input.headingLevel === 3
+			? h`<h3 data-slot="card-title" class="card-title">${input.title}</h3>`
+			: h`<h2 data-slot="card-title" class="card-title">${input.title}</h2>`
+		: "";
 	const head = input.title || input.description || input.action
-		? h`<div data-slot="card-header" class="card-header"><div><div data-slot="card-title" class="card-title">${input.title ?? ""}</div>${input.description ? h`<div data-slot="card-description" class="card-desc">${input.description}</div>` : ""}</div>${input.action ? h`<div class="card-action">${input.action}</div>` : ""}</div>`
+		? h`<div data-slot="card-header" class="card-header"><div>${title}${input.description ? h`<div data-slot="card-description" class="card-desc">${input.description}</div>` : ""}</div>${input.action ? h`<div class="card-action">${input.action}</div>` : ""}</div>`
 		: "";
 	const cls = input.danger ? "card card-danger" : "card";
 
@@ -140,7 +147,7 @@ export function card(input: {
 }
 
 export function statTile(input: { label: string; value: string | number; hint?: string }): Markup {
-	return h`<div data-slot="stat" class="stat"><div class="stat-label">${input.label}</div><div data-numeric class="stat-value">${input.value}</div>${input.hint ? h`<div class="stat-hint truncate">${input.hint}</div>` : ""}</div>`;
+	return h`<div data-slot="stat" class="stat"><h2 class="stat-label">${input.label}</h2><div data-numeric class="stat-value">${input.value}</div>${input.hint ? h`<div class="stat-hint truncate">${input.hint}</div>` : ""}</div>`;
 }
 
 export function tabs(input: {

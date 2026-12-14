@@ -83,12 +83,12 @@ const PROVIDERS: readonly { name: string; how: string }[] = [
 ];
 
 /** Small inline mono tags next to plain text (`agent`, `key`, `via SendBlue`). */
-const TAG = "font-mono text-[10px] uppercase tracking-[0.12em] text-faint";
+const TAG = "font-mono text-[0.625rem] uppercase tracking-[0.12em] text-faint";
 
 /** A mono section label. The colour is its own prop: a second `text-*` class would not reliably win. */
 function Label(props: { children: JSX.Element; class?: string; tone?: string }) {
 	return (
-		<span class={`font-mono text-[11px] uppercase tracking-[0.14em] ${props.tone ?? "text-faint"} ${props.class ?? ""}`}>
+		<span class={`font-mono text-[0.6875rem] uppercase tracking-[0.14em] ${props.tone ?? "text-faint"} ${props.class ?? ""}`}>
 			{props.children}
 		</span>
 	);
@@ -98,7 +98,7 @@ function Label(props: { children: JSX.Element; class?: string; tone?: string }) 
 function Mark(props: { children: string; class?: string }) {
 	return (
 		<span
-			class={`inline-grid size-[18px] flex-none place-items-center rounded-full border border-brand/60 bg-canvas font-mono text-[10px] text-brand ${props.class ?? ""}`}
+			class={`inline-grid size-[1.125rem] flex-none place-items-center rounded-full border border-brand/60 bg-canvas font-mono text-[0.625rem] text-brand ${props.class ?? ""}`}
 		>
 			<span class="mark-glyph">{props.children}</span>
 		</span>
@@ -113,7 +113,7 @@ function SectionHead(props: { label: string; title: string; children?: JSX.Eleme
 				<h2 class="text-[clamp(1.75rem,3.4vw,2.5rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-balance">
 					{props.title}
 				</h2>
-				{props.children ? <p class="mt-3 max-w-[60ch] text-[15px] leading-[1.65] text-muted">{props.children}</p> : null}
+				{props.children ? <p class="mt-3 max-w-[60ch] text-[0.9375rem] leading-[1.65] text-muted">{props.children}</p> : null}
 			</div>
 		</div>
 	);
@@ -131,10 +131,10 @@ function Annotation(props: { note: Note }) {
 		<div class="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 xl:grid-cols-[auto_13rem_minmax(0,1fr)] xl:gap-x-6">
 			<Mark class="row-span-2 self-center xl:row-span-1">{props.note.mark}</Mark>
 			<div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 xl:block">
-				<p class="text-[14px] font-semibold leading-[22px] tracking-[-0.01em] text-ink">{props.note.plain}</p>
+				<p class="text-[0.875rem] font-semibold leading-[1.375rem] tracking-[-0.01em] text-ink">{props.note.plain}</p>
 				<p class={`xl:mt-0.5 ${TAG}`}>{props.note.part}</p>
 			</div>
-			<p class="col-start-2 mt-1.5 max-w-[60ch] text-[14px] leading-[22px] text-pretty text-muted lg:max-w-[68ch] xl:col-start-3 xl:mt-0 xl:max-w-[60ch]">
+			<p class="col-start-2 mt-1.5 max-w-[60ch] text-[0.875rem] leading-[1.375rem] text-pretty text-muted lg:max-w-[68ch] xl:col-start-3 xl:mt-0 xl:max-w-[60ch]">
 				{props.note.body}
 			</p>
 		</div>
@@ -147,7 +147,7 @@ function delay(seconds: number): string {
 }
 
 /** A mono note sized for the diagram's narrow chips. Not uppercased, and it wraps rather than clips at 360px. */
-const NOTE = "font-mono text-[10px] leading-[14px] tracking-[0.02em] text-faint";
+const NOTE = "font-mono text-[0.625rem] leading-[0.875rem] tracking-[0.02em] text-faint";
 
 /** The glow the hero loop fades in over a chip or the agent card. Dark until animated. */
 const LIT = "flow-lit pointer-events-none absolute -inset-px rounded-[inherit] border";
@@ -189,7 +189,7 @@ function EndpointChip(props: { endpoint: Endpoint; side: "in" | "out"; pulse: nu
 			<span class={`${LIT} flow-${props.side} border-brand/60 bg-brand/[0.08] shadow-[0_0_24px_-6px_var(--color-brand)]`} />
 			<span class="relative grid size-4 flex-none place-items-center">{props.endpoint.icon()}</span>
 			<span class="relative min-w-0">
-				<span class="block text-[13px] font-semibold leading-[18px] tracking-[-0.01em] text-ink">
+				<span class="block text-[0.8125rem] font-semibold leading-[1.125rem] tracking-[-0.01em] text-ink">
 					{props.endpoint.name}
 				</span>
 				{props.endpoint.note ? <span class={`block text-pretty ${NOTE}`}>{props.endpoint.note}</span> : null}
@@ -234,7 +234,7 @@ function Stem(props: { children: string; path: string; enter: number }) {
 				<Icon class="size-3 text-brand" name="chevron-down" />
 			</span>
 			<span
-				class={`enter-fade absolute top-1/2 left-[calc(50%+14px)] -translate-y-1/2 whitespace-nowrap ${NOTE}`}
+				class={`enter-fade absolute top-1/2 left-[calc(50%+14px)] max-w-[calc(50%-14px)] -translate-y-1/2 ${NOTE}`}
 				style={delay(props.enter + 0.1)}
 			>
 				{props.children}
@@ -257,12 +257,12 @@ function Stem(props: { children: string; path: string; enter: number }) {
  */
 function FlowDiagram() {
 	return (
-		<div class="flow enter relative w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]" data-flow style={delay(0.15)}>
-			<p class="sr-only">
+		<figure class="flow enter relative w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]" data-flow style={delay(0.15)}>
+			<figcaption class="sr-only">
 				How Eryn works: messages arrive from Discord, iMessage (through SendBlue), other apps through webhooks, and
 				other agents through MCP. Each one starts an agent that can use your apps through MCP, OpenCode plugins, a
 				computer you've paired, and its own files.
-			</p>
+			</figcaption>
 			<div
 				aria-hidden="true"
 				class="rounded-[18px] border border-line-strong bg-panel p-4 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.9)] sm:p-5"
@@ -277,7 +277,7 @@ function FlowDiagram() {
 						style={delay(0.62)}
 					>
 						<Icon class="size-4 flex-none text-faint" name="plus" />
-						<span class="min-w-0 text-[12.5px] leading-[1.4] text-muted">And more</span>
+						<span class="min-w-0 text-[0.78125rem] leading-[1.4] text-muted">And more</span>
 					</li>
 				</ul>
 
@@ -302,16 +302,16 @@ function FlowDiagram() {
 					<div class="relative flex items-center gap-3">
 						<img alt="" class="size-9 flex-none rounded-[10px] object-cover" height="36" src={BRAND.icon} width="36" />
 						<div class="min-w-0 flex-1">
-							<p class="flex min-w-0 items-baseline gap-2 text-[15px] font-semibold tracking-[-0.02em]">
+							<p class="flex min-w-0 items-baseline gap-2 text-[0.9375rem] font-semibold tracking-[-0.02em]">
 								Eryn
 								<span class={`${TAG} min-w-0 truncate font-normal`}>OpenCode agent</span>
 							</p>
-							<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">
+							<p class="mt-0.5 text-[0.78125rem] leading-[1.45] text-muted">
 								Does the work, then replies in the conversation.
 							</p>
 						</div>
 						<span class="relative flex size-2 flex-none max-[380px]:hidden">
-							<span class="absolute inset-0 rounded-full bg-brand/60 motion-safe:animate-ping" />
+							<span class="flow-ping absolute inset-0 rounded-full bg-brand/60" />
 							<span class="relative size-2 rounded-full bg-brand" />
 						</span>
 					</div>
@@ -346,7 +346,11 @@ function FlowDiagram() {
 					))}
 				</ul>
 			</div>
-		</div>
+			<button aria-label="Pause animation" class="flow-pause" data-flow-toggle type="button">
+				<Icon class="flow-pause-icon size-3.5" name="pause" />
+				<Icon class="flow-play-icon size-3.5" name="play" />
+			</button>
+		</figure>
 	);
 }
 /**
@@ -363,8 +367,8 @@ function StepCard(props: { step: number; title: string; body: string; children: 
 		>
 			<div class="p-5 sm:p-6">
 				<Label>{`Step ${props.step}`}</Label>
-				<h3 class="mt-3 text-[18px] font-semibold tracking-[-0.025em]">{props.title}</h3>
-				<p class="mt-2 max-w-[48ch] text-[13.5px] leading-[1.65] text-muted">{props.body}</p>
+				<h3 class="mt-3 text-[1.125rem] font-semibold tracking-[-0.025em]">{props.title}</h3>
+				<p class="mt-2 max-w-[48ch] text-[0.84375rem] leading-[1.65] text-muted">{props.body}</p>
 			</div>
 			<div class="flex flex-col justify-center border-t border-line bg-canvas/40 p-5 sm:p-6">{props.children}</div>
 		</li>
@@ -381,18 +385,18 @@ function ConnectorStep() {
 			step={1}
 			title="Add Connection"
 		>
-			<ul aria-label="Chat apps" class="grid gap-2">
+			<ul aria-label="Chat apps" class="grid gap-2" role="list">
 				<li class={`rv-pop ${row}`} style={delay(0.3)}>
 					<span class={tile}>
 						<BrandIcon class="size-4 text-discord" name="discord" />
 					</span>
 					<div class="min-w-0">
-						<p class="text-[13.5px] font-semibold">Discord</p>
-						<p class="text-[12px] text-muted">Mention @Eryn in a channel</p>
+						<p class="text-[0.84375rem] font-semibold">Discord</p>
+						<p class="text-[0.75rem] text-muted">Mention @Eryn in a channel</p>
 					</div>
 					<span
 						aria-hidden="true"
-						class="rv-pop ml-auto inline-flex flex-none items-center gap-1 text-[12px] text-success"
+						class="rv-pop ml-auto inline-flex flex-none items-center gap-1 text-[0.75rem] text-success"
 						style={delay(0.75)}
 					>
 						<Icon class="size-3.5" name="check" />
@@ -404,8 +408,8 @@ function ConnectorStep() {
 						<BrandIcon class="size-4 text-success" name="imessage" />
 					</span>
 					<div class="min-w-0">
-						<p class="text-[13.5px] font-semibold">iMessage</p>
-						<p class="text-[12px] text-muted">Text it like anyone else</p>
+						<p class="text-[0.84375rem] font-semibold">iMessage</p>
+						<p class="text-[0.75rem] text-muted">Text it like anyone else</p>
 					</div>
 					<span class={`ml-auto flex-none ${TAG}`}>via SendBlue</span>
 				</li>
@@ -421,10 +425,10 @@ function InferenceStep() {
 			step={2}
 			title="Connect with AI model"
 		>
-			<ul aria-label="AI providers" class="flex flex-wrap gap-1.5">
+			<ul aria-label="AI providers" class="flex flex-wrap gap-1.5" role="list">
 				{PROVIDERS.map((provider, index) => (
 					<li
-						class={`rv-pop inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full border bg-panel px-3 text-[12.5px] ${
+						class={`rv-pop inline-flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full border bg-panel px-3 py-1 text-[0.78125rem] ${
 							index === 0 ? "border-brand/60" : "border-line"
 						}`}
 						style={delay(0.35 + index * 0.05)}
@@ -435,7 +439,7 @@ function InferenceStep() {
 					</li>
 				))}
 				<li
-					class="rv-pop inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1 text-[12.5px] text-muted"
+					class="rv-pop inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1 text-[0.78125rem] text-muted"
 					style={delay(0.35 + PROVIDERS.length * 0.05)}
 				>
 					<Icon class="size-3 flex-none" name="plus" />
@@ -444,7 +448,7 @@ function InferenceStep() {
 			</ul>
 			<div
 				aria-hidden="true"
-				class="rv mt-3 flex h-10 items-center gap-3 rounded-[10px] border border-line bg-panel px-3.5 text-[12.5px]"
+				class="rv mt-3 flex min-h-10 items-center gap-3 rounded-[10px] border border-line bg-panel px-3.5 py-1.5 text-[0.78125rem]"
 				style={delay(0.7)}
 			>
 				<span class={TAG}>Model</span>
@@ -456,14 +460,14 @@ function InferenceStep() {
 }
 
 function HelloStep() {
-	const sent = "ml-auto max-w-[80%] rounded-[16px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-white";
+	const sent = "ml-auto max-w-[80%] rounded-[16px] rounded-br-[5px] bg-imessage px-3 py-2 text-white";
 	const received = "max-w-[84%] rounded-[16px] rounded-bl-[5px] bg-raised px-3 py-2";
 
 	return (
 		<StepCard body="Send Eryn a message and it will get to work" step={3} title="Say hello">
 			<p class="sr-only">Example: you say @Eryn hello, and Eryn replies that it's set up and asks what to start with.</p>
-			<div aria-hidden="true" class="mx-auto flex w-full max-w-[22rem] flex-col gap-1.5 text-[13px] leading-[1.4] sm:max-w-[28rem] lg:max-w-[22rem]">
-				<span class="rv mb-1 text-center text-[10px] text-faint" style={delay(0.3)}>
+			<div aria-hidden="true" class="mx-auto flex w-full max-w-[22rem] flex-col gap-1.5 text-[0.8125rem] leading-[1.4] sm:max-w-[28rem] lg:max-w-[22rem]">
+				<span class="rv mb-1 text-center text-[0.625rem] text-faint" style={delay(0.3)}>
 					Today 9:02 AM
 				</span>
 				<p class={`rv-pop origin-bottom-right ${sent}`} style={delay(0.5)}>
@@ -496,7 +500,7 @@ function HelloStep() {
  */
 function Reply(props: { mark: string; d: number; children: JSX.Element }) {
 	return (
-		<div class="grid grid-cols-[minmax(0,1fr)_18px] items-center gap-x-1.5">
+		<div class="grid grid-cols-[minmax(0,1fr)_1.125rem] items-center gap-x-1.5">
 			<div class="relative flex min-w-0 items-end">
 				<Typing d={props.d} />
 				<div class="rv-pop flex min-w-0 flex-1 origin-bottom-left items-center" style={delay(props.d)}>
@@ -504,7 +508,7 @@ function Reply(props: { mark: string; d: number; children: JSX.Element }) {
 					<span class="ml-1 h-0 min-w-2 flex-1 border-t border-dashed border-brand/35" />
 				</div>
 			</div>
-			<span class="relative grid" style={delay(props.d + 0.15)}>
+			<span aria-hidden="true" class="relative grid" style={delay(props.d + 0.15)}>
 				<span class="rv-ring absolute inset-0 rounded-full border border-brand" />
 				<Mark class="rv-pop">{props.mark}</Mark>
 			</span>
@@ -520,6 +524,7 @@ function Reply(props: { mark: string; d: number; children: JSX.Element }) {
 function Typing(props: { d: number; class?: string }) {
 	return (
 		<span
+			aria-hidden="true"
 			class={`typing pointer-events-none absolute bottom-0 left-0 inline-flex h-[34px] items-center gap-[3px] rounded-[16px] rounded-bl-[5px] bg-raised px-3 ${props.class ?? ""}`}
 			style={delay(props.d)}
 		>
@@ -558,47 +563,49 @@ function PhoneWindow() {
 	// Sent bubbles stop at the rail (18px mark + 6px gap), so the rail is its own lane.
 	// At lg the thread is a subgrid with no gaps: the sent bubbles carry the
 	// spacing, so each reply's row holds only the reply and its centre is the mark's.
-	const sent = "mr-6 ml-auto max-w-[84%] lg:mb-1.5 origin-bottom-right rounded-[18px] rounded-br-[5px] bg-[#0a84ff] px-3 py-2 text-pretty text-white";
+	const sent = "mr-6 ml-auto max-w-[84%] lg:mb-1.5 origin-bottom-right rounded-[18px] rounded-br-[5px] bg-imessage px-3 py-2 text-pretty text-white";
 	const received = "max-w-[88%] rounded-[18px] rounded-bl-[5px] bg-raised px-3 py-2 text-pretty";
 
 	return (
-		<div
-			aria-hidden="true"
-			class="rv w-full max-w-[300px] overflow-hidden rounded-[30px] border border-line-strong bg-[#0d0d0c] p-2 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)] lg:row-span-full lg:grid lg:grid-rows-subgrid"
-		>
+		<div class="rv w-full max-w-[300px] overflow-hidden rounded-[30px] border border-line-strong bg-[#0d0d0c] p-2 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)] lg:row-span-full lg:grid lg:grid-rows-subgrid">
 			<div class="rounded-[24px] bg-panel lg:row-span-full lg:grid lg:grid-rows-subgrid">
 				<div class="flex flex-col items-center gap-1 border-b border-line pt-5 pb-3">
 					<img alt="" class="size-10 rounded-full" height="40" src={BRAND.icon} width="40" />
-					<span class="text-[11px] text-muted">Eryn</span>
+					<span class="text-[0.6875rem] text-muted">Eryn</span>
 				</div>
-				<div class="flex flex-col gap-1.5 p-3.5 text-[13px] leading-[1.4] lg:row-[2/-1] lg:grid lg:grid-rows-subgrid lg:gap-0">
-					<span class="rv mb-1 text-center text-[10px] text-faint lg:mb-2.5" style={delay(0.25)}>
+				<div class="flex flex-col gap-1.5 p-3.5 text-[0.8125rem] leading-[1.4] lg:row-[2/-1] lg:grid lg:grid-rows-subgrid lg:gap-0">
+					<span class="rv mb-1 text-center text-[0.625rem] text-faint lg:mb-2.5" style={delay(0.25)}>
 						iMessage · Today 6:42 PM
 					</span>
 					<p class={`rv-pop ${sent}`} style={delay(sentAt(0))}>
-						when does the farmers market open saturday?
+						<span class="sr-only">You: </span>when does the farmers market open saturday?
 					</p>
 					<Reply d={replyAt(0)} mark={NOTES.lookup.mark}>
-						<p class={received}>8am at the plaza, until 1pm.</p>
+						<p class={received}>
+							<span class="sr-only">Eryn: </span>8am at the plaza, until 1pm.
+						</p>
 					</Reply>
 
 					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(1))}>
-						am I free then?
+						<span class="sr-only">You: </span>am I free then?
 					</p>
 					<Reply d={replyAt(1)} mark={NOTES.apps.mark}>
-						<p class={received}>Until brunch with Sam at 11.</p>
+						<p class={received}>
+							<span class="sr-only">Eryn: </span>Until brunch with Sam at 11.
+						</p>
 					</Reply>
 
 					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(2))}>
-						email Sam I'll be 15 min late
+						<span class="sr-only">You: </span>email Sam I'll be 15 min late
 					</p>
 					<Reply d={replyAt(2)} mark={NOTES.rules.mark}>
 						<div class="min-w-0 rounded-[16px] rounded-bl-[5px] border border-line bg-canvas p-2.5">
-							<p class="flex items-center gap-1.5 text-[12.5px] font-semibold">
+							<p class="flex items-center gap-1.5 text-[0.78125rem] font-semibold">
+								<span class="sr-only">Eryn: </span>
 								<Icon class="size-3.5 flex-none text-warning" name="shield" />
 								Send an email to Sam?
 							</p>
-							<div class="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-medium">
+							<div class="mt-2 flex flex-wrap gap-1.5 text-[0.71875rem] font-medium">
 								<span class="rounded-md bg-success/20 px-2 py-1 whitespace-nowrap text-success">Allow once</span>
 								<span class="rounded-md bg-raised px-2 py-1">Always</span>
 								<span class="rounded-md bg-raised px-2 py-1 text-[#f08b83]">Block</span>
@@ -607,17 +614,21 @@ function PhoneWindow() {
 					</Reply>
 
 					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(3))}>
-						add tomatoes to the shopping list
+						<span class="sr-only">You: </span>add tomatoes to the shopping list
 					</p>
 					<Reply d={replyAt(3)} mark={NOTES.memory.mark}>
-						<p class={received}>Added. That's 6 things on the list.</p>
+						<p class={received}>
+							<span class="sr-only">Eryn: </span>Added. That's 6 things on the list.
+						</p>
 					</Reply>
 
 					<p class={`rv-pop mt-2 lg:mt-3.5 ${sent}`} style={delay(sentAt(4))}>
-						did the video on my desktop finish exporting?
+						<span class="sr-only">You: </span>did the video on my desktop finish exporting?
 					</p>
 					<Reply d={replyAt(4)} mark={NOTES.computer.mark}>
-						<p class={received}>Yes, 4 minutes ago. It's in your Movies folder.</p>
+						<p class={received}>
+							<span class="sr-only">Eryn: </span>Yes, 4 minutes ago. It's in your Movies folder.
+						</p>
 					</Reply>
 				</div>
 			</div>
@@ -627,18 +638,20 @@ function PhoneWindow() {
 
 export function ThreadLanding() {
 	return (
-		<div class="min-h-screen overflow-x-clip bg-canvas text-ink">
+		<div class="page-shell bg-canvas text-ink">
 			<SkipLink target="main" />
-			<header class="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
-				<div class="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-6 px-5 sm:px-8">
+			<header class="site-header sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
+				<div class="mx-auto flex min-h-14 w-full max-w-[1280px] items-center justify-between gap-6 px-5 sm:px-8">
 					<Brand />
-					<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.sm}`} href={CONSOLE} location="nav">
-						Get started
-					</Action>
+					<nav aria-label="Primary" class="flex items-center">
+						<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.sm}`} href={CONSOLE} location="nav">
+							Get started
+						</Action>
+					</nav>
 				</div>
 			</header>
 
-			<main id="main">
+			<main id="main" tabindex="-1">
 				<section class="relative isolate border-b border-line" id="hero">
 					<div aria-hidden="true" class="bp-grid bp-fade enter-fade absolute inset-0 -z-10" />
 					<div class="mx-auto grid w-full max-w-[1280px] gap-14 px-5 pt-16 pb-20 sm:px-8 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:pt-24 lg:pb-28">
@@ -646,7 +659,7 @@ export function ThreadLanding() {
 							<h1 class="enter max-w-[15ch] text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
 								Your own AI agent, <span class="text-brand">where you are</span>
 							</h1>
-							<p class="enter mt-6 max-w-[42ch] text-[16px] leading-[1.65] text-muted" style={delay(0.1)}>
+							<p class="enter mt-6 max-w-[42ch] text-[1rem] leading-[1.65] text-muted" style={delay(0.1)}>
 								{LEDE}
 							</p>
 							<div class="enter mt-9 flex flex-wrap gap-2" style={delay(0.2)}>
@@ -672,7 +685,7 @@ export function ThreadLanding() {
 					<SectionHead label="Setup" title="Get your agent up and running.">
 						Log in with your email and link your existing tools and subscriptions
 					</SectionHead>
-					<ol class="mt-10 grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_auto]">
+					<ol class="mt-10 grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_auto]" role="list">
 						<ConnectorStep />
 						<InferenceStep />
 						<HelloStep />
@@ -707,6 +720,7 @@ export function ThreadLanding() {
 								<ol
 									class="notes max-lg:divide-y max-lg:divide-line max-lg:border-y max-lg:border-line lg:col-start-1 lg:row-span-full lg:grid lg:grid-rows-subgrid"
 									data-reveal
+									role="list"
 								>
 									{EVENING_NOTES.map((note, index) => (
 										<li class={`flex items-center py-5 lg:relative lg:h-0 lg:self-center lg:py-0 ${NOTE_ROWS[index]}`}>
@@ -740,8 +754,8 @@ export function ThreadLanding() {
 						>
 							<div>
 								<Label>Hosted</Label>
-								<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">We run it for you</h3>
-								<p class="mt-2 mb-8 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
+								<h3 class="mt-3 text-[1.25rem] font-semibold tracking-[-0.03em] text-balance">We run it for you</h3>
+								<p class="mt-2 mb-8 max-w-[46ch] text-[0.875rem] leading-[1.65] text-muted">
 									Sign in with your email and get going. Nothing to maintain or setup.
 								</p>
 							</div>
@@ -759,10 +773,10 @@ export function ThreadLanding() {
 						>
 							<div>
 								<Label>Self-hosted</Label>
-								<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">
+								<h3 class="mt-3 text-[1.25rem] font-semibold tracking-[-0.03em] text-balance">
 									Run it on your own Cloudflare account
 								</h3>
-								<p class="mt-2 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
+								<p class="mt-2 max-w-[46ch] text-[0.875rem] leading-[1.65] text-muted">
 									Deploy it into your own Cloudflare account. Requires more setup but gives you completely control over
 									your own data.
 								</p>

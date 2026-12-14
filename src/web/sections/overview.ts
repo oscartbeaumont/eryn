@@ -55,7 +55,7 @@ function memberOverview(data: ServerPageData): Markup {
 				action: h`<a class="btn btn-outline btn-sm" href="${connectionsHref}/new">${icon("plus")} Add personal connection</a>`,
 			})}</div>`;
 
-	const connectionsPanel = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Your connections</div><div class="panel-desc">Personal connections only answer your linked identities.</div></div><span class="badge">${personal.length}</span></div>${connectionRows}</section>`;
+	const connectionsPanel = h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Your connections</h2><div class="panel-desc">Personal connections only answer your linked identities.</div></div><span class="badge">${personal.length}</span></div>${connectionRows}</section>`;
 
 	const accountPanel = panel({
 		title: "Your account",
@@ -121,14 +121,14 @@ export function overview(data: ServerPageData): Markup {
 	const setupPending = required.some((step) => !step.done);
 	const setupDone = required.filter((step) => step.done).length;
 	const setup = setupPending
-		? h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Set up this server</div><div class="panel-desc">${setupDone} of ${required.length} done. Finish these before people talk to it.</div></div><div class="progress" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="${required.length}" aria-valuenow="${setupDone}"><span style="width:${Math.round((setupDone / required.length) * 100)}%"></span></div></div><div class="checklist">${required.map((step, index) => checkItem(step, index, false))}${optional.map((step, index) => checkItem(step, index, true))}</div></section>`
+		? h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Set up this server</h2><div class="panel-desc">${setupDone} of ${required.length} done. Finish these before people talk to it.</div></div><div class="progress" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="${required.length}" aria-valuenow="${setupDone}"><span style="width:${Math.round((setupDone / required.length) * 100)}%"></span></div></div><div class="checklist">${required.map((step, index) => checkItem(step, index, false))}${optional.map((step, index) => checkItem(step, index, true))}</div></section>`
 		: h``;
 
 	const agentMcp = data.mcp.filter((entry) => entry.name !== "eryn");
 	const mcpAvailable = new Set([...data.links.map((link) => link.name), ...agentMcp.map((entry) => entry.name)]).size;
 	const activeAutomations = data.automations.filter((automation) => automation.status !== "paused").length;
 
-	const conversations = h`<section class="panel"><div class="panel-head"><div><div class="panel-title">Conversations</div><div class="panel-desc">Where the agent can be reached.</div></div><span class="badge">${data.conversations.length}</span></div>${conversationRows(data)}</section>`;
+	const conversations = h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Conversations</h2><div class="panel-desc">Where the agent can be reached.</div></div><span class="badge">${data.conversations.length}</span></div>${conversationRows(data)}</section>`;
 
 	const content = h`<div class="page-enter stack">${masthead({
 		title: "Overview",

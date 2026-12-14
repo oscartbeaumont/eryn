@@ -81,4 +81,6 @@ export const BRAND = {
 	emailLogo: "/brand/icon-128.png",
 	appleIcon: "/brand/apple-touch-icon.png",
 	favicon: "/favicon.ico",
+	/** The web app manifest linked from every HTML page. */
+	manifest: "/manifest.webmanifest",
 } as const;
