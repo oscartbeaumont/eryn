@@ -75,3 +75,464 @@
 		scroll-behavior: auto;
 	}
 }
+
+/*
+ * Motion. Everything below runs only when the visitor hasn't asked for
+ * reduced motion; without it the page is the static layout above.
+ *
+ * Three kinds:
+ * - `enter`: the hero builds itself once on load. Pure CSS, so it also runs
+ *   without JavaScript and always ends fully visible.
+ * - `rv`: content below the fold rises in once it scrolls into view. The
+ *   hidden state only applies under `html.js`, which the head script sets, and
+ *   `motion.ts` adds `is-in` to the nearest `[data-reveal]` when it enters.
+ * - `flow-*`: the hero diagram's loop, one message at a time from a
+ *   connection, through the agent, out to a tool. It has a pause button and
+ *   stops while the hero is off screen.
+ *
+ * Delays come from `--d` on each element. Only opacity and transform move.
+ */
+@theme {
+	--ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+	--ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: translateY(4px) scale(0.94);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes fade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+/* A line drawing itself downwards. The slack keeps a travelling dot's glow unclipped. */
+@keyframes draw-down {
+	from {
+		clip-path: inset(-12px -12px 100% -12px);
+	}
+	to {
+		clip-path: inset(-12px);
+	}
+}
+
+/* A brief flare, then gone. */
+@keyframes flare {
+	0% {
+		opacity: 0;
+	}
+	30% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+/* The typing bubble: there for a beat before the reply replaces it. */
+@keyframes typing {
+	0% {
+		opacity: 0;
+		transform: translateY(4px) scale(0.9);
+	}
+	18%,
+	82% {
+		opacity: 1;
+		transform: none;
+	}
+	100% {
+		opacity: 0;
+		transform: scale(0.9);
+	}
+}
+
+@keyframes typing-dot {
+	0%,
+	60%,
+	100% {
+		opacity: 0.35;
+		transform: none;
+	}
+	30% {
+		opacity: 1;
+		transform: translateY(-2px);
+	}
+}
+
+/* A ring that grows out of a mark once, when its reply lands. */
+@keyframes ring {
+	from {
+		opacity: 0.7;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(2.2);
+	}
+}
+
+/*
+ * The hero loop. One cycle is four pulses; each pulse carries one message.
+ * Percentages are of the animation's own duration: chips run over the whole
+ * cycle (4P), a side of the funnel or fan over two pulses (2P), and the stems
+ * and agent every pulse (P).
+ */
+@keyframes flow-chip {
+	0% {
+		opacity: 0;
+	}
+	2.5%,
+	6% {
+		opacity: 1;
+	}
+	11%,
+	100% {
+		opacity: 0;
+	}
+}
+
+/* A dot from the left column's centre, down, then across to the stem. */
+@keyframes flow-funnel-left {
+	0%,
+	5% {
+		opacity: 0;
+		transform: translate(0, 0);
+	}
+	6% {
+		opacity: 1;
+		transform: translate(0, 0);
+	}
+	10% {
+		transform: translate(0, 100%);
+	}
+	15% {
+		opacity: 1;
+		transform: translate(50%, 100%);
+	}
+	16.5%,
+	100% {
+		opacity: 0;
+		transform: translate(50%, 100%);
+	}
+}
+
+@keyframes flow-funnel-right {
+	0%,
+	5% {
+		opacity: 0;
+		transform: translate(100%, 0);
+	}
+	6% {
+		opacity: 1;
+		transform: translate(100%, 0);
+	}
+	10% {
+		transform: translate(100%, 100%);
+	}
+	15% {
+		opacity: 1;
+		transform: translate(50%, 100%);
+	}
+	16.5%,
+	100% {
+		opacity: 0;
+		transform: translate(50%, 100%);
+	}
+}
+
+@keyframes flow-stem-in {
+	0%,
+	31% {
+		opacity: 0;
+		transform: translateY(0);
+	}
+	32% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+	42% {
+		opacity: 1;
+		transform: translateY(100%);
+	}
+	44%,
+	100% {
+		opacity: 0;
+		transform: translateY(100%);
+	}
+}
+
+@keyframes flow-stem-out {
+	0%,
+	63% {
+		opacity: 0;
+		transform: translateY(0);
+	}
+	64% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+	73% {
+		opacity: 1;
+		transform: translateY(100%);
+	}
+	75%,
+	100% {
+		opacity: 0;
+		transform: translateY(100%);
+	}
+}
+
+/* The agent at work: a stronger glow and a bar sweeping under its name. */
+@keyframes flow-agent {
+	0%,
+	40% {
+		opacity: 0;
+	}
+	48%,
+	62% {
+		opacity: 1;
+	}
+	78%,
+	100% {
+		opacity: 0;
+	}
+}
+
+@keyframes flow-sweep {
+	0%,
+	42% {
+		opacity: 0;
+		transform: translateX(-100%);
+	}
+	46% {
+		opacity: 1;
+	}
+	64% {
+		opacity: 1;
+		transform: translateX(100%);
+	}
+	66%,
+	100% {
+		opacity: 0;
+		transform: translateX(100%);
+	}
+}
+
+/* The mirror of the funnel: from the stem, across, then down into a column. */
+@keyframes flow-fan-left {
+	0%,
+	37% {
+		opacity: 0;
+		transform: translate(50%, 0);
+	}
+	38% {
+		opacity: 1;
+		transform: translate(50%, 0);
+	}
+	42% {
+		transform: translate(0, 0);
+	}
+	45% {
+		opacity: 1;
+		transform: translate(0, 100%);
+	}
+	46.5%,
+	100% {
+		opacity: 0;
+		transform: translate(0, 100%);
+	}
+}
+
+@keyframes flow-fan-right {
+	0%,
+	37% {
+		opacity: 0;
+		transform: translate(50%, 0);
+	}
+	38% {
+		opacity: 1;
+		transform: translate(50%, 0);
+	}
+	42% {
+		transform: translate(100%, 0);
+	}
+	45% {
+		opacity: 1;
+		transform: translate(100%, 100%);
+	}
+	46.5%,
+	100% {
+		opacity: 0;
+		transform: translate(100%, 100%);
+	}
+}
+
+/* Static states: the overlays the loop lights up start dark. */
+.flow-lit,
+.flow-dot,
+.flow-sweep,
+.typing,
+.rv-ring {
+	opacity: 0;
+}
+
+.flow-toggle {
+	display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* The hero, once on load. */
+	.enter {
+		animation: rise 0.7s var(--ease-out-soft) var(--d, 0s) both;
+	}
+
+	.enter-pop {
+		animation: pop 0.55s var(--ease-spring) var(--d, 0s) both;
+	}
+
+	.enter-fade {
+		animation: fade 0.5s var(--ease-out-soft) var(--d, 0s) both;
+	}
+
+	.enter-draw {
+		animation: draw-down 0.35s var(--ease-out-soft) var(--d, 0s) both;
+	}
+
+	.enter-flare {
+		animation: flare 1.4s var(--ease-out-soft) var(--d, 0s) both;
+	}
+
+	/* Below the fold, once each part scrolls into view. */
+	.js .rv,
+	.js .rv-pop {
+		opacity: 0;
+	}
+
+	.js .is-in.rv,
+	.js .is-in .rv {
+		animation: rise 0.7s var(--ease-out-soft) var(--d, 0s) both;
+	}
+
+	.js .is-in .rv-pop {
+		animation: pop 0.45s var(--ease-spring) var(--d, 0s) both;
+	}
+
+	/* Forwards only: a backwards fill would show the ring before its mark lands. */
+	.js .is-in .rv-ring {
+		animation: ring 0.9s var(--ease-out-soft) var(--d, 0s) forwards;
+	}
+
+	/* The typing bubble holds the reply's place for the 0.9s before `--d`. */
+	.js .is-in .typing {
+		animation: typing 0.9s var(--ease-out-soft) calc(var(--d, 0s) - 0.9s) both;
+	}
+
+	.js .is-in .typing > span {
+		animation: typing-dot 0.6s ease-in-out calc(var(--d, 0s) - 0.8s + var(--i, 0s)) 2 both;
+	}
+
+	/*
+	 * The notes beside the phone. At lg they sit level with their replies, so
+	 * they follow the phone's own timing (`--dl`) from when the figure scrolls
+	 * in; below it they come after the phone, so they wait for their own list
+	 * and use `--d`.
+	 */
+	.js .rv-note {
+		opacity: 0;
+	}
+
+	@media (width < 64rem) {
+		.js .notes.is-in .rv-note {
+			animation: rise 0.6s var(--ease-out-soft) var(--d, 0s) both;
+		}
+	}
+
+	@media (width >= 64rem) {
+		.js .evening.is-in .rv-note {
+			animation: rise 0.6s var(--ease-out-soft) var(--dl, 0s) both;
+		}
+	}
+
+	/* The hero loop. */
+	.flow {
+		--p: 2.6s;
+		--start: 2s;
+	}
+
+	/* The script wires the button, so it only shows when scripts run. */
+	.js .flow-toggle {
+		display: inline-flex;
+	}
+
+	.flow .flow-in {
+		animation: flow-chip calc(var(--p) * 4) linear calc(var(--start) + var(--p) * var(--n)) infinite both;
+	}
+
+	.flow .flow-out {
+		animation: flow-chip calc(var(--p) * 4) linear calc(var(--start) + var(--p) * (var(--n) + 0.88)) infinite both;
+	}
+
+	.flow .flow-funnel-left {
+		animation: flow-funnel-left calc(var(--p) * 2) linear var(--start) infinite both;
+	}
+
+	.flow .flow-funnel-right {
+		animation: flow-funnel-right calc(var(--p) * 2) linear calc(var(--start) + var(--p)) infinite both;
+	}
+
+	.flow .flow-stem-in {
+		animation: flow-stem-in var(--p) ease-in var(--start) infinite both;
+	}
+
+	.flow .flow-agent {
+		animation: flow-agent var(--p) ease-in-out var(--start) infinite both;
+	}
+
+	.flow .flow-sweep {
+		animation: flow-sweep var(--p) ease-in-out var(--start) infinite both;
+	}
+
+	.flow .flow-stem-out {
+		animation: flow-stem-out var(--p) ease-in var(--start) infinite both;
+	}
+
+	.flow .flow-fan-right {
+		animation: flow-fan-right calc(var(--p) * 2) linear var(--start) infinite both;
+	}
+
+	.flow .flow-fan-left {
+		animation: flow-fan-left calc(var(--p) * 2) linear calc(var(--start) + var(--p)) infinite both;
+	}
+
+	.flow[data-paused] *,
+	.flow[data-offscreen] * {
+		animation-play-state: paused !important;
+	}
+}
+
+.flow[data-paused] .flow-pause,
+.flow:not([data-paused]) .flow-play {
+	display: none;
+}
