@@ -54,7 +54,7 @@ export function Brand(props: { class?: string }) {
 				src={BRAND.icon}
 				width="28"
 			/>
-			<span class="text-[15px] font-semibold tracking-[-0.035em]">eryn</span>
+			<span class="text-[15px] leading-[1.5] font-semibold tracking-[-0.035em]">eryn</span>
 		</a>
 	);
 }

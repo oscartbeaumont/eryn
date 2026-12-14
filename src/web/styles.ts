@@ -124,7 +124,7 @@ img { display: block; max-width: 100%; }
 	object-fit: cover;
 	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.brand-word { font-size: 15px; font-weight: 600; letter-spacing: -0.035em; }
+.brand-word { font-size: 15px; font-weight: 600; line-height: 1.5; letter-spacing: -0.035em; }
 
 /* --------------------------------------------------------------------------
  * Primary navigation
