@@ -30,7 +30,13 @@ function shell(title: string, description: string, body: string): Response {
 	return publicShell({
 		title,
 		description,
-		content: raw('<div class="public-copy"><div class="public-eyebrow">Legal</div>' + body + "</div>"),
+		content: raw(
+			'<div class="public-copy"><div class="public-eyebrow">Legal</div>' +
+				`<h1>${title}</h1>` +
+				`<p class="public-meta"><span class="public-meta-label">Last updated:</span><span class="public-meta-date">${UPDATED}</span></p>` +
+				body +
+				"</div>",
+		),
 		cacheControl: "public, max-age=3600",
 	});
 }
@@ -39,10 +45,7 @@ export function termsPage(): Response {
 	return shell(
 		"Terms of Service",
 		"The terms that govern use of Eryn, the messaging agent.",
-		`<h1>Terms of Service</h1>
-<p class="updated">Last updated: ${UPDATED}</p>
-
-<p>Thank you for using Eryn. Eryn is a personal agent you can reach from Discord, iMessage, and the web, built and run by one person. We don't know every person who uses it, so these Terms of Service ("Terms") set out what you can expect from us and what we expect from you.</p>
+		`<p>Thank you for using Eryn. Eryn is a personal agent you can reach from Discord, iMessage, and the web, built and run by one person. We don't know every person who uses it, so these Terms of Service ("Terms") set out what you can expect from us and what we expect from you.</p>
 
 <p>When we say "we", "our", or "us", we mean Oscar Beaumont, who operates Eryn. When we say "Eryn" or "the Service", we mean the hosted service at eryn.otbeaumont.me, including the web console, the Discord bot, iMessage connections, the machine plugin, and the MCP endpoints. When we say "you", we mean anyone who uses the Service: someone with an Eryn account, someone who adds Eryn to a Discord server or connects a phone number, and someone who messages Eryn in a conversation it is part of.</p>
 
@@ -142,10 +145,7 @@ export function privacyPage(): Response {
 	return shell(
 		"Privacy Policy",
 		"What Eryn collects and why, who it shares data with, and your rights.",
-		`<h1>Privacy Policy</h1>
-<p class="updated">Last updated: ${UPDATED}</p>
-
-<p>Your data is yours, not ours. This policy explains what Eryn collects and why, when it is shared or accessed, how long we keep it, and your rights. We do not sell your data, and we never will.</p>
+		`<p>Your data is yours, not ours. This policy explains what Eryn collects and why, when it is shared or accessed, how long we keep it, and your rights. We do not sell your data, and we never will.</p>
 
 <p>Eryn is run by Oscar Beaumont, who is responsible for the data described here and can be reached at ${MAIL}. This policy covers the hosted Service at eryn.otbeaumont.me. It applies to people with an Eryn account, to people who join a server, to people who message a conversation Eryn takes part in (even if they have no account), and to people who visit the website.</p>
 
