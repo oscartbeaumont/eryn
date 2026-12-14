@@ -23,7 +23,7 @@ export const CONSOLE_CSS = `
 	--faint: #95958d;
 	--accent: #eeeee8;
 	--accent-ink: #151514;
-	--ring: #9c8ee8;
+	--ring: #e88b83;
 	--success: #4fbf8f;
 	--success-bg: rgba(79, 191, 143, 0.1);
 	--warning: #e0a04a;
@@ -32,8 +32,10 @@ export const CONSOLE_CSS = `
 	--danger-bg: rgba(229, 100, 90, 0.1);
 	--info: #7aa2f7;
 	--info-bg: rgba(122, 162, 247, 0.1);
-	--brand: #b3a4f5;
-	--brand-bg: #241f3a;
+	--brand: #f0a19a;
+	--brand-bg: #2e1f1d;
+	--brand-line: rgba(240, 161, 154, 0.2);
+	--ring-soft: rgba(232, 139, 131, 0.2);
 	--radius: 6px;
 	--radius-lg: 10px;
 	--shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.02);
@@ -306,7 +308,7 @@ img { display: block; max-width: 100%; }
 	transition: border-color 140ms ease-out, color 140ms ease-out;
 }
 .tabs-tab:hover { color: var(--ink); }
-.tabs-tab[aria-current="page"] { border-bottom-color: var(--ink); color: var(--ink); }
+.tabs-tab[aria-current="page"] { border-bottom-color: var(--brand); color: var(--ink); }
 
 /* --------------------------------------------------------------------------
  * Content
@@ -492,9 +494,9 @@ img { display: block; max-width: 100%; }
 	transition: transform 140ms ease-out, background-color 140ms ease-out;
 }
 .switch[aria-checked="true"] { background: var(--brand); }
-.switch[aria-checked="true"]::after { transform: translateX(13px); background: #fff; }
+.switch[aria-checked="true"]::after { transform: translateX(13px); background: var(--accent-ink); }
 .check { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; }
-.check input { width: 14px; height: 14px; accent-color: var(--brand); }
+.check input { width: 14px; height: 14px; }
 .mark-tone {
 	font-size: 11px;
 	font-weight: 700;
@@ -526,14 +528,14 @@ img { display: block; max-width: 100%; }
 .mark svg { width: 15px; height: 15px; }
 .mark-discord { color: #93a6ff; border-color: rgba(147, 166, 255, 0.2); background: rgba(147, 166, 255, 0.08); }
 .mark-imessage { color: var(--success); border-color: rgba(79, 191, 143, 0.2); background: var(--success-bg); }
-.mark-mcp { color: var(--brand); border-color: rgba(179, 164, 245, 0.2); background: var(--brand-bg); }
+.mark-mcp { color: var(--brand); border-color: var(--brand-line); background: var(--brand-bg); }
 .marks { display: flex; align-items: center; gap: 5px; }
 .mark.mark-sm { width: 24px; height: 24px; border-radius: 6px; }
 .mark.mark-sm svg { width: 13px; height: 13px; }
 .awake-dot { display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; }
 .dot-neutral.awake-dot { background: var(--line-strong); }
 .mark-webhook { color: var(--warning); border-color: rgba(224, 160, 74, 0.2); background: var(--warning-bg); }
-.mark-model { color: var(--brand); border-color: rgba(179, 164, 245, 0.2); background: var(--brand-bg); }
+.mark-model { color: var(--brand); border-color: var(--brand-line); background: var(--brand-bg); }
 
 /* --------------------------------------------------------------------------
  * Badges
@@ -658,12 +660,12 @@ img { display: block; max-width: 100%; }
 .input:hover, .select:hover, .textarea:hover { border-color: #4a4a45; }
 .input:focus-visible, .select:focus-visible, .textarea:focus-visible {
 	border-color: var(--ring);
-	box-shadow: 0 0 0 3px rgba(156, 142, 232, 0.2);
+	box-shadow: 0 0 0 3px var(--ring-soft);
 	outline: none;
 }
 .input:disabled, .select:disabled, .textarea:disabled { opacity: 0.5; cursor: not-allowed; }
 .check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
-.check input { width: 14px; height: 14px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.check input { width: 14px; height: 14px; margin: 2px 0 0; flex: none; accent-color: var(--brand); }
 .form-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* --------------------------------------------------------------------------
