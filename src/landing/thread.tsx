@@ -225,7 +225,7 @@ function FlowDiagram() {
 					<li class="col-span-2 flex min-w-0 items-center gap-2.5 rounded-[10px] border border-dashed border-line-strong px-3 py-2">
 						<Icon class="size-4 flex-none text-faint" name="plus" />
 						<span class="min-w-0 text-[12.5px] leading-[1.4] text-muted">
-							And more: anything that can send a webhook
+							And more
 						</span>
 					</li>
 				</ul>
