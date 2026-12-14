@@ -43,10 +43,10 @@ export function Action(props: {
 	);
 }
 
-/** The console's brand lockup: the mark tile and the lowercase wordmark. */
+/** The console's brand lockup: the mark tile and the wordmark. */
 export function Brand(props: { class?: string }) {
 	return (
-		<a aria-label="eryn home" class={`flex items-center gap-[9px] ${props.class ?? ""}`} href="/">
+		<a aria-label="Eryn home" class={`flex items-center gap-[9px] ${props.class ?? ""}`} href="/">
 			<img
 				alt=""
 				class="size-7 rounded-lg object-cover shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
@@ -54,7 +54,7 @@ export function Brand(props: { class?: string }) {
 				src={BRAND.icon}
 				width="28"
 			/>
-			<span class="text-[15px] leading-[1.5] font-semibold tracking-[-0.035em]">eryn</span>
+			<span class="text-[15px] leading-[1.5] font-semibold tracking-[-0.035em]">Eryn</span>
 		</a>
 	);
 }

@@ -1291,7 +1291,7 @@ export class Server extends RpcObject {
 	private async linkName(input: LinkInput, url: string): Promise<string> {
 		const desired = serverName(input.name ?? "") || serverName(input.title ?? "") || serverName(hostname(url)) || "mcp";
 
-		if (!desired || desired === "eryn") throw botError('Choose a name other than "eryn".');
+		if (!desired || desired === "eryn") throw botError('Choose a name other than "Eryn".');
 
 		const taken = new Set((await this.store.listSealed(KEYS.link, McpLinkSchema)).map((link) => link.name));
 

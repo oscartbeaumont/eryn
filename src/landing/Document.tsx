@@ -13,7 +13,7 @@ export default function Document(props: { children: JSX.Element }) {
 			<head>
 				<meta charset="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
-				<title>eryn — your personal agent</title>
+				<title>Eryn — your personal agent</title>
 				<meta
 					name="description"
 					content="A hosted OpenCode agent you can reach from Discord and iMessage, with your own inference, workspace, MCP servers, and plugins."
@@ -24,8 +24,8 @@ export default function Document(props: { children: JSX.Element }) {
 				<link rel="icon" type="image/png" href={BRAND.icon} sizes="64x64" />
 				<link rel="apple-touch-icon" href={BRAND.appleIcon} />
 				<meta property="og:type" content="website" />
-				<meta property="og:site_name" content="eryn" />
-				<meta property="og:title" content="eryn — your personal agent" />
+				<meta property="og:site_name" content="Eryn" />
+				<meta property="og:title" content="Eryn — your personal agent" />
 				<meta
 					property="og:description"
 					content="A hosted OpenCode agent you can reach from Discord and iMessage, with your own inference, workspace, MCP servers, and plugins."

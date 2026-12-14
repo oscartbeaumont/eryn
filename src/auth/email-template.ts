@@ -68,7 +68,7 @@ ${origin}`;
 <tr><td style="padding:32px 32px 8px 32px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td><img src="${logo}" width="44" height="44" alt="Eryn" style="display:block;width:44px;height:44px;border:0;border-radius:11px;"></td>
-<td style="padding-left:12px;font-family:${FONT};font-size:19px;font-weight:600;letter-spacing:-0.2px;color:#171717;">eryn</td>
+<td style="padding-left:12px;font-family:${FONT};font-size:19px;font-weight:600;letter-spacing:-0.2px;color:#171717;">Eryn</td>
 </tr></table>
 </td></tr>
 <tr><td style="padding:24px 32px 0 32px;">

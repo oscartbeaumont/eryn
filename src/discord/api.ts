@@ -31,7 +31,7 @@ export const MAX_FILES = 10;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /** Fallback thread name when a request is empty. */
-export const DEFAULT_THREAD_NAME = "eryn";
+export const DEFAULT_THREAD_NAME = "Eryn";
 
 /** Discord's audit-log action type for `BOT_ADD`. */
 export const AUDIT_BOT_ADD = 28;

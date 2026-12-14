@@ -25,7 +25,7 @@ export const FEATURES: readonly Feature[] = [
 		title: "One agent, every surface",
 		body: "Discord and iMessage are providers, not the product. Connect either one and the same agent answers in both.",
 		area: "Connections",
-		example: "@eryn pick this up in my DMs",
+		example: "@Eryn pick this up in my DMs",
 	},
 	{
 		icon: "key",

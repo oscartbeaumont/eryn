@@ -444,7 +444,7 @@ Setup follows the **Account → Machines** page:
    {
      "plugins": [
        {
-         "package": "https://<your eryn origin>/machines/plugin.js",
+         "package": "https://<your Eryn origin>/machines/plugin.js",
          "options": { "pair": "WDJB-MJHT" }
        }
      ]

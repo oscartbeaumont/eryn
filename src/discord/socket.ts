@@ -334,7 +334,7 @@ class DiscordShard {
 		this.socket = undefined;
 
 		try {
-			socket?.close(1000, "eryn shutting down");
+			socket?.close(1000, "Eryn shutting down");
 		} catch {
 			// The socket is already gone; nothing to clean up.
 		}
@@ -478,7 +478,7 @@ class DiscordShard {
 						token: this.token,
 						intents: INTENTS,
 						shard: [this.shard.index, this.shard.count],
-						properties: { os: "cloudflare-workers", browser: "eryn", device: "eryn" },
+						properties: { os: "cloudflare-workers", browser: "Eryn", device: "Eryn" },
 					},
 				}),
 			);

@@ -259,7 +259,7 @@ function FlowDiagram() {
 	return (
 		<div class="flow enter relative w-full min-w-0 max-w-[32rem] lg:ml-auto lg:max-w-[30rem]" data-flow style={delay(0.15)}>
 			<p class="sr-only">
-				How eryn works: messages arrive from Discord, iMessage (through SendBlue), other apps through webhooks, and
+				How Eryn works: messages arrive from Discord, iMessage (through SendBlue), other apps through webhooks, and
 				other agents through MCP. Each one starts an agent that can use your apps through MCP, OpenCode plugins, a
 				computer you've paired, and its own files.
 			</p>
@@ -303,7 +303,7 @@ function FlowDiagram() {
 						<img alt="" class="size-9 flex-none rounded-[10px] object-cover" height="36" src={BRAND.icon} width="36" />
 						<div class="min-w-0 flex-1">
 							<p class="flex min-w-0 items-baseline gap-2 text-[15px] font-semibold tracking-[-0.02em]">
-								eryn
+								Eryn
 								<span class={`${TAG} min-w-0 truncate font-normal`}>OpenCode agent</span>
 							</p>
 							<p class="mt-0.5 text-[12.5px] leading-[1.45] text-muted">
@@ -388,7 +388,7 @@ function ConnectorStep() {
 					</span>
 					<div class="min-w-0">
 						<p class="text-[13.5px] font-semibold">Discord</p>
-						<p class="text-[12px] text-muted">Mention @eryn in a channel</p>
+						<p class="text-[12px] text-muted">Mention @Eryn in a channel</p>
 					</div>
 					<span
 						aria-hidden="true"
@@ -569,7 +569,7 @@ function PhoneWindow() {
 			<div class="rounded-[24px] bg-panel lg:row-span-full lg:grid lg:grid-rows-subgrid">
 				<div class="flex flex-col items-center gap-1 border-b border-line pt-5 pb-3">
 					<img alt="" class="size-10 rounded-full" height="40" src={BRAND.icon} width="40" />
-					<span class="text-[11px] text-muted">eryn</span>
+					<span class="text-[11px] text-muted">Eryn</span>
 				</div>
 				<div class="flex flex-col gap-1.5 p-3.5 text-[13px] leading-[1.4] lg:row-[2/-1] lg:grid lg:grid-rows-subgrid lg:gap-0">
 					<span class="rv mb-1 text-center text-[10px] text-faint lg:mb-2.5" style={delay(0.25)}>

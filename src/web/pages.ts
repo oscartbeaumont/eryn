@@ -108,7 +108,7 @@ export function option(value: string, label: string, selected = false): Markup {
 }
 
 function brand(href = "/"): Markup {
-	return h`<a class="brand" href="${href}" aria-label="Eryn home"><img src="/brand/icon-64.png" alt="" width="28" height="28"><span class="brand-word">eryn</span></a>`;
+	return h`<a class="brand" href="${href}" aria-label="Eryn home"><img src="/brand/icon-64.png" alt="" width="28" height="28"><span class="brand-word">Eryn</span></a>`;
 }
 
 function initial(value: string): string {
