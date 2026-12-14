@@ -185,8 +185,14 @@ export function appShell(input: AppShellInput): Response {
 	);
 }
 
+/**
+ * Sets `html.js` before the auth surface paints, so the OTP slots only replace
+ * the plain code input when the script that drives them will run.
+ */
+const AUTH_JS_FLAG = '<script>document.documentElement.classList.add("js");</script>';
+
 function authShell(input: { content: Markup; title: string; description?: string }): Response {
-	const body = h`<div class="auth-body"><header class="auth-head">${brand()}<nav class="auth-links" aria-label="Site"><a href="/">Website</a><a class="hide-sm" href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">GitHub</a></nav></header><main class="auth-main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
+	const body = h`${raw(AUTH_JS_FLAG)}<div class="auth-body"><div class="auth-backdrop" aria-hidden="true"></div><header class="auth-head">${brand()}</header><main class="auth-main" id="main">${input.content}</main><footer class="auth-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a></footer></div>`;
 
 	return html(
 		page({
@@ -227,17 +233,43 @@ export function publicShell(input: {
 	);
 }
 
+/**
+ * The sign-in forms' behaviour, layered over plain posts that work without it.
+ *
+ * - A submitting form shows a spinner and a busy label, ignores a second
+ *   submit, and announces the change once through `#auth-live`. `pageshow`
+ *   puts it back when the browser restores the page from the back/forward cache.
+ * - The code field stays one real `<input name="code">` so one-time-code
+ *   autofill and password managers fill it; the six slots behind it only draw
+ *   its value and caret. A paste keeps the digits, and a whole code arriving at
+ *   once (paste or autofill) submits.
+ */
+const AUTH_SCRIPT = raw(
+	String.raw`<script>(function(){var live=document.getElementById("auth-live");function say(text){if(!live)return;live.textContent="";window.setTimeout(function(){live.textContent=text;},50);}function digits(value){return value.replace(/\D/g,"").slice(0,6);}var otp=document.querySelector("[data-otp]");var code=otp&&otp.querySelector("input");var hint=document.getElementById("code-hint");var hintText=hint?hint.textContent:"";var slots=otp?otp.querySelectorAll(".otp-slot"):[];function draw(){if(!code)return;var value=code.value;var focused=document.activeElement===code;var start=code.selectionStart==null?value.length:code.selectionStart;var end=code.selectionEnd==null?start:code.selectionEnd;var collapsed=start===end;Array.prototype.forEach.call(slots,function(slot,index){var char=value.charAt(index);var glyph=slot.querySelector(".otp-char");if(glyph.textContent!==char){var next=document.createElement("span");next.className="otp-char";next.textContent=char;slot.replaceChild(next,glyph);}var active=focused&&(collapsed?index===Math.min(start,5):index>=start&&index<end);slot.toggleAttribute("data-filled",char!=="");slot.toggleAttribute("data-active",active);slot.toggleAttribute("data-caret",active&&collapsed&&char==="");});}function clearInvalid(){if(!code||!otp.hasAttribute("data-invalid"))return;otp.removeAttribute("data-invalid");code.removeAttribute("aria-invalid");if(hint){hint.textContent=hintText;hint.classList.remove("is-error");}}function invalid(message){otp.setAttribute("data-invalid","");code.setAttribute("aria-invalid","true");if(hint){hint.textContent=message;hint.classList.add("is-error");}say(message);code.focus();}if(code){code.form.noValidate=true;var previous=code.value.length;code.addEventListener("input",function(){var clean=digits(code.value);if(clean!==code.value){code.value=clean;code.setSelectionRange(clean.length,clean.length);}clearInvalid();draw();var jumped=clean.length===6&&clean.length-previous>1;previous=clean.length;if(jumped&&code.form.requestSubmit)code.form.requestSubmit();});code.addEventListener("paste",function(event){var text=digits((event.clipboardData||window.clipboardData).getData("text")||"");event.preventDefault();if(!text)return;code.value=text;code.setSelectionRange(text.length,text.length);code.dispatchEvent(new Event("input",{bubbles:true}));});code.addEventListener("click",function(){if(code.selectionStart===code.selectionEnd)code.setSelectionRange(code.value.length,code.value.length);draw();});["focus","blur","keyup","select"].forEach(function(name){code.addEventListener(name,draw);});document.addEventListener("selectionchange",function(){if(document.activeElement===code)draw();});code.focus();draw();}Array.prototype.forEach.call(document.querySelectorAll("form[data-busy-label]"),function(form){var button=form.querySelector("button[type=submit]");var label=button&&button.querySelector(".btn-text");var idle=label?label.textContent:"";var fields=form.querySelectorAll("input:not([type=hidden])");function reset(){form.removeAttribute("aria-busy");if(button)button.disabled=false;if(label)label.textContent=idle;Array.prototype.forEach.call(fields,function(field){field.readOnly=false;});}form.addEventListener("submit",function(event){if(form.getAttribute("aria-busy")==="true"){event.preventDefault();return;}if(code&&code.form===form&&digits(code.value).length!==6){event.preventDefault();invalid("Enter all six digits.");return;}var busy=form.getAttribute("data-busy-label");form.setAttribute("aria-busy","true");if(button)button.disabled=true;if(label)label.textContent=busy;Array.prototype.forEach.call(fields,function(field){field.readOnly=true;});say(busy);});window.addEventListener("pageshow",function(){reset();if(live)live.textContent="";draw();});});})();</script>`,
+);
+
+/** A sign-in submit button with room for the spinner `AUTH_SCRIPT` reveals. */
+function authSubmit(label: string): Markup {
+	return h`<button class="btn btn-primary btn-block auth-submit" type="submit"><span class="btn-spinner" aria-hidden="true"></span><span class="btn-text">${label}</span></button>`;
+}
+
 export function loginPage(input: {
 	error?: string;
 	sent?: boolean;
 	email?: string;
 }): Response {
 	const email = input.email ?? "";
-	const form = input.sent
-		? h`<form method="post" action="/verify" class="form-grid"><input type="hidden" name="email" value="${email}"><div class="field"><label class="label" for="code">Six-digit code</label><input class="input" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" autofocus><p class="hint">Sent to ${email || "your email"}.</p></div><button class="btn btn-primary btn-block" type="submit">Sign in</button><a class="btn-link" href="/login">Use a different email</a></form>`
-		: h`<form method="post" action="/login" class="form-grid"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" autofocus></div><button class="btn btn-primary btn-block" type="submit">Send code</button></form>`;
+	const error = input.error ? h`<div class="auth-alert" id="auth-error">${alert("destructive", input.error)}</div>` : "";
+	const invalid = input.error ? raw(' aria-invalid="true"') : "";
+	const describedBy = (ids: string): string => (input.error ? "auth-error " + ids : ids);
+	const slot = raw('<span class="otp-slot"><span class="otp-char"></span></span>');
+	const slots = h`<span class="otp-slots" aria-hidden="true">${slot}${slot}${slot}<span class="otp-sep"></span>${slot}${slot}${slot}</span>`;
 
-	const content = h`<section class="auth-card"><img class="auth-mark" src="/brand/icon-64.png" alt="" width="50" height="50"><h1>${input.sent ? "Check your email" : "Sign in to Eryn"}</h1><p class="lede">${input.sent ? "Enter the code we sent to finish signing in." : "Your personal agent, its workspace, and the conversations it can reach."}</p>${input.error ? alert("destructive", input.error) : ""}${input.sent && !input.error ? alert("success", "A code is on its way.") : ""}<div class="auth-form">${form}</div></section>`;
+	const form = input.sent
+		? h`<form method="post" action="/verify" class="auth-form" data-busy-label="Signing in…"><input type="hidden" name="email" value="${email}"><div class="auth-sent" id="code-sent"><span class="auth-sent-icon" aria-hidden="true">${icon("mail")}</span><span class="auth-sent-text">Sent to <strong class="auth-sent-email">${email || "your email"}</strong></span><a class="auth-change" href="/login">Use a different email</a></div><div class="field"><label class="label" for="code">Six-digit code</label><div class="otp"${input.error ? raw(" data-invalid") : ""} data-otp><input class="otp-input" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" title="Enter the six-digit code" aria-describedby="${describedBy("code-sent code-hint")}"${invalid} autofocus>${slots}</div><p class="hint" id="code-hint">Paste it or type it in. Check spam if it has not arrived.</p></div>${authSubmit("Sign in")}</form>`
+		: h`<form method="post" action="/login" class="auth-form" data-busy-label="Sending code…"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" value="${email}" required autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="you@example.com"${input.error ? raw(' aria-describedby="auth-error"') : ""}${invalid} autofocus></div>${authSubmit("Send code")}</form>`;
+
+	const content = h`<div class="auth-stack"><header class="auth-intro"><p class="auth-eyebrow"><span class="auth-eyebrow-dot" aria-hidden="true"></span>${input.sent ? "Step 2 of 2 · Code" : "Step 1 of 2 · Email"}</p><h1 id="auth-title">${input.sent ? h`Check your <span class="auth-accent">email</span>` : h`Sign in to <span class="auth-accent">Eryn</span>`}</h1><p class="auth-lede">${input.sent ? "Enter the code we sent to finish signing in." : "Login to manage your Eryn agents."}</p></header><section class="auth-card" aria-labelledby="auth-title">${error}${form}<p class="sr-only" id="auth-live" role="status" aria-live="polite"></p></section></div>${AUTH_SCRIPT}`;
 
 	return authShell({
 		title: input.sent ? "Check your email" : "Sign in",
@@ -245,7 +277,6 @@ export function loginPage(input: {
 		content,
 	});
 }
-
 export interface ServerSummary {
 	readonly id: string;
 	readonly name: string;

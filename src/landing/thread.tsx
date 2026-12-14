@@ -15,7 +15,7 @@ import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
  * - Setup: the three steps. Step 1 owns the chat apps (and that it is one
  *   agent in both), step 2 owns providers, model choice and billing, step 3
  *   owns the first reply.
- * - Once it's running: one annotated iMessage evening. It owns looking things
+ * - What your agent can do: one annotated iMessage evening. It owns looking things
  *   up, connected apps, rules and approvals, memory and paired computers.
  * - Start: hosted or self-hosted. It owns where it runs, the Cloudflare parts
  *   and the self-hosting guide.
@@ -26,7 +26,8 @@ import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
 
 const SELF_HOSTING = `${REPOSITORY}/blob/main/SELF_HOSTING.md`;
 
-const LEDE = "Set it up once in a chat app you already use. After that, just send it a message.";
+const LEDE =
+	"Connect Eryn to the tools and services you already use. Send it a message, and let it get to work.";
 
 interface Note {
 	readonly mark: string;
@@ -40,33 +41,33 @@ interface Note {
 const NOTES = {
 	lookup: {
 		mark: "1",
-		plain: "It looks things up",
+		plain: "Finds answers",
 		part: "the web",
-		body: "If it doesn't know something, it looks it up instead of guessing.",
+		body: "When Eryn doesn't know something, it searches the web instead of guessing.",
 	},
 	apps: {
 		mark: "2",
-		plain: "It uses your apps",
+		plain: "Works with your apps",
 		part: "connected apps · MCP",
-		body: "Connect apps like your calendar. Personal connections sign in as whoever is asking, so it sees your calendar, not someone else's.",
+		body: "Connect apps like your calendar, and Eryn signs in as whoever is asking, so it sees your calendar and not someone else's.",
 	},
 	rules: {
 		mark: "3",
-		plain: "It asks first",
+		plain: "Asks before acting",
 		part: "your rules",
-		body: "You choose who can talk to it and what needs approval. It asks in the chat, and only the person who made the request can answer.",
+		body: "You decide who can talk to Eryn and what needs approval, and it asks in the chat, where only the person who asked can answer.",
 	},
 	memory: {
 		mark: "4",
-		plain: "It remembers",
+		plain: "Remembers your work",
 		part: "workspace",
-		body: "Each conversation keeps its own notes and files, so your list is still there next week.",
+		body: "Eryn keeps notes and files for each conversation, so your list is still there next week.",
 	},
 	computer: {
 		mark: "5",
-		plain: "It can use your computer",
+		plain: "Uses your computer",
 		part: "paired computer",
-		body: "Pair a computer and it can run tasks there. Pairing is optional, and you can revoke access at any time.",
+		body: "Pair a computer and Eryn can run tasks on it, with access that's optional and yours to revoke at any time.",
 	},
 } as const satisfies Record<string, Note>;
 
@@ -390,9 +391,9 @@ function ConnectorStep() {
 
 	return (
 		<StepCard
-			body="Add eryn to a Discord server, or give it an iMessage number. Use one or both; it's the same agent in each."
+			body="Connect with Discord, iMessage, a webhook and have Eryn meet you where you already are"
 			step={1}
-			title="Pick a chat app"
+			title="Add Connection"
 		>
 			<ul aria-label="Chat apps" class="grid gap-2">
 				<li class={`rv-pop ${row}`} style={delay(0.3)}>
@@ -432,7 +433,7 @@ function InferenceStep() {
 		<StepCard
 			body="Connect an AI provider and pick a model. It runs on your own account, so usage is billed to you."
 			step={2}
-			title="Choose an AI model"
+			title="Connect with AI model"
 		>
 			<ul aria-label="AI providers" class="flex flex-wrap gap-1.5">
 				{PROVIDERS.map((provider, index) => (
@@ -473,14 +474,14 @@ function HelloStep() {
 	const received = "max-w-[84%] rounded-[16px] rounded-bl-[5px] bg-raised px-3 py-2";
 
 	return (
-		<StepCard body="Send it a message. It replies in the same chat." step={3} title="Say hello">
-			<p class="sr-only">Example: you say hey, and eryn replies that it's set up and asks what to start with.</p>
+		<StepCard body="Send Eryn a message and it will get to work" step={3} title="Say hello">
+			<p class="sr-only">Example: you say @Eryn hello, and Eryn replies that it's set up and asks what to start with.</p>
 			<div aria-hidden="true" class="mx-auto flex w-full max-w-[22rem] flex-col gap-1.5 text-[13px] leading-[1.4] sm:max-w-[28rem] lg:max-w-[22rem]">
 				<span class="rv mb-1 text-center text-[10px] text-faint" style={delay(0.3)}>
 					Today 9:02 AM
 				</span>
 				<p class={`rv-pop origin-bottom-right ${sent}`} style={delay(0.5)}>
-					hey eryn
+					@Eryn hello
 				</p>
 				<div class="relative flex items-end gap-2">
 					<img
@@ -657,7 +658,7 @@ export function ThreadLanding() {
 					<div class="mx-auto grid w-full max-w-[1280px] gap-14 px-5 pt-16 pb-20 sm:px-8 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:pt-24 lg:pb-28">
 						<div class="min-w-0">
 							<h1 class="enter max-w-[15ch] text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1] tracking-[-0.05em] text-balance">
-								Your own AI agent, <span class="text-brand">a message away.</span>
+								Your own AI agent, <span class="text-brand">where you are</span>
 							</h1>
 							<p class="enter mt-6 max-w-[42ch] text-[16px] leading-[1.65] text-muted" style={delay(0.1)}>
 								{LEDE}
@@ -682,8 +683,8 @@ export function ThreadLanding() {
 				</section>
 
 				<section class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28" id="setup">
-					<SectionHead label="Setup" title="Three steps to your first reply.">
-						Sign in with your email. A checklist walks you through the rest.
+					<SectionHead label="Setup" title="Get your agent up and running.">
+						Login your email and link your existing tools and subscriptions
 					</SectionHead>
 					<ol class="mt-10 grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_auto]">
 						<ConnectorStep />
@@ -694,8 +695,9 @@ export function ThreadLanding() {
 
 				<section class="border-y border-line bg-page" id="capabilities">
 					<div class="mx-auto w-full max-w-[1280px] px-5 py-20 sm:px-8 lg:py-28">
-						<SectionHead label="Once it's running" title="Then just ask.">
-							An evening of texts. Each number marks something eryn did.
+						<SectionHead label="What your agent can do" title="It gets things done.">
+							From looking things up to managing your apps and getting work done on your computer, Eryn can do a lot
+							from a simple conversation.
 						</SectionHead>
 						{/*
 						 * At lg the phone and the notes share the figure's rows: the
@@ -714,7 +716,7 @@ export function ThreadLanding() {
 							</div>
 							<figcaption class="mx-auto w-full min-w-0 max-w-[36rem] lg:row-span-full lg:mx-0 lg:grid lg:max-w-none lg:grid-rows-subgrid">
 								<span class="sr-only">
-									An iMessage conversation with eryn. Each numbered note explains what eryn did in that reply.
+									An iMessage conversation with Eryn. Each numbered note explains what Eryn did in that reply.
 								</span>
 								<ol
 									class="notes max-lg:divide-y max-lg:divide-line max-lg:border-y max-lg:border-line lg:col-start-1 lg:row-span-full lg:grid lg:grid-rows-subgrid"

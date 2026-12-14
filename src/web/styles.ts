@@ -877,55 +877,318 @@ code { font-family: var(--font-mono); font-size: 11px; }
 
 /* --------------------------------------------------------------------------
  * Auth
+ *
+ * The landing page's hero language on a single centred column: the drafting
+ * grid fading out behind, a mono eyebrow, a large tight heading, and one
+ * hairline card holding the form.
  * ----------------------------------------------------------------------- */
 
 .auth-body {
+	position: relative;
+	isolation: isolate;
 	min-height: 100dvh;
 	display: flex;
 	flex-direction: column;
-	background:
-		radial-gradient(54rem 28rem at 50% -10rem, rgba(255, 255, 255, 0.055), transparent 70%),
-		var(--canvas);
+	overflow-x: clip;
+	background: var(--canvas);
 	padding-top: env(safe-area-inset-top);
 	padding-bottom: env(safe-area-inset-bottom);
 	padding-left: env(safe-area-inset-left);
 	padding-right: env(safe-area-inset-right);
 }
-.auth-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; }
-.auth-head .brand { padding: 0; }
-.auth-links { display: flex; align-items: center; gap: 16px; font-size: 11.5px; color: var(--faint); }
-.auth-links a:hover { color: var(--ink); }
-.auth-main { flex: 1; display: grid; place-items: center; padding: 32px 20px 64px; }
-.auth-card {
+.auth-backdrop {
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: -1;
+	height: min(760px, 100%);
+	pointer-events: none;
+	background-image:
+		radial-gradient(44rem 22rem at 50% 0%, rgba(240, 161, 154, 0.06), transparent 70%),
+		linear-gradient(rgba(236, 236, 230, 0.045) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(236, 236, 230, 0.045) 1px, transparent 1px);
+	background-size: auto, 28px 28px, 28px 28px;
+	background-position: 0 0, -1px -1px, -1px -1px;
+	-webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 0%, #000 30%, transparent 100%);
+	mask-image: radial-gradient(ellipse 70% 80% at 50% 0%, #000 30%, transparent 100%);
+}
+.auth-head {
+	display: flex;
+	align-items: center;
 	width: 100%;
-	max-width: 400px;
-	padding: 26px;
+	max-width: 1280px;
+	height: 56px;
+	margin: 0 auto;
+	padding: 0 32px;
+}
+.auth-head .brand { padding: 0; }
+.auth-main { flex: 1; display: grid; place-items: center; padding: 40px 20px 72px; }
+.auth-stack { display: flex; flex-direction: column; gap: 28px; width: 100%; max-width: 408px; }
+
+.auth-eyebrow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 16px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.2;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--faint);
+}
+.auth-eyebrow-dot {
+	width: 6px;
+	height: 6px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--brand);
+	box-shadow: 0 0 0 3px var(--brand-line);
+}
+.auth-intro h1 {
+	margin: 0;
+	font-size: clamp(2.125rem, 8vw, 2.875rem);
+	line-height: 1;
+	font-weight: 600;
+	letter-spacing: -0.05em;
+	text-wrap: balance;
+}
+.auth-accent { color: var(--brand); }
+.auth-lede { margin: 14px 0 0; max-width: 36ch; font-size: 15px; line-height: 1.6; color: var(--muted); }
+
+.auth-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	width: 100%;
+	padding: 22px;
 	border: 1px solid var(--line);
 	border-radius: 14px;
 	background: var(--panel);
-	box-shadow: var(--shadow);
+	background: color-mix(in srgb, var(--panel) 94%, transparent);
+	box-shadow: 0 24px 60px -32px rgba(0, 0, 0, 0.7), var(--shadow);
 }
+.auth-form { display: flex; flex-direction: column; gap: 18px; }
+.auth-card .label { font-size: 12.5px; }
+.auth-card .hint { transition: color 160ms ease-out; }
+.auth-card .hint.is-error { color: var(--danger); }
+.auth-card .input { height: 40px; padding: 0 12px; font-size: 14px; border-radius: 8px; }
+.auth-submit { height: 40px; border-radius: 8px; font-size: 13px; gap: 8px; }
+.auth-submit:disabled { opacity: 1; cursor: progress; }
+.auth-form[aria-busy="true"] .auth-submit { background: #d6d6cf; }
+
+.btn-spinner {
+	display: none;
+	width: 14px;
+	height: 14px;
+	flex: none;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	opacity: 0.7;
+	animation: auth-spin 700ms linear infinite;
+}
+.auth-form[aria-busy="true"] .btn-spinner { display: inline-block; }
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+
+.auth-alert .alert { align-items: flex-start; border-radius: 10px; }
+
+/*
+ * Other public cards share this surface (the MCP sign-in callback), so their
+ * heading, copy and mark keep the console's treatment.
+ */
 .auth-mark {
 	width: 50px;
 	height: 50px;
-	margin-bottom: 16px;
 	border-radius: 12px;
 	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.auth-card h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; }
-.auth-card .lede { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
-.auth-card .form-grid { margin-top: 18px; }
-.auth-card .alert { margin-top: 14px; }
+.auth-card > h1 {
+	margin: 0;
+	font-size: 20px;
+	line-height: 1.2;
+	font-weight: 600;
+	letter-spacing: -0.03em;
+	text-wrap: balance;
+}
+.auth-card > .lede { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+
+/* The quiet confirmation above the code: where it went and how to change it. */
+.auth-sent {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+	padding: 0 2px;
+	font-size: 12.5px;
+	line-height: 1.4;
+	color: var(--muted);
+}
+.auth-sent-icon {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	flex: none;
+	border-radius: 7px;
+	background: var(--brand-bg);
+	color: var(--brand);
+	box-shadow: inset 0 0 0 1px var(--brand-line);
+}
+.auth-sent-icon svg { width: 13px; height: 13px; }
+.auth-sent-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.auth-sent-email { color: var(--ink); font-weight: 500; }
+.auth-change {
+	flex: none;
+	margin-left: auto;
+	white-space: nowrap;
+	border-radius: 4px;
+	color: var(--ink);
+	font-size: 12px;
+	font-weight: 500;
+	text-decoration: underline;
+	text-decoration-color: var(--line-strong);
+	text-underline-offset: 3px;
+	transition: text-decoration-color 140ms ease-out, color 140ms ease-out;
+}
+.auth-change:hover { color: var(--brand); text-decoration-color: currentColor; }
+
+/*
+ * The code field. Without scripts it is one plain, spaced-out input. With
+ * them (html.js) the same input sits transparent over six drawn slots, so
+ * autofill, paste and password managers still type into a real field.
+ */
+.otp { position: relative; }
+.otp-input {
+	display: block;
+	width: 100%;
+	height: 52px;
+	padding: 0 14px;
+	border: 1px solid var(--line-strong);
+	border-radius: 10px;
+	background: var(--canvas);
+	color: var(--ink);
+	font-family: var(--font-mono);
+	font-size: 22px;
+	letter-spacing: 0.5em;
+	text-indent: 0.5em;
+	text-align: center;
+	outline: none;
+	box-shadow: var(--shadow);
+	transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
+}
+.otp-input:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px var(--ring-soft); }
+.otp[data-invalid] .otp-input { border-color: rgba(229, 100, 90, 0.6); }
+.otp-slots { display: none; }
+
+.js .otp-slots {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr)) 10px repeat(3, minmax(0, 1fr));
+	gap: 6px;
+	pointer-events: none;
+}
+.js .otp-input {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: transparent;
+	-webkit-text-fill-color: transparent;
+	caret-color: transparent;
+	font-size: 16px;
+	letter-spacing: 0;
+	text-indent: 0;
+	text-align: left;
+}
+.js .otp-input::selection { background: transparent; }
+.js .otp-input:-webkit-autofill,
+.js .otp-input:autofill {
+	-webkit-text-fill-color: transparent;
+	-webkit-box-shadow: 0 0 0 100px transparent inset;
+	transition: background-color 9999s ease-out 0s;
+}
+.js .otp-input:focus-visible { outline: none; box-shadow: none; }
+.otp-sep { align-self: center; justify-self: center; width: 8px; height: 1px; background: var(--line-strong); }
+.otp-slot {
+	position: relative;
+	display: grid;
+	place-items: center;
+	height: 52px;
+	border: 1px solid var(--line-strong);
+	border-radius: 10px;
+	background: var(--canvas);
+	box-shadow: var(--shadow);
+	font-family: var(--font-mono);
+	font-size: 22px;
+	font-weight: 500;
+	color: var(--ink);
+	transition: border-color 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms ease-out;
+}
+.otp-slot[data-filled] { border-color: #4a4a45; background: var(--panel-raised); }
+.otp-slot[data-active] { border-color: var(--ring); box-shadow: 0 0 0 3px var(--ring-soft); }
+.otp[data-invalid] .otp-slot { border-color: rgba(229, 100, 90, 0.6); }
+.otp[data-invalid] .otp-slot[data-active] { box-shadow: 0 0 0 3px var(--danger-bg); }
+.otp-char:not(:empty) { animation: otp-char 160ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.otp-slot[data-caret]::after {
+	content: "";
+	position: absolute;
+	width: 1.5px;
+	height: 22px;
+	border-radius: 1px;
+	background: var(--ink);
+	animation: otp-caret 1.1s steps(1, end) infinite;
+}
+.js .auth-form[aria-busy="true"] .otp-slot { opacity: 0.7; }
+@keyframes otp-char { from { opacity: 0; transform: translateY(3px) scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes otp-caret { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* Entrance: the intro rises, the card follows, the status line settles last. */
+@keyframes auth-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes auth-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes auth-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+.auth-backdrop { animation: auth-fade 600ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.auth-intro { animation: auth-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.auth-card { animation: auth-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both; }
+.auth-sent { animation: auth-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both; }
+.auth-sent-icon { animation: auth-pop 420ms cubic-bezier(0.34, 1.4, 0.64, 1) 320ms both; }
+.auth-alert { animation: auth-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both; }
+
 .auth-foot {
 	display: flex;
 	justify-content: center;
-	gap: 16px;
+	gap: 18px;
 	padding: 0 20px 28px;
-	font-size: 11px;
+	font-size: 11.5px;
 	color: var(--faint);
 }
+.auth-foot a { transition: color 140ms ease-out; }
 .auth-foot a:hover { color: var(--ink); }
 
+@media (max-width: 640px) {
+	.auth-head { height: 52px; padding: 0 16px; }
+	.auth-main { place-items: start center; padding: 28px 16px 48px; }
+	.auth-stack { gap: 22px; }
+	.auth-card { padding: 18px; border-radius: 12px; }
+	.otp-slots { gap: 5px; }
+	.otp-slot { height: 48px; font-size: 20px; }
+}
+
+@media (pointer: coarse) {
+	/* 16px keeps iOS from zooming the page when a field takes focus. */
+	.auth-card .input { height: 44px; font-size: 16px; }
+	.auth-submit { height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.auth-backdrop, .auth-intro, .auth-card, .auth-sent, .auth-sent-icon, .auth-alert, .otp-char:not(:empty) { animation: none; }
+	.otp-slot, .otp-input, .auth-change, .auth-card .hint { transition: none; }
+	.otp-slot[data-caret]::after { animation: none; }
+	.btn-spinner { animation-duration: 1.6s; }
+}
 /* --------------------------------------------------------------------------
  * Public pages (legal, MCP status)
  * ----------------------------------------------------------------------- */
@@ -1032,8 +1295,6 @@ code { font-family: var(--font-mono); font-size: 11px; }
 	.stats-3 .stat-label { overflow: hidden; letter-spacing: 0.04em; text-overflow: ellipsis; white-space: nowrap; }
 	.mapping-top { flex-wrap: wrap; }
 	.mapping-control { width: 100%; }
-	.auth-head { padding: 16px; }
-	.auth-links .hide-sm { display: none; }
 	.public-head { flex-wrap: wrap; padding: 12px 16px; }
 	.public-nav { gap: 12px; }
 	.public-main { padding: 36px 16px 56px; }
