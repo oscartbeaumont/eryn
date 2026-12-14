@@ -90,6 +90,12 @@ const MIGRATIONS: readonly (readonly string[])[] = [
 			expires_at INTEGER NOT NULL
 		)`,
 	],
+	[
+		// A login code request now has a short minimum interval and a small
+		// per-account minute budget instead of one send per minute.
+		`ALTER TABLE login_code ADD COLUMN window_started_at INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE login_code ADD COLUMN send_count INTEGER NOT NULL DEFAULT 0`,
+	],
 ];
 
 let ready: Promise<D1Database> | undefined;

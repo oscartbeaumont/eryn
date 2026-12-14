@@ -25,7 +25,13 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 
 const MAX_ATTEMPTS = 5;
 
-const CODE_COOLDOWN_MS = 60 * 1000;
+/** A double submit should not send two emails, but a genuine retry can. */
+const CODE_MIN_INTERVAL_MS = 10 * 1000;
+
+/** A few attempts per account per minute, then the window has to roll over. */
+const CODE_WINDOW_MS = 60 * 1000;
+
+const CODE_MAX_SENDS = 3;
 
 /** How long a texted identity link code stays usable. */
 const IDENTITY_CODE_TTL_MS = 15 * 60 * 1000;
@@ -225,16 +231,40 @@ export function control(env: Env, background: Background = (work) => void work.c
 				const code = numericCode();
 				const hash = await codeHash(email, code, secret());
 				const now = Date.now();
-				// One statement both checks the cooldown and stores the code, so two
-				// requests at once cannot both send.
+				// One statement both applies the rate window and stores the code,
+				// so two requests at once cannot both send. A send needs the last
+				// one to be old enough and the minute's budget to be left.
 				const stored = await (await db())
 					.prepare(
-						`INSERT INTO login_code (email, hash, expires_at, attempts, created_at) VALUES (?1, ?2, ?3, 0, ?4)
-						 ON CONFLICT (email) DO UPDATE SET hash = ?2, expires_at = ?3, attempts = 0, created_at = ?4
-						 WHERE login_code.created_at <= ?5
+						`INSERT INTO login_code
+							(email, hash, expires_at, attempts, created_at, window_started_at, send_count)
+						 VALUES (?1, ?2, ?3, 0, ?4, ?4, 1)
+						 ON CONFLICT (email) DO UPDATE SET
+							hash = ?2,
+							expires_at = ?3,
+							attempts = 0,
+							created_at = ?4,
+							window_started_at = CASE
+								WHEN login_code.window_started_at <= ?5 THEN ?4
+								ELSE login_code.window_started_at
+							END,
+							send_count = CASE
+								WHEN login_code.window_started_at <= ?5 THEN 1
+								ELSE login_code.send_count + 1
+							END
+						 WHERE login_code.created_at <= ?6
+							AND (login_code.window_started_at <= ?5 OR login_code.send_count < ?7)
 						 RETURNING email`,
 					)
-					.bind(email, hash, now + CODE_TTL_MS, now, now - CODE_COOLDOWN_MS)
+					.bind(
+						email,
+						hash,
+						now + CODE_TTL_MS,
+						now,
+						now - CODE_WINDOW_MS,
+						now - CODE_MIN_INTERVAL_MS,
+						CODE_MAX_SENDS,
+					)
 					.first();
 
 				// A recent code is already in the person's inbox. Treat a second
