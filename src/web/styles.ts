@@ -30,11 +30,13 @@ export const CONSOLE_CSS = `
 	--warning-bg: rgba(224, 160, 74, 0.1);
 	--danger: #e5645a;
 	--danger-bg: rgba(229, 100, 90, 0.1);
-	--info: #7aa2f7;
-	--info-bg: rgba(122, 162, 247, 0.1);
+	--info: var(--brand);
+	--info-bg: rgba(240, 161, 154, 0.1);
 	--brand: #f0a19a;
 	--brand-bg: #2e1f1d;
 	--brand-line: rgba(240, 161, 154, 0.2);
+	--discord: #93a6ff;
+	--discord-bg: rgba(147, 166, 255, 0.1);
 	--ring-soft: rgba(232, 139, 131, 0.2);
 	--radius: 6px;
 	--radius-lg: 10px;
@@ -535,7 +537,7 @@ img { display: block; max-width: 100%; }
 	color: var(--muted);
 }
 .mark svg { width: 15px; height: 15px; }
-.mark-discord { color: #93a6ff; border-color: rgba(147, 166, 255, 0.2); background: rgba(147, 166, 255, 0.08); }
+.mark-discord { color: var(--discord); border-color: rgba(147, 166, 255, 0.2); background: rgba(147, 166, 255, 0.08); }
 .mark-imessage { color: var(--success); border-color: rgba(79, 191, 143, 0.2); background: var(--success-bg); }
 .mark-mcp { color: var(--brand); border-color: var(--brand-line); background: var(--brand-bg); }
 .marks { display: flex; align-items: center; gap: 5px; }
@@ -574,12 +576,14 @@ img { display: block; max-width: 100%; }
 .dot-warning { background: var(--warning); }
 .dot-destructive { background: var(--danger); }
 .dot-info { background: var(--info); }
+.dot-discord { background: var(--discord); }
 .badge-default { color: var(--accent-ink); border-color: transparent; background: var(--accent); }
 .badge-secondary { color: var(--ink); border-color: transparent; background: var(--panel-raised); }
 .badge-success { color: var(--success); border-color: transparent; background: var(--success-bg); }
 .badge-warning { color: var(--warning); border-color: transparent; background: var(--warning-bg); }
 .badge-destructive { color: var(--danger); border-color: transparent; background: var(--danger-bg); }
 .badge-info { color: var(--info); border-color: transparent; background: var(--info-bg); }
+.badge-discord { color: var(--discord); border-color: transparent; background: var(--discord-bg); }
 .badge-brand { color: var(--brand); border-color: transparent; background: var(--brand-bg); }
 
 /* --------------------------------------------------------------------------
@@ -703,7 +707,7 @@ img { display: block; max-width: 100%; }
 .alert-success { color: var(--success); border-color: rgba(79, 191, 143, 0.25); background: var(--success-bg); }
 .alert-destructive { color: var(--danger); border-color: rgba(229, 100, 90, 0.25); background: var(--danger-bg); }
 .alert-warning { color: var(--warning); border-color: rgba(224, 160, 74, 0.25); background: var(--warning-bg); }
-.alert-info { color: var(--info); border-color: rgba(122, 162, 247, 0.25); background: var(--info-bg); }
+.alert-info { color: var(--info); border-color: var(--brand-line); background: var(--info-bg); }
 
 .empty {
 	display: flex;

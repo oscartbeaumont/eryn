@@ -125,7 +125,7 @@ export function providerMark(provider: string): Markup {
 }
 
 export function providerBadge(provider: string): Markup {
-	if (provider === "discord") return badge("Discord", "info");
+	if (provider === "discord") return badge("Discord", "discord");
 	if (provider === "imessage") return badge("iMessage", "success");
 	if (provider === "webhook") return badge("Webhook", "warning");
 

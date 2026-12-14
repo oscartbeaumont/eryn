@@ -19,7 +19,7 @@ import { base, detailShell, masthead, panel, providerBadge, providerMark, provid
 import type { ActionInput, ActionMap, SectionData, SectionRequest, SectionScope, ServerPageData } from "./shared.ts";
 
 function connectionKindBadge(kind: ConnectionView["kind"]): Markup {
-	if (kind === "discord") return badge("Discord", "info");
+	if (kind === "discord") return badge("Discord", "discord");
 	if (kind === "imessage") return badge("iMessage", "success");
 	if (kind === "webhook") return badge("Webhook", "warning");
 

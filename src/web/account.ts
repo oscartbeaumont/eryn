@@ -263,7 +263,7 @@ function discordPanel(identities: readonly Identity[]): Markup {
 	const rows = identities.length
 		? h`<div class="rows">${identities.map(
 				(identity) =>
-					h`<div class="row"><span class="mark mark-discord">${brandIcon("discord")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("Discord", "info")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/discord/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit">Unlink</button></form></div></div>`,
+					h`<div class="row"><span class="mark mark-discord">${brandIcon("discord")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("Discord", "discord")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/discord/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit">Unlink</button></form></div></div>`,
 			)}</div>`
 		: "";
 

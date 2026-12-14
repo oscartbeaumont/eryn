@@ -21,7 +21,8 @@ export type Tone =
 	| "warning"
 	| "destructive"
 	| "info"
-	| "brand";
+	| "brand"
+	| "discord";
 
 export type AlertTone = "info" | "success" | "warning" | "destructive" | "neutral";
 
@@ -39,7 +40,7 @@ function toneName(tone: Tone | "ok" | "warn" | "danger" | "solid"): Tone {
 export function badge(
 	label: string,
 	tone: Tone | "ok" | "warn" | "danger" | "solid" = "outline",
-	dot: boolean | "neutral" | "success" | "warning" | "destructive" | "info" = false,
+	dot: boolean | "neutral" | "success" | "warning" | "destructive" | "info" | "discord" = false,
 ): Markup {
 	const name = toneName(tone);
 	const cls = name === "outline" ? "badge" : "badge badge-" + name;

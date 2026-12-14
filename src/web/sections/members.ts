@@ -110,7 +110,7 @@ export function discordAccessCard(data: ServerPageData, connection: ConnectionVi
 		return card({
 			title: "Who can talk here",
 			description: "Everyone else in the Discord server speaks with the @everyone role.",
-			action: badge("Discord", "info"),
+			action: badge("Discord", "discord"),
 			flush: true,
 			body: h`<div class="rows"><div class="row"><span class="mark mark-discord">${brandIcon("discord")}</span><div class="row-main"><div class="row-title">@everyone</div><div class="row-sub">${everyone ? roleName(data, everyone) : "The server's default role"}</div></div></div></div>${rows}`,
 		});
@@ -134,7 +134,7 @@ export function discordAccessCard(data: ServerPageData, connection: ConnectionVi
 	return h`<div class="stack">${card({
 		title: "@everyone",
 		description: "The default for everyone in the Discord server.",
-		action: badge("Discord", "info"),
+		action: badge("Discord", "discord"),
 		body: everyoneForm,
 	})}${card({
 		title: "Roles",
