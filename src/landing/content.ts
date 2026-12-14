@@ -6,8 +6,6 @@ export const REPOSITORY = "https://github.com/oscartbeaumont/eryn";
 export const DEPLOY = `https://deploy.workers.cloudflare.com/?url=${REPOSITORY}`;
 export const CONSOLE = "/console";
 
-export const TAGLINE = "Your personal agent, wherever you are";
-
 export const SUMMARY =
 	"Eryn is a hosted OpenCode agent you can reach from Discord or iMessage. Connect your own inference, give it a workspace, and it keeps working between conversations.";
 
