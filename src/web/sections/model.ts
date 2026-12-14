@@ -189,13 +189,20 @@ export const actions: ActionMap = {
 
 		return { ok: "Provider removed." };
 	},
-	"inference/model": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).setModel(field(fields, "model"));
+	"inference/model": async ({ env, id, origin, fields, track }) => {
+		const model = field(fields, "model");
+		const slash = model.indexOf("/");
+
+		await fromWorker(env, origin).server(id).setModel(model);
+		track("eryn_model_selected", { provider: slash > 0 ? model.slice(0, slash) : undefined, model });
 
 		return { ok: "Model saved." };
 	},
-	"inference/oauth/start": async ({ env, id, origin, fields }) => {
-		const attempt = await fromWorker(env, origin).server(id).oauthStart(field(fields, "integrationID"), field(fields, "methodID") || undefined);
+	"inference/oauth/start": async ({ env, id, origin, fields, track }) => {
+		const integrationID = field(fields, "integrationID");
+		const attempt = await fromWorker(env, origin).server(id).oauthStart(integrationID, field(fields, "methodID") || undefined);
+
+		track("eryn_provider_oauth_started", { provider: integrationID });
 
 		return { ok: "Provider sign-in started.", query: { oauth: attempt.attemptID } };
 	},
@@ -213,8 +220,11 @@ export const actions: ActionMap = {
 
 		return { ok: "Still waiting for the provider.", query: { oauth: attemptID } };
 	},
-	"inference/oauth/cancel": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).oauthCancel(field(fields, "integrationID"), field(fields, "attemptID"));
+	"inference/oauth/cancel": async ({ env, id, origin, fields, track }) => {
+		const integrationID = field(fields, "integrationID");
+
+		await fromWorker(env, origin).server(id).oauthCancel(integrationID, field(fields, "attemptID"));
+		track("eryn_provider_oauth_cancelled", { provider: integrationID });
 
 		return { ok: "Provider sign-in cancelled." };
 	},

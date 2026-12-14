@@ -6,6 +6,7 @@
  * every form posts back to an action in this module.
  */
 
+import { createTracker } from "../analytics.ts";
 import { normaliseNumber } from "../core/identity.ts";
 import type { Identity } from "../core/schema.ts";
 import { identifyUrl } from "../discord/oauth.ts";
@@ -121,7 +122,12 @@ function machinesPath(query = ""): string {
  * Signing in is required for every request, and a mutation must come from this
  * site. Unknown paths and actions fall through as not found.
  */
-export async function handleAccount(request: Request, env: Env, url: URL): Promise<Response> {
+export async function handleAccount(
+	request: Request,
+	env: Env,
+	url: URL,
+	ctx: ExecutionContext,
+): Promise<Response> {
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
@@ -135,29 +141,44 @@ export async function handleAccount(request: Request, env: Env, url: URL): Promi
 			return redirect(back);
 		}
 
-		return await post(request, env, url, user);
+		return await post(request, env, url, user, createTracker(ctx, env, { userId: user.id }));
 	}
 
 	if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
 	if (url.pathname === MACHINES_PATH) return redirect(accountPath(url.search.slice(1)) + "#machines");
-	if (url.pathname === ACCOUNT_PATH) return await accountPage({ env, user, url });
+	if (url.pathname === ACCOUNT_PATH) {
+		createTracker(ctx, env, { userId: user.id })("eryn_account_viewed");
+
+		return await accountPage({ env, user, url });
+	}
 
 	return new Response("Not found", { status: 404 });
 }
 
-async function post(request: Request, env: Env, url: URL, user: BrowserUser): Promise<Response> {
+async function post(
+	request: Request,
+	env: Env,
+	url: URL,
+	user: BrowserUser,
+	track: ReturnType<typeof createTracker>,
+): Promise<Response> {
 	const route = url.pathname;
 
 	try {
 		switch (route) {
 			case ACCOUNT_PATH + "/discord": {
-				return redirect(await identifyUrl(env, url.origin, user.id));
+				const location = await identifyUrl(env, url.origin, user.id);
+
+				track("eryn_identity_link_started", { kind: "discord" });
+
+				return redirect(location);
 			}
 			case ACCOUNT_PATH + "/discord/unlink": {
 				const externalId = field(await formFields(request), "externalId").trim();
 
 				if (!externalId) throw botError("Pick a Discord account to unlink.");
 				await control(env).unlinkIdentity(user.id, "discord", externalId);
+				track("eryn_identity_unlinked", { kind: "discord" });
 
 				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent("Discord unlinked."));
 			}
@@ -166,6 +187,8 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 
 				if (!number) throw botError("Enter the phone number to link.");
 				const pending = await control(env).startImessageLink(user.id, number);
+
+				track("eryn_identity_link_started", { kind: "imessage" });
 
 				return await accountPage({
 					env,
@@ -179,6 +202,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 
 				if (!externalId) throw botError("Pick a number to unlink.");
 				await control(env).unlinkIdentity(user.id, "imessage", externalId);
+				track("eryn_identity_unlinked", { kind: "imessage" });
 
 				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent("Number unlinked."));
 			}
@@ -189,6 +213,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 					.map(([key]) => key.slice("server:".length));
 
 				await fromWorker(env, url.origin).machines(user.id).setSettings({ allowedServers });
+				track("eryn_machine_server_access_updated", { servers: allowedServers.length });
 
 				return redirect(machinesPath("ok=" + encodeURIComponent("Allowed servers saved.")));
 			}
@@ -201,6 +226,8 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 					since: String(Date.now()),
 				});
 
+				track("eryn_machine_pairing_started");
+
 				return redirect(machinesPath(query.toString()));
 			}
 			case MACHINES_PATH + "/rename": {
@@ -211,6 +238,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				if (!id) throw botError("Pick a machine to rename.");
 				if (!name) throw botError("Give the machine a name.");
 				await fromWorker(env, url.origin).machines(user.id).rename(id, name);
+				track("eryn_machine_renamed");
 
 				return redirect(machinesPath("ok=" + encodeURIComponent("Machine renamed.")));
 			}
@@ -219,6 +247,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 
 				if (!id) throw botError("Pick a machine to remove.");
 				await fromWorker(env, url.origin).machines(user.id).revoke(id);
+				track("eryn_machine_revoked");
 
 				return redirect(machinesPath("ok=" + encodeURIComponent("Machine revoked. Pair it again to reconnect.")));
 			}
@@ -227,6 +256,7 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 
 				if (!id) throw botError("Pick a job to cancel.");
 				await fromWorker(env, url.origin).machines(user.id).cancel(id);
+				track("eryn_machine_job_cancelled");
 
 				return redirect(machinesPath("ok=" + encodeURIComponent("Job cancelled.")));
 			}
@@ -237,11 +267,13 @@ async function post(request: Request, env: Env, url: URL, user: BrowserUser): Pr
 				if (!code) throw botError("That device code is missing.");
 				if (field(fields, "decision") === "deny") {
 					await deviceDeny(env, code);
+					track("eryn_machine_denied");
 
 					return redirect(machinesPath("ok=" + encodeURIComponent("Machine denied.")));
 				}
 
 				await deviceApprove(env, code, user.id);
+				track("eryn_machine_approved");
 
 				return redirect(machinesPath("ok=" + encodeURIComponent("Machine approved. It appears below when it connects.")));
 			}

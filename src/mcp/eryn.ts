@@ -281,7 +281,7 @@ const TOOLS: readonly Tool[] = [
 			if (!bytes) return text("That attachment is larger than 20 MB.", true);
 			const mime = response.headers.get("content-type") ?? "application/octet-stream";
 
-			options.ctx.waitUntil(capture(options.env, "file_downloaded", { success: true, mime }, { serverId: options.serverId }));
+			options.ctx.waitUntil(capture(options.env, "eryn_file_downloaded", { success: true, mime }, { serverId: options.serverId }));
 
 			return media(base64(bytes), mime);
 		},
@@ -550,7 +550,7 @@ async function streamEvents(options: McpOptions, body: RequestBody): Promise<Res
 	options.ctx.waitUntil(
 		capture(
 			options.env,
-			"mcp_event_stream_opened",
+			"eryn_mcp_event_stream_opened",
 			{ filtered: channel !== undefined },
 			{ serverId: options.serverId },
 		),
@@ -648,7 +648,7 @@ export async function handleMcp(options: McpOptions, request: Request): Promise<
 				options.ctx.waitUntil(
 					capture(
 						options.env,
-						"mcp_tool_called",
+						"eryn_mcp_tool_called",
 						{ tool, success: output.isError !== true },
 						{ serverId: options.serverId },
 					),
@@ -659,7 +659,7 @@ export async function handleMcp(options: McpOptions, request: Request): Promise<
 				options.ctx.waitUntil(
 					capture(
 						options.env,
-						"mcp_tool_called",
+						"eryn_mcp_tool_called",
 						{ tool, success: false },
 						{ serverId: options.serverId },
 					),

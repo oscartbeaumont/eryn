@@ -26,6 +26,7 @@ import type {
 	JobOp,
 	ServerFrame,
 } from "../../packages/opencode-eryn/src/protocol.ts";
+import { capture } from "../analytics.ts";
 import { log } from "../config.ts";
 import { newId } from "../core/ids.ts";
 import { recordStore } from "../core/store.ts";
@@ -343,6 +344,9 @@ export class Machines extends RpcObject {
 			return;
 		}
 
+		this.ctx.waitUntil(
+			capture(this.env, "eryn_machine_connected", { platform: updated.platform }, { userId: this.userId }),
+		);
 		// The machine may have been offline while people asked it for things.
 		await this.deliverQueued(machineId);
 	}

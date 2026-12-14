@@ -536,13 +536,15 @@ function required(input: { readonly fields: Record<string, string> }, name: stri
 }
 
 export const actions: ActionMap = {
-	"connections/trigger/add": async ({ env, id, origin, fields, user }) => {
+	"connections/trigger/add": async ({ env, id, origin, fields, user, track }) => {
 		const kind = field(fields, "kind") === "webhook" ? "webhook" : "mcp";
 		const name = required({ fields }, "name", "Give it a name.");
 		const channelId = field(fields, "channelId").trim() || undefined;
 		const trigger = await fromWorker(env, origin)
 			.server(id)
 			.addTrigger(name, channelId, user.id, kind);
+
+		track("eryn_trigger_created", { kind });
 
 		return {
 			ok: kind === "webhook" ? "Webhook created." : "MCP trigger created.",
@@ -553,6 +555,7 @@ export const actions: ActionMap = {
 		const connection = await ownedConnection(input);
 
 		await fromWorker(input.env, input.origin).server(input.id).removeConnection(connection.id);
+		input.track("eryn_trigger_deleted");
 
 		return { ok: "Trigger removed." };
 	},
@@ -562,24 +565,26 @@ export const actions: ActionMap = {
 		const channelId = field(input.fields, "channelId").trim() || undefined;
 
 		await fromWorker(input.env, input.origin).server(input.id).updateTrigger(connection.id, name, channelId);
+		input.track("eryn_trigger_updated");
 
 		return { ok: "Saved." };
 	},
-	"connections/attach": async ({ env, id, origin, fields, access }) => {
+	"connections/attach": async ({ env, id, origin, fields, access, track }) => {
 		if (!access.admin) throw botError("Only an admin can add a conversation.");
+		const target = fromWorker(env, origin).server(id);
+		const connectionId = field(fields, "connectionId");
+		const connection = await target.connectionView(connectionId);
 
-		await fromWorker(env, origin).server(id).attach(
-			field(fields, "connectionId"),
-			field(fields, "channelId"),
-			field(fields, "name") || undefined,
-		);
+		await target.attach(connectionId, field(fields, "channelId"), field(fields, "name") || undefined);
+		track("eryn_conversation_attached", { provider: connection?.kind ?? "unknown" });
 
 		return { ok: "Conversation connected." };
 	},
-	"connections/detach": async ({ env, id, origin, fields, access }) => {
+	"connections/detach": async ({ env, id, origin, fields, access, track }) => {
 		if (!access.admin) throw botError("Only an admin can disconnect a conversation.");
 
 		await fromWorker(env, origin).server(id).detach(field(fields, "channelId"));
+		track("eryn_conversation_detached");
 
 		return { ok: "Conversation disconnected." };
 	},
@@ -609,6 +614,8 @@ export const actions: ActionMap = {
 		const connection = await ownedConnection(input);
 
 		await fromWorker(input.env, input.origin).server(input.id).removeConnection(connection.id);
+		// Hub records a messaging connection's deletion; a trigger has no Hub row.
+		if (connection.trigger) input.track("eryn_trigger_deleted");
 
 		return { ok: "Connection removed." };
 	},
@@ -648,10 +655,13 @@ export const actions: ActionMap = {
 
 		return { ok: "iMessage settings saved." };
 	},
-	"connections/discord": async ({ env, id, origin, user, access }) => {
+	"connections/discord": async ({ env, id, origin, user, access, track }) => {
 		if (!access.admin) throw botError("Only an admin can connect a Discord server.");
+		const url = await authorizeUrl(env, origin, id, user.id);
 
-		return { external: await authorizeUrl(env, origin, id, user.id) };
+		track("eryn_connection_oauth_started", { provider: "discord" });
+
+		return { external: url };
 	},
 };
 

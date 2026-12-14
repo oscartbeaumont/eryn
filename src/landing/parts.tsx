@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 
+import type { AnalyticsEvent } from "../analytics/events.ts";
 import { BRAND } from "../public";
 import { FOOTER_LINKS } from "./content";
 
@@ -25,7 +26,7 @@ export function Action(props: {
 	href: string;
 	class: string;
 	/** The analytics event this link records. */
-	analytics?: string;
+	analytics?: Extract<AnalyticsEvent, `landing_${string}`>;
 	/** Where the link sits, e.g. `v1-hero`, so two identical buttons differ. */
 	location?: string;
 	children: JSX.Element;

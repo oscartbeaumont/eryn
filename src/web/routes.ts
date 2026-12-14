@@ -1,6 +1,6 @@
 /** The browser routes: sign-in, the server list, and server settings. */
 
-import { capture } from "../analytics.ts";
+import { capture, createTracker } from "../analytics.ts";
 import { log } from "../config.ts";
 import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
 import { control } from "../control/index.ts";
@@ -127,18 +127,18 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	}
 
 	if (path === "/login" && request.method === "GET") return loginPage({});
-	if (path === "/login" && request.method === "POST") return await sendCode(request, env);
+	if (path === "/login" && request.method === "POST") return await sendCode(request, env, ctx);
 	if (path === "/verify" && request.method === "GET") {
 		return loginPage({ sent: true, email: url.searchParams.get("email") ?? undefined });
 	}
-	if (path === "/verify" && request.method === "POST") return await verifyCode(request, env);
-	if (path === "/logout" && request.method === "POST") return await logout(request, env);
-	if (path === DISCORD_CALLBACK_PATH && request.method === "GET") return await discordCallback(request, env);
+	if (path === "/verify" && request.method === "POST") return await verifyCode(request, env, ctx);
+	if (path === "/logout" && request.method === "POST") return await logout(request, env, ctx);
+	if (path === DISCORD_CALLBACK_PATH && request.method === "GET") return await discordCallback(request, env, ctx);
 
 	if ((path === "/console" || path === "/console/") && request.method === "GET") {
-		return await dashboard(request, env);
+		return await dashboard(request, env, ctx);
 	}
-	if (path === "/console/account" || path.startsWith("/console/account/")) return await handleAccount(request, env, url);
+	if (path === "/console/account" || path.startsWith("/console/account/")) return await handleAccount(request, env, url, ctx);
 	if (path === "/console/new" && request.method === "GET") return await newServer(request, env);
 	if (path === "/console/servers" && request.method === "POST") return await createServer(request, env, ctx);
 
@@ -152,7 +152,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 		if (!segment) return redirect("/console");
 
 		if (parts.length === 1 && request.method === "GET") {
-			return await serverSettings(request, env, id, "overview");
+			return await serverSettings(request, env, ctx, id, "overview");
 		}
 
 		const section = parts[1];
@@ -192,13 +192,13 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			const sub = decodeURIComponent(parts[2] ?? "");
 
 			if (sub === "new") {
-				return await serverSettings(request, env, id, "connections", {
+				return await serverSettings(request, env, ctx, id, "connections", {
 					connectionNew: true,
 					connectionType: url.searchParams.get("type") ?? undefined,
 				});
 			}
 
-			return await serverSettings(request, env, id, "connections", { connectionId: sub });
+			return await serverSettings(request, env, ctx, id, "connections", { connectionId: sub });
 		}
 
 		// The MCP sub-pages kept their URLs because external links point at them.
@@ -206,46 +206,46 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			const sub = parts[2] ? decodeURIComponent(parts[2]) : undefined;
 
 			if (parts.length === 4 && sub === "connect" && parts[3] === "custom") {
-				return await serverSettings(request, env, id, "mcp", {
+				return await serverSettings(request, env, ctx, id, "mcp", {
 					mcpView: "custom",
 					mcpCatalogue: url.searchParams.get("catalogue") ?? undefined,
 				});
 			}
 
 			if (parts.length === 3 && sub === "connect") {
-				return await serverSettings(request, env, id, "mcp", { mcpView: "connect" });
+				return await serverSettings(request, env, ctx, id, "mcp", { mcpView: "connect" });
 			}
 
 			if (parts.length === 3 && sub === "new") {
-				return await serverSettings(request, env, id, "mcp", {
+				return await serverSettings(request, env, ctx, id, "mcp", {
 					mcpView: "custom",
 					mcpCatalogue: url.searchParams.get("catalogue") ?? undefined,
 				});
 			}
 
 			if (parts.length === 3 && sub) {
-				return await serverSettings(request, env, id, "mcp", { mcpId: sub });
+				return await serverSettings(request, env, ctx, id, "mcp", { mcpId: sub });
 			}
 		}
 
 		if (parts.length === 2 && request.method === "GET" && section && isServerSection(section)) {
-			return await serverSettings(request, env, id, section);
+			return await serverSettings(request, env, ctx, id, section);
 		}
 
 		if (parts.length > 1 && request.method === "POST") {
-			return await serverAction(request, env, id, parts.slice(1).join("/"));
+			return await serverAction(request, env, ctx, id, parts.slice(1).join("/"));
 		}
 	}
 
 	return undefined;
 }
 
-async function sendCode(request: Request, env: Env): Promise<Response> {
+async function sendCode(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	if (!sameOrigin(request)) return loginPage({ error: "That request did not come from this site." });
 	const email = field(await formFields(request), "email");
 
 	try {
-		const result = await control(env).requestCode(email);
+		const result = await control(env, (work) => ctx.waitUntil(work)).requestCode(email);
 
 		if (result.cooldown) {
 			// A code is already on its way. A second submit (double click, refresh,
@@ -263,12 +263,12 @@ async function sendCode(request: Request, env: Env): Promise<Response> {
 	return redirect("/verify?email=" + encodeURIComponent(email));
 }
 
-async function verifyCode(request: Request, env: Env): Promise<Response> {
+async function verifyCode(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	if (!sameOrigin(request)) return loginPage({ sent: true, error: "That request did not come from this site." });
 	const fields = await formFields(request);
 
 	try {
-		const { session } = await control(env).verifyCode(
+		const { session } = await control(env, (work) => ctx.waitUntil(work)).verifyCode(
 			field(fields, "email"),
 			field(fields, "code"),
 			request.headers.get("user-agent") ?? undefined,
@@ -283,17 +283,19 @@ async function verifyCode(request: Request, env: Env): Promise<Response> {
 	}
 }
 
-async function logout(request: Request, env: Env): Promise<Response> {
+async function logout(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	const user = await currentUser(env, request);
 	const id = sessionId(request);
 
 	if (id) await control(env).logout(id).catch(() => undefined);
+	if (user) createTracker(ctx, env, { userId: user.id })("eryn_logout_completed", { method: "browser" });
 	const headers = new Headers({ location: "/" });
 	headers.append("set-cookie", clearSessionCookie());
 
 	return new Response(null, { status: 303, headers });
 }
 
-async function dashboard(request: Request, env: Env): Promise<Response> {
+async function dashboard(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	const user = await currentUser(env, request);
 
 	if (!user) return redirect("/login");
@@ -308,6 +310,8 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
 			return brief ?? { id: server.id, name: server.name };
 		}),
 	);
+
+	createTracker(ctx, env, { userId: user.id })("eryn_console_viewed", { servers: summaries.length });
 
 	return dashboardPage({ email: user.email, servers: summaries });
 }
@@ -351,7 +355,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 		return redirect("/console/new?error=" + encodeURIComponent("The server could not be created."));
 	}
 
-	ctx.waitUntil(capture(env, "server_created", {}, { serverId: created.id }));
+	ctx.waitUntil(capture(env, "eryn_server_created", {}, { userId: user.id, serverId: created.id }));
 	await fromWorker(env, new URL(request.url).origin)
 		.server(created.id)
 		.init(created.id, created.name, user.id, user.email, timeZone)
@@ -378,6 +382,7 @@ const PREPARERS: Partial<Record<ServerSection, (scope: SectionRequest) => Promis
 async function serverSettings(
 	request: Request,
 	env: Env,
+	ctx: ExecutionContext,
 	id: string,
 	section: ServerSection,
 	options: ServerSectionOptions = {},
@@ -409,6 +414,7 @@ async function serverSettings(
 	]);
 
 	if (sectionData.missing) return new Response("Not found", { status: 404 });
+	createTracker(ctx, env, { userId: user.id, serverId: id })("eryn_server_viewed", { section });
 
 	return serverPage({
 		email: user.email,
@@ -454,7 +460,7 @@ async function serverSettings(
  * as a connection. The guild flow also links the installer's Discord identity
  * when nobody has claimed it yet, so their messages resolve to their account.
  */
-async function discordCallback(request: Request, env: Env): Promise<Response> {
+async function discordCallback(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	const url = new URL(request.url);
 	const user = await currentUser(env, request);
 	const state = await readState(env, url.searchParams.get("state")).catch(() => undefined);
@@ -472,6 +478,7 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 
 			await control(env)
 				.linkIdentity(state.userId, "discord", identity.userId, identity.username);
+			createTracker(ctx, env, { userId: state.userId })("eryn_identity_linked", { kind: "discord" });
 
 			return redirect("/console/account?ok=" + encodeURIComponent("Discord linked."));
 		} catch (error) {
@@ -492,7 +499,14 @@ async function discordCallback(request: Request, env: Env): Promise<Response> {
 		const linked = await plane.userForIdentity("discord", connection.userId).catch(() => undefined);
 
 		if (linked === undefined) {
-			await plane.linkIdentity(state.userId, "discord", connection.userId, connection.username).catch(() => undefined);
+			const claimed = await plane
+				.linkIdentity(state.userId, "discord", connection.userId, connection.username)
+				.then(() => true)
+				.catch(() => false);
+
+			if (claimed) {
+				createTracker(ctx, env, { userId: state.userId })("eryn_identity_linked", { kind: "discord" });
+			}
 		}
 
 		await fromWorker(env, url.origin)
@@ -580,7 +594,13 @@ function sectionForAction(action: string): ServerSection {
 	return "overview";
 }
 
-async function serverAction(request: Request, env: Env, id: string, action: string): Promise<Response> {
+async function serverAction(
+	request: Request,
+	env: Env,
+	ctx: ExecutionContext,
+	id: string,
+	action: string,
+): Promise<Response> {
 	const section = sectionForAction(action);
 
 	if (!sameOrigin(request)) {
@@ -606,7 +626,15 @@ async function serverAction(request: Request, env: Env, id: string, action: stri
 	const back = returnPath(id, field(fields, "returnTo"));
 
 	try {
-		const done = await run({ env, id, user, access, origin: new URL(request.url).origin, fields });
+		const done = await run({
+			env,
+			id,
+			user,
+			access,
+			origin: new URL(request.url).origin,
+			fields,
+			track: createTracker(ctx, env, { userId: user.id, serverId: id }),
+		});
 
 		if (done.external) return redirect(done.external);
 		if (back) return redirect(withMessage(back, "ok", done.ok ?? "Saved."));

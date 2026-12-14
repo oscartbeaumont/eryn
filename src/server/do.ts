@@ -6,7 +6,7 @@
  */
 
 import { capture } from "../analytics.ts";
-import type { AnalyticsValue } from "../analytics.ts";
+import type { AnalyticsEvent, AnalyticsProperties } from "../analytics.ts";
 import { DEFAULT_MODEL, KEYS, configuredOrigin, log, optional } from "../config.ts";
 import { randomToken, sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
@@ -416,7 +416,7 @@ export class Server extends RpcObject {
 	}
 
 	/** Coarse product analytics for this server; never blocks the call. */
-	private track(event: string, properties: Record<string, AnalyticsValue> = {}): void {
+	private track<E extends AnalyticsEvent>(event: E, properties?: AnalyticsProperties<E>): void {
 		this.ctx.waitUntil(capture(this.env, event, properties, { serverId: this.serverId }));
 	}
 
@@ -606,7 +606,6 @@ export class Server extends RpcObject {
 		}
 
 		await this.store.putPlain(KEYS.server, ServerSettingsSchema, next);
-		this.track("server_renamed");
 		if (zoneChanged) await this.agent.reload().catch(() => undefined);
 
 		return next;
@@ -638,9 +637,6 @@ export class Server extends RpcObject {
 
 		await this.store.putPlain(KEYS.server, ServerSettingsSchema, { ...settings, model, updatedAt: Date.now() });
 		await this.agent.refreshModels().catch(() => undefined);
-		const slash = model.indexOf("/");
-
-		this.track("model_selected", { provider: slash > 0 ? model.slice(0, slash) : undefined, model });
 	}
 
 	/** The experimental settings the console may show, when the account is allowed. */
@@ -651,10 +647,6 @@ export class Server extends RpcObject {
 	/** Save the two experiments from the console. */
 	async configureExperiments(email: string, input: ExperimentInput): Promise<void> {
 		await saveExperimentSettings(this.env, this.store, email, input);
-		this.track("experiments_changed", {
-			replyGate: input.replyGateEnabled,
-			fastTools: input.fastToolsEnabled,
-		});
 	}
 
 	async reset(): Promise<number> {
@@ -662,7 +654,6 @@ export class Server extends RpcObject {
 
 		await this.store.removePrefix(KEYS.workspaceSeed);
 		await seedServer(this.ctx.storage, this.serverId);
-		this.track("files_reset", { files_removed: removed });
 
 		return removed;
 	}
@@ -739,7 +730,7 @@ export class Server extends RpcObject {
 		// Console brings its remote MCP servers with the credential. Rebuild so
 		// they appear now, not on the next unrelated reload.
 		if (integrationID === "opencode") await this.reloadHost("Console connected");
-		this.track("inference_connected", { provider: integrationID });
+		this.track("eryn_provider_connected", { provider: integrationID, method: "key" });
 	}
 
 	async disconnect(integrationID: string): Promise<void> {
@@ -750,7 +741,7 @@ export class Server extends RpcObject {
 			log("server", "could not forget the credential: " + describeError(error));
 		});
 		if (integrationID === "opencode") await this.reloadHost("Console disconnected");
-		this.track("inference_disconnected", { provider: integrationID });
+		this.track("eryn_provider_disconnected", { provider: integrationID });
 	}
 
 	async oauthAttempt(attemptID: string): Promise<PendingOAuth | undefined> {
@@ -822,7 +813,7 @@ export class Server extends RpcObject {
 		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { integrationID, method: "oauth", key: "" });
 		await this.store.remove(KEYS.pendingOAuth);
 		if (integrationID === "opencode") await this.reloadHost("Console sign-in finished");
-		this.track("inference_connected", { provider: integrationID, method: "oauth" });
+		this.track("eryn_provider_connected", { provider: integrationID, method: "oauth" });
 	}
 
 	private async reloadHost(reason: string): Promise<void> {
@@ -917,7 +908,11 @@ export class Server extends RpcObject {
 
 			await this.store.putSealed(KEYS.link + personal.id, McpLinkSchema, personal);
 			await this.reloadLinks();
-			this.track("mcp_link_added");
+			this.track("eryn_mcp_server_added", {
+				scope: "personal",
+				auth: personal.auth ?? "none",
+				source: input.source,
+			});
 
 			return { linkId: personal.id };
 		}
@@ -989,7 +984,11 @@ export class Server extends RpcObject {
 
 		await this.store.putSealed(KEYS.link + link.id, McpLinkSchema, link);
 		await this.reloadLinks();
-		this.track("mcp_link_added");
+		this.track("eryn_mcp_server_added", {
+			scope: "shared",
+			auth: link.auth ?? "none",
+			source: input.source,
+		});
 
 		return { linkId: link.id };
 	}
@@ -1033,7 +1032,7 @@ export class Server extends RpcObject {
 				elicitation: input.elicitation,
 			});
 
-			this.track("mcp_oauth_started");
+			this.track("eryn_mcp_oauth_started", { scope: input.linkScope ?? "shared" });
 
 			return { signIn: started.startUrl };
 		} catch (error) {
@@ -1062,6 +1061,7 @@ export class Server extends RpcObject {
 	async testLink(id: string): Promise<void> {
 		const { probe } = await this.linkProbe(id);
 
+		this.track("eryn_mcp_server_tested", { success: probe.ok });
 		if (!probe.ok) throw botError(probe.error ?? "The MCP server did not answer.");
 	}
 
@@ -1116,7 +1116,7 @@ export class Server extends RpcObject {
 		if (credentialsChanged || input.enabled !== undefined || input.elicitation !== undefined) {
 			await this.reloadLinks();
 		}
-		this.track("mcp_link_updated");
+		this.track("eryn_mcp_server_updated", { scope: link.scope });
 	}
 
 	/**
@@ -1165,7 +1165,7 @@ export class Server extends RpcObject {
 				});
 			}
 			await this.reloadLinks();
-			this.track("mcp_personal_connected");
+			this.track("eryn_mcp_personal_connected");
 
 			return {};
 		}
@@ -1188,7 +1188,7 @@ export class Server extends RpcObject {
 				elicitation: link.elicitation,
 			});
 
-			this.track("mcp_oauth_started");
+			this.track("eryn_mcp_oauth_started", { scope: "personal" });
 
 			return { signIn: started.startUrl };
 		} catch (error) {
@@ -1199,7 +1199,7 @@ export class Server extends RpcObject {
 	/** Forget one member's credential for a personal MCP server. */
 	async disconnectPersonal(linkId: string, userId: string): Promise<void> {
 		await this.linkStore().removePersonal(linkId, userId);
-		this.track("mcp_personal_disconnected");
+		this.track("eryn_mcp_personal_disconnected");
 	}
 
 	/** Turn a server on or off without removing its credentials. */
@@ -1210,7 +1210,7 @@ export class Server extends RpcObject {
 
 		await this.store.putSealed(KEYS.link + id, McpLinkSchema, { ...link, enabled });
 		await this.reloadLinks();
-		this.track("mcp_link_toggled", { enabled });
+		this.track(enabled ? "eryn_mcp_server_enabled" : "eryn_mcp_server_disabled", { scope: link.scope });
 	}
 
 	/** Forget a server's credentials but keep the row and its URL. */
@@ -1242,7 +1242,7 @@ export class Server extends RpcObject {
 
 		await this.store.putSealed(KEYS.link + id, McpLinkSchema, next);
 		await this.reloadLinks();
-		this.track("mcp_link_disconnected");
+		this.track("eryn_mcp_server_disconnected", { scope: link.scope });
 	}
 
 	/** Start a fresh OAuth sign-in for an existing shared OAuth link. */
@@ -1269,13 +1269,15 @@ export class Server extends RpcObject {
 	}
 
 	async removeLink(id: string): Promise<void> {
+		const link = await this.store.sealed(KEYS.link + id, McpLinkSchema);
+
 		for (const credential of await this.linkStore().personals(id)) {
 			await this.linkStore().removePersonal(id, credential.userId);
 		}
 
 		await this.store.remove(KEYS.link + id);
 		await this.reloadLinks();
-		this.track("mcp_link_removed");
+		if (link) this.track("eryn_mcp_server_deleted", { scope: link.scope });
 	}
 
 	/** Restart a live host so it picks up a changed link list. */
@@ -1336,8 +1338,11 @@ export class Server extends RpcObject {
 
 		if (result.status !== "complete") throw botError(result.message ?? "The sign-in did not complete.");
 		await this.reloadLinks();
-		this.track("mcp_link_added");
-		this.track("mcp_oauth_completed");
+		const scope = attempt.personal ? "personal" : (attempt.linkScope ?? "shared");
+
+		if (attempt.personal) this.track("eryn_mcp_personal_connected");
+		else this.track("eryn_mcp_server_added", { scope, auth: "oauth", source: attempt.source });
+		this.track("eryn_mcp_oauth_completed", { scope });
 
 		return result.link ? { linkId: result.link.id } : {};
 	}
@@ -1371,7 +1376,7 @@ export class Server extends RpcObject {
 			force: true,
 		});
 		await this.reloadConfiguration();
-		this.track("plugins_updated");
+		this.track("eryn_plugin_updated");
 
 		return await this.plugins();
 	}
@@ -1389,7 +1394,7 @@ export class Server extends RpcObject {
 
 		await this.installPluginEntries(plugins);
 		await this.reloadConfiguration();
-		this.track("configuration_saved", { plugins: plugins.length });
+		this.track("eryn_configuration_saved", { plugins: plugins.length });
 
 		return { raw, plugins };
 	}
@@ -1400,7 +1405,7 @@ export class Server extends RpcObject {
 
 		await this.installPluginEntries(plugins);
 		await this.reloadConfiguration();
-		this.track("plugin_added");
+		this.track("eryn_plugin_added");
 
 		return plugins;
 	}
@@ -1410,7 +1415,7 @@ export class Server extends RpcObject {
 		const plugins = await removePluginSource(this.ctx.storage, key);
 
 		await this.reloadConfiguration();
-		this.track("plugin_removed");
+		this.track("eryn_plugin_removed");
 
 		return plugins;
 	}
@@ -1418,7 +1423,7 @@ export class Server extends RpcObject {
 	/** Restart the embedded host from the current files. */
 	async reloadConfiguration(): Promise<void> {
 		await this.agent.reload();
-		this.track("configuration_reloaded");
+		this.track("eryn_configuration_reloaded");
 	}
 
 	// --- Prompt triggers -----------------------------------------------------
@@ -1465,7 +1470,6 @@ export class Server extends RpcObject {
 		};
 
 		await this.store.putPlain(KEYS.trigger + record.id, McpTriggerSchema, record);
-		this.track("trigger_created");
 
 		return await this.publicTrigger(record, conversation?.name);
 	}
@@ -1477,6 +1481,7 @@ export class Server extends RpcObject {
 		if (!trigger) throw botError("That trigger does not exist.");
 		if (!trimmed) throw botError("Give the trigger a name.");
 		await this.store.putPlain(KEYS.trigger + id, McpTriggerSchema, { ...trigger, name: trimmed });
+		this.track("eryn_trigger_updated");
 	}
 
 	async updateTrigger(id: string, name: string, channelId: string | undefined): Promise<void> {
@@ -1510,7 +1515,6 @@ export class Server extends RpcObject {
 		}
 
 		await this.store.remove(KEYS.trigger + id);
-		this.track("trigger_removed");
 	}
 
 	/** Validate a trigger URL before the MCP endpoint serves it. Webhooks are not MCP endpoints. */
@@ -1553,7 +1557,7 @@ export class Server extends RpcObject {
 			wait: false,
 			kind: "webhook",
 		});
-		this.track("webhook_received", { created: !trigger.channelId });
+		this.track("eryn_webhook_received", { created: !trigger.channelId });
 
 		return { channelId: conversation.channelId };
 	}
@@ -1582,7 +1586,7 @@ export class Server extends RpcObject {
 			wait,
 		});
 
-		this.track("trigger_prompted", { wait });
+		this.track("eryn_trigger_prompted", { wait });
 
 		return result;
 	}
@@ -1666,7 +1670,6 @@ export class Server extends RpcObject {
 			name: binding.name,
 		});
 		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
-		this.track("channel_attached", { provider: binding.provider });
 	}
 
 	async detach(channelId: string): Promise<void> {
@@ -1675,19 +1678,30 @@ export class Server extends RpcObject {
 		await this.store.remove(KEYS.project + channelId);
 		await this.hub().unbind(channelId);
 		if (project) await this.agent.detach(project).catch(() => undefined);
-		this.track("channel_detached");
 	}
 
 	async interrupt(channelId: string): Promise<boolean> {
-		return await this.agent.interrupt(channelId);
+		const stopped = await this.agent.interrupt(channelId);
+
+		this.track("eryn_conversation_interrupted");
+
+		return stopped;
 	}
 
 	async compact(channelId: string): Promise<boolean> {
-		return await this.agent.compact(channelId);
+		const compacted = await this.agent.compact(channelId);
+
+		this.track("eryn_conversation_compacted");
+
+		return compacted;
 	}
 
 	async command(channelId: string, name: string, text: string): Promise<boolean> {
-		return await this.agent.command(channelId, name, text);
+		const started = await this.agent.command(channelId, name, text);
+
+		this.track("eryn_command_invoked", { command: name });
+
+		return started;
 	}
 
 	async commands(channelId: string): Promise<Array<{ name: string; description?: string }>> {
@@ -1720,11 +1734,9 @@ export class Server extends RpcObject {
 	async automationAction(automationID: string, action: "pause" | "resume" | "delete"): Promise<void> {
 		const automation = (await this.agent.ensureHost()).experimental.automation;
 
-		try {
-			await automation[action]({ automationID });
-		} catch (error) {
+		await automation[action]({ automationID }).catch((error: unknown) => {
 			throw botError(describeError(error));
-		}
+		});
 	}
 
 	// --- Inbound and approvals -----------------------------------------------
@@ -1752,7 +1764,19 @@ export class Server extends RpcObject {
 			let linked = false;
 
 			try {
-				linked = (await control(this.env).confirmImessageLink(message.author.id, link[1] ?? "")).linked;
+				const result = await control(this.env).confirmImessageLink(message.author.id, link[1] ?? "");
+
+				linked = result.linked;
+				if (result.linked && result.userId) {
+					this.ctx.waitUntil(
+						capture(
+							this.env,
+							"eryn_identity_linked",
+							{ kind: "imessage" },
+							{ userId: result.userId },
+						),
+					);
+				}
 			} catch (error) {
 				log("server", "could not confirm an iMessage link: " + describeError(error));
 			}
@@ -1862,7 +1886,11 @@ export class Server extends RpcObject {
 	}
 
 	async formSubmit(approvalId: string, values: Record<string, string>, userId?: string): Promise<boolean> {
-		return await this.agent.submitForm(approvalId, values, userId);
+		const submitted = await this.agent.submitForm(approvalId, values, userId);
+
+		if (submitted) this.track("eryn_form_submitted");
+
+		return submitted;
 	}
 
 	// --- Connections ---------------------------------------------------------
@@ -1953,8 +1981,6 @@ export class Server extends RpcObject {
 			throw botError("SendBlue needs an API key id, secret, and number.");
 		}
 		const connection = await this.hub().addImessageConnection(input);
-
-		this.track("imessage_connected");
 
 		return await this.requireConnectionView(connection.id);
 	}
@@ -2048,16 +2074,12 @@ export class Server extends RpcObject {
 		await registerGuild(this.env, guildId, this.serverId, connection.id);
 		// The socket may be idle with no guild to serve; this one needs it now.
 		this.ctx.waitUntil(fromObject(this.env).gateway().wake().catch(() => undefined));
-		this.track("discord_connected");
 	}
 
 	/** Remove a connection, its conversations, and any triggers that pointed at them. */
 	async removeConnection(id: string): Promise<void> {
 		if (id.startsWith("trg_")) {
-			const trigger = await this.store.plain(KEYS.trigger + id, McpTriggerSchema);
-
 			await this.removeTrigger(id);
-			this.track("connection_removed", { provider: trigger?.kind ?? "mcp" });
 
 			return;
 		}
@@ -2076,7 +2098,6 @@ export class Server extends RpcObject {
 		}
 
 		if (removed.guildId) await unregisterGuild(this.env, removed.guildId, this.serverId);
-		this.track("connection_removed", { provider: removed.kind });
 	}
 
 	private async requireConnectionView(id: string): Promise<ConnectionView> {
@@ -2176,7 +2197,6 @@ export class Server extends RpcObject {
 		const next: AccessPolicy = { ...policy, updatedAt: Date.now() };
 
 		await this.hub().setPolicy(next);
-		this.track("permission_changed", { roles: next.roles.length, default_role: next.defaultRoleId });
 
 		return next;
 	}
@@ -2213,7 +2233,6 @@ export class Server extends RpcObject {
 		const members = policy.members.filter((entry) => entry.userId !== user.id);
 
 		await this.hub().setPolicy({ ...policy, members: [...members, member], updatedAt: Date.now() });
-		this.track("member_added", { role: roleId });
 
 		return member;
 	}
@@ -2233,7 +2252,6 @@ export class Server extends RpcObject {
 		const members = policy.members.map((entry) => (entry.userId === userId ? { ...entry, roleId } : entry));
 
 		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
-		this.track("member_role_changed", { role: roleId });
 	}
 
 	/** Remove a member. The owner cannot be removed, because the server needs one. */
@@ -2247,7 +2265,6 @@ export class Server extends RpcObject {
 		if (members.length === policy.members.length) return;
 		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
 		await control(this.env).removeMembership(userId, this.serverId);
-		this.track("member_removed");
 	}
 }
 

@@ -35,16 +35,20 @@ export function experiments(data: ServerPageData & { readonly experiments: Exper
 }
 
 export const actions: ActionMap = {
-	"experiments/save": async ({ env, id, origin, user, fields }): Promise<Done> => {
+	"experiments/save": async ({ env, id, origin, user, fields, track }): Promise<Done> => {
 		if (!experimentAllowed(env, user.email)) throw botError("Experiments are not enabled for this account.");
+		const replyGate = field(fields, "replyGate") === "on";
+		const fastTools = field(fields, "fastTools") === "on";
+
 		await fromWorker(env, origin)
 			.server(id)
 			.configureExperiments(user.email, {
-				replyGateEnabled: field(fields, "replyGate") === "on",
+				replyGateEnabled: replyGate,
 				replyGateThreshold: threshold(fields, "replyGateThreshold"),
-				fastToolsEnabled: field(fields, "fastTools") === "on",
+				fastToolsEnabled: fastTools,
 				fastToolsThreshold: threshold(fields, "fastToolsThreshold"),
 			});
+		track("eryn_experiment_settings_updated", { reply_gate: replyGate, fast_tools: fastTools });
 
 		return { ok: "Experimental settings saved." };
 	},

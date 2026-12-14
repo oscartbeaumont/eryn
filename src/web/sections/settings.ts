@@ -91,22 +91,26 @@ export async function load({ target }: SectionScope): Promise<SectionData> {
 }
 
 export const actions: ActionMap = {
-	rename: async ({ env, id, origin, fields }) => {
+	rename: async ({ env, id, origin, fields, track }) => {
 		const timeZone = "timeZone" in fields ? field(fields, "timeZone") : undefined;
 
 		await fromWorker(env, origin).server(id).rename(field(fields, "name"), timeZone);
+		track("eryn_server_updated", { name_changed: true, timezone_changed: timeZone !== undefined });
 
 		return { ok: "Saved." };
 	},
-	reset: async ({ env, id, origin }) => {
-		await fromWorker(env, origin).server(id).reset();
+	reset: async ({ env, id, origin, track }) => {
+		const filesRemoved = await fromWorker(env, origin).server(id).reset();
+
+		track("eryn_files_reset", { files_removed: filesRemoved });
 
 		return { ok: "Files reset." };
 	},
-	delete: async ({ env, id, origin, fields, user, access }) => {
+	delete: async ({ env, id, origin, fields, user, access, track }) => {
 		if (!access.owner) throw botError("Only the owner can delete this server.");
 		await fromWorker(env, origin).server(id).destroy(field(fields, "confirm"));
 		await control(env).deleteServer(user.id, id);
+		track("eryn_server_deleted");
 
 		return { redirect: "/console" };
 	},
