@@ -742,7 +742,7 @@ export function ThreadLanding() {
 								<Label>Hosted</Label>
 								<h3 class="mt-3 text-[20px] font-semibold tracking-[-0.03em] text-balance">We run it for you</h3>
 								<p class="mt-2 mb-8 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
-									Nothing to install or maintain. Sign in with your email to start setup.
+									Sign in with your email and get going. Nothing to maintain or setup.
 								</p>
 							</div>
 							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
@@ -763,10 +763,9 @@ export function ThreadLanding() {
 									Run it on your own Cloudflare account
 								</h3>
 								<p class="mt-2 max-w-[46ch] text-[14px] leading-[1.65] text-muted">
-									The Deploy button copies the code to your GitHub and sets it up in your Cloudflare account. Your copy
-									runs separately from ours.
+									Deploy it into your own Cloudflare account. Requires more setup but gives you completely control over
+									your own data.
 								</p>
-								<p class={`mt-4 mb-8 ${TAG}`}>Workers · Durable Objects · D1 · R2</p>
 							</div>
 							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
 								<Action analytics="deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
