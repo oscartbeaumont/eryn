@@ -13,6 +13,7 @@ interface CaptureBody {
 	readonly distinct_id: string;
 	readonly properties: {
 		readonly $groups?: { readonly server?: string };
+		readonly $process_person_profile?: boolean;
 		readonly provider?: string;
 		readonly attachments?: number;
 		readonly missing?: string;
@@ -45,7 +46,7 @@ test("does nothing when POSTHOG_KEY is unset", async () => {
 
 		return new Response("{}", { status: 200 });
 	}, async () => {
-		await capture(env({}), "login_completed", {}, { userId: "usr_test" });
+		await capture(env({}), "eryn_login_completed", { method: "email", new_user: false }, { userId: "usr_test" });
 	});
 
 	assert.equal(calls, 0);
@@ -61,8 +62,8 @@ test("sends a coarse server-scoped event", async () => {
 	}, async () => {
 		await capture(
 			env({ POSTHOG_KEY: "phc_test" }),
-			"message_received",
-			{ provider: "discord", attachments: 2, missing: undefined },
+			"eryn_message_received",
+			{ provider: "discord", attachments: 2, addressed: true },
 			{ serverId: "srv_test" },
 		);
 	});
@@ -72,12 +73,60 @@ test("sends a coarse server-scoped event", async () => {
 	const sent = calls[0];
 
 	assert.ok(sent);
-	assert.equal(sent.event, "message_received");
+	assert.equal(sent.event, "eryn_message_received");
 	assert.equal(sent.distinct_id, "server:srv_test");
 	assert.deepEqual(sent.properties.$groups, { server: "srv_test" });
+	assert.equal(sent.properties.$process_person_profile, false);
 	assert.equal(sent.properties.provider, "discord");
 	assert.equal(sent.properties.attachments, 2);
 	assert.equal("missing" in sent.properties, false);
+});
+
+test("a user id is a person and the server is a group", async () => {
+	const calls: CaptureBody[] = [];
+
+	await withFetch(async (_input, init) => {
+		calls.push(JSON.parse(String(init?.body)) as CaptureBody);
+
+		return new Response("{}", { status: 200 });
+	}, async () => {
+		await capture(
+			env({ POSTHOG_KEY: "phc_test" }),
+			"eryn_server_created",
+			{},
+			{ userId: "usr_test", serverId: "srv_test" },
+		);
+	});
+
+	const sent = calls[0];
+
+	assert.ok(sent);
+	assert.equal(sent.distinct_id, "user:usr_test");
+	assert.deepEqual(sent.properties.$groups, { server: "srv_test" });
+	assert.equal(sent.properties.$process_person_profile, true);
+});
+
+test("a keyed pseudonym can stay anonymous", async () => {
+	const calls: CaptureBody[] = [];
+
+	await withFetch(async (_input, init) => {
+		calls.push(JSON.parse(String(init?.body)) as CaptureBody);
+
+		return new Response("{}", { status: 200 });
+	}, async () => {
+		await capture(
+			env({ POSTHOG_KEY: "phc_test" }),
+			"eryn_login_started",
+			{ existing_user: false, delivered: true },
+			{ userId: "pseudonym", identified: false },
+		);
+	});
+
+	const sent = calls[0];
+
+	assert.ok(sent);
+	assert.equal(sent.distinct_id, "user:pseudonym");
+	assert.equal(sent.properties.$process_person_profile, false);
 });
 
 test("a pseudonym cannot be read back as the address", async () => {
@@ -97,10 +146,14 @@ test("never throws when the request fails", async () => {
 	await withFetch(async () => {
 		throw new Error("offline");
 	}, async () => {
-		await assert.doesNotReject(capture(env({ POSTHOG_KEY: "phc_test" }), "login_completed", {}, { userId: "usr_test" }));
+		await assert.doesNotReject(
+			capture(env({ POSTHOG_KEY: "phc_test" }), "eryn_login_completed", { method: "email", new_user: false }, { userId: "usr_test" }),
+		);
 	});
 
 	await withFetch(async () => new Response("refused", { status: 500 }), async () => {
-		await assert.doesNotReject(capture(env({ POSTHOG_KEY: "phc_test" }), "login_completed", {}, { userId: "usr_test" }));
+		await assert.doesNotReject(
+			capture(env({ POSTHOG_KEY: "phc_test" }), "eryn_login_completed", { method: "email", new_user: false }, { userId: "usr_test" }),
+		);
 	});
 });

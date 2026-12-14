@@ -436,7 +436,7 @@ export class ServerAgent {
 			if (context?.name) approval.requesterName = context.name;
 			void capture(
 				this.deps.env,
-				"approval_requested",
+				"eryn_approval_requested",
 				{ tool: approval.action },
 				{ serverId: this.deps.serverId },
 			);
@@ -444,7 +444,7 @@ export class ServerAgent {
 
 			void capture(
 				this.deps.env,
-				"approval_answered",
+				"eryn_approval_answered",
 				{ tool: approval.action, decision },
 				{ serverId: this.deps.serverId },
 			);
@@ -474,7 +474,7 @@ export class ServerAgent {
 			};
 
 			if (context?.authorId) request.requesterId = context.authorId;
-			void capture(this.deps.env, "form_requested", {}, { serverId: this.deps.serverId });
+			void capture(this.deps.env, "eryn_form_requested", {}, { serverId: this.deps.serverId });
 			await this.approvals.form(request);
 		}
 	}

@@ -6,14 +6,20 @@
  * silence rather than a disabled client that still loads.
  *
  * Every event is addressed by a pseudonymous subject: a server id for anything
- * about one server, a user id for sign-in. Callers pass coarse values only.
- * Message text, prompts, replies, attachments, email addresses, phone numbers,
- * usernames, channel names, URLs, tokens, configuration text, tool arguments, and raw
- * Discord identifiers never leave the object.
+ * about one server, a user id for anything about one account. Account events
+ * create a PostHog person profile so an account can be followed across logins;
+ * server events stay anonymous and are grouped by server instead. Callers pass
+ * coarse values only. Message text, prompts, replies, attachments, email
+ * addresses, phone numbers, usernames, channel names, URLs, tokens,
+ * configuration text, tool arguments, and raw Discord identifiers never leave
+ * the object.
  */
 
 import { log, optional } from "./config.ts";
 import { describeError } from "./errors.ts";
+import type { AnalyticsEvent, AnalyticsProperties, AnalyticsValue } from "./analytics/events.ts";
+
+export type { AnalyticsEvent, AnalyticsProperties, AnalyticsValue } from "./analytics/events.ts";
 
 /** PostHog's US ingestion endpoint, matching the project the website uses. */
 const INGEST = "https://us.i.posthog.com/capture/";
@@ -21,14 +27,48 @@ const INGEST = "https://us.i.posthog.com/capture/";
 /** A capture must never hold a request open; PostHog is normally much faster. */
 const TIMEOUT_MS = 3_000;
 
-/** The value a property may carry: primitives only, so nothing can smuggle content out. */
-export type AnalyticsValue = string | number | boolean | undefined;
-
 /** Who an event is about. Server-scoped events should always name the server. */
 export interface CaptureSubject {
 	readonly serverId?: string;
 	/** An Eryn user id, or a keyed pseudonym for a user who has no account yet. */
 	readonly userId?: string;
+	/**
+	 * Whether PostHog should create or update a person profile for this subject.
+	 *
+	 * Defaults to true when a user id is present, so logins and account actions
+	 * can be followed per account. A keyed pseudonym for an email that has no
+	 * account yet should pass false: it is not a person.
+	 */
+	readonly identified?: boolean;
+}
+
+/**
+ * A function an action handler calls to record what it did.
+ *
+ * The subject is fixed by the caller, so every event from one console action
+ * is attributed to the same account and server.
+ */
+export type Track = <E extends AnalyticsEvent>(
+	event: E,
+	properties?: AnalyticsProperties<E>,
+) => void;
+
+/**
+ * Build a `Track` for one account and, when the action belongs to one, one
+ * server. The returned function never blocks and never throws: analytics must
+ * not fail a product action.
+ */
+export function createTracker(
+	ctx: ExecutionContext | undefined,
+	env: Env,
+	subject: CaptureSubject,
+): Track {
+	return (event, properties) => {
+		const work = capture(env, event, properties, subject);
+
+		if (ctx) ctx.waitUntil(work);
+		else void work;
+	};
 }
 
 /**
@@ -36,20 +76,20 @@ export interface CaptureSubject {
  *
  * Never rejects: an analytics failure must not fail a product action. Callers
  * with an `ExecutionContext` should hand the returned promise to
- * `ctx.waitUntil` so the send never delays the response.
+ * `ctx.waitUntil` so the send never delays the response, or use `createTracker`.
  */
-export async function capture(
+export async function capture<E extends AnalyticsEvent>(
 	env: Env,
-	event: string,
-	properties: Record<string, AnalyticsValue> = {},
+	event: E,
+	properties: AnalyticsProperties<E> = {} as AnalyticsProperties<E>,
 	subject: CaptureSubject = {},
 ): Promise<void> {
 	try {
 		const key = optional(env, "POSTHOG_KEY");
-		const distinctId = subject.serverId
-			? `server:${subject.serverId}`
-			: subject.userId
-				? `user:${subject.userId}`
+		const distinctId = subject.userId
+			? `user:${subject.userId}`
+			: subject.serverId
+				? `server:${subject.serverId}`
 				: undefined;
 
 		if (!key || !distinctId) return;
@@ -58,9 +98,9 @@ export async function capture(
 			clean(properties);
 
 		eventProperties.$lib = "eryn";
-		// Anonymous by design: the subject is pseudonymous and the events
-		// describe usage, not a person.
-		eventProperties.$process_person_profile = false;
+		// A user id is an account: let PostHog keep a person for it. A server is
+		// usage rather than a person, so those events stay anonymous.
+		eventProperties.$process_person_profile = subject.identified ?? subject.userId !== undefined;
 		eventProperties.$geoip_disable = true;
 
 		if (subject.serverId) eventProperties.$groups = { server: subject.serverId };
@@ -128,3 +168,8 @@ export async function pseudonym(env: Env, value: string): Promise<string | undef
 		return undefined;
 	}
 }
+
+/**
+ * The analytics helper has to be inert when it is switched off and invisible
+ * when a send fails: a product action must never depend on PostHog.
+ */

@@ -163,7 +163,7 @@ async function callTool(
 					: "The prompt was accepted. The agent is still working; call read_reply to fetch the answer.";
 
 			options.ctx.waitUntil(
-				capture(options.env, "mcp_trigger_called", { tool: name, success: true }, { serverId: options.serverId }),
+				capture(options.env, "eryn_mcp_trigger_called", { tool: name, success: true }, { serverId: options.serverId }),
 			);
 			const structured: ToolStructuredContent = {
 				status: result.status,
@@ -182,7 +182,7 @@ async function callTool(
 				.triggerRead(options.triggerId);
 
 			options.ctx.waitUntil(
-				capture(options.env, "mcp_trigger_called", { tool: name, success: true }, { serverId: options.serverId }),
+				capture(options.env, "eryn_mcp_trigger_called", { tool: name, success: true }, { serverId: options.serverId }),
 			);
 			const structured: ToolStructuredContent = {
 				status: result.status,
@@ -197,7 +197,7 @@ async function callTool(
 		throw new Error("Unknown tool: " + name);
 	} catch (error) {
 		options.ctx.waitUntil(
-			capture(options.env, "mcp_trigger_called", { tool: name, success: false }, { serverId: options.serverId }),
+			capture(options.env, "eryn_mcp_trigger_called", { tool: name, success: false }, { serverId: options.serverId }),
 		);
 
 		return toolResult(describeError(error), undefined, true);

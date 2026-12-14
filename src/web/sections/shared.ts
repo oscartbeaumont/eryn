@@ -3,6 +3,7 @@
  * that build a row or a badge, and the shapes actions and loaders use.
  */
 
+import type { Track } from "../../analytics.ts";
 import type { AccessPolicy } from "../../core/policy.ts";
 import type { PluginStatus } from "../../plugins/remote/index.ts";
 import type { PublicLink } from "../../core/schema.ts";
@@ -254,6 +255,8 @@ export interface ActionInput {
 	readonly access: ServerAccess;
 	readonly origin: string;
 	readonly fields: Record<string, string>;
+	/** Record what the action did for this account and server. Never blocks. */
+	readonly track: Track;
 }
 
 export type ActionHandler = (input: ActionInput) => Promise<Done>;

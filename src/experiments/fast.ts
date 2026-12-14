@@ -9,7 +9,7 @@
 
 import type { Schema } from "effect";
 
-import type { AnalyticsValue } from "../analytics.ts";
+import type { Track } from "../analytics.ts";
 import { log } from "../config.ts";
 import { classifyError, describeError } from "../errors.ts";
 import type { Mutable } from "../mutable.ts";
@@ -35,7 +35,7 @@ export interface FastPathDeps {
 	readonly store: FileStore;
 	/** Post a message back to the conversation. */
 	readonly reply: (text: string) => Promise<void>;
-	readonly track: (event: string, properties?: Record<string, AnalyticsValue>) => void;
+	readonly track: Track;
 }
 
 export interface FastAttempt {
@@ -294,7 +294,7 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 	const checked = validate(tool.name, result.args.values, message.text, input.now, timeZone);
 
 	if (!checked.ok) {
-		deps.track("fast_path_skipped", { tool: tool.name, reason: checked.reason });
+		deps.track("eryn_fast_path_skipped", { tool: tool.name, reason: checked.reason });
 		log("decide", "fast path declined " + tool.name + ": " + checked.detail);
 
 		return { status: "skipped", reason: checked.reason };
@@ -305,7 +305,7 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 	try {
 		confirmation = await execute(deps, checked.args, local.date, timeZone);
 	} catch (error) {
-		deps.track("fast_path_failed", { tool: tool.name, error_class: classifyError(error) });
+		deps.track("eryn_fast_path_failed", { tool: tool.name, error_class: classifyError(error) });
 		log("decide", "fast path could not run " + tool.name + ": " + describeError(error));
 
 		return { status: "skipped", reason: "execution_failed" };
@@ -319,13 +319,13 @@ export async function dispatchFast(deps: FastPathDeps, attempt: FastAttempt): Pr
 		log("decide", "fast path could not confirm " + tool.name + ": " + describeError(error));
 	}
 
-	deps.track("fast_path_handled", { tool: tool.name, confidence: result.route.confidence });
+	deps.track("eryn_fast_path_handled", { tool: tool.name, confidence: result.route.confidence });
 
 	return { status: "handled", tool: tool.name };
 }
 
 function skipped(deps: FastPathDeps, reason: string): FastOutcome {
-	deps.track("fast_path_skipped", { reason });
+	deps.track("eryn_fast_path_skipped", { reason });
 
 	return { status: "skipped", reason };
 }

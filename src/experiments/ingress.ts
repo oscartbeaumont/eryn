@@ -8,7 +8,7 @@
  * only when the agent should see it.
  */
 
-import type { AnalyticsValue } from "../analytics.ts";
+import type { Track } from "../analytics.ts";
 import { log } from "../config.ts";
 import type { InboundMessage } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
@@ -27,7 +27,7 @@ export interface ExperimentIngressDeps {
 	readonly storage: DurableObjectStorage;
 	readonly hub: () => Client<Hub>;
 	readonly prompt: (message: InboundMessage) => Promise<boolean>;
-	readonly track: (event: string, properties?: Record<string, AnalyticsValue>) => void;
+	readonly track: Track;
 }
 
 export type ExperimentIngressResult = "ignored" | "withheld" | "fast" | "prompted" | "published";
@@ -85,7 +85,7 @@ export async function inboundWithExperiments(
 		const bypass = mustDeliver({ text: message.text, history });
 
 		if (bypass) {
-			deps.track("message_gate_bypassed", { provider: message.provider, reason: bypass });
+			deps.track("eryn_message_gate_bypassed", { provider: message.provider, reason: bypass });
 		} else {
 			const decision = await shouldReply(
 				workersAi(deps.env),
@@ -103,7 +103,7 @@ export async function inboundWithExperiments(
 			);
 
 			if (!decision.reply) {
-				deps.track("message_withheld", {
+				deps.track("eryn_message_withheld", {
 					provider: message.provider,
 					probability: decision.probability ?? 0,
 					failed: decision.failed === true,

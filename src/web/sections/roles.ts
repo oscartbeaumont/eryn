@@ -91,7 +91,7 @@ export function yourRoleCard(data: ServerPageData): Markup {
 }
 
 export const actions: ActionMap = {
-	"access/roles/save": async ({ env, id, origin, fields, access }) => {
+	"access/roles/save": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const policy = await target.policy();
@@ -116,10 +116,11 @@ export const actions: ActionMap = {
 		);
 
 		await target.setPolicy({ ...policy, roles });
+		track("eryn_role_updated");
 
 		return { ok: "Role saved." };
 	},
-	"access/roles/add": async ({ env, id, origin, fields, access }) => {
+	"access/roles/add": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const policy = await target.policy();
@@ -134,10 +135,11 @@ export const actions: ActionMap = {
 		};
 
 		await target.setPolicy({ ...policy, roles: [...policy.roles, role] });
+		track("eryn_role_created");
 
 		return { ok: 'Role "' + name + '" added.' };
 	},
-	"access/roles/delete": async ({ env, id, origin, fields, access }) => {
+	"access/roles/delete": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const policy = await target.policy();
@@ -160,10 +162,11 @@ export const actions: ActionMap = {
 			);
 		}
 		await target.setPolicy({ ...policy, roles: policy.roles.filter((entry) => entry.id !== roleId) });
+		track("eryn_role_deleted");
 
 		return { ok: "Role deleted." };
 	},
-	"access/roles/move": async ({ env, id, origin, fields, access }) => {
+	"access/roles/move": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const policy = await target.policy();
@@ -187,10 +190,11 @@ export const actions: ActionMap = {
 		roles[index] = other;
 		roles[destination] = moved;
 		await target.setPolicy({ ...policy, roles });
+		track("eryn_role_moved", { direction });
 
 		return { ok: "Role moved " + direction + "." };
 	},
-	"access/conversation": async ({ env, id, origin, fields, access }) => {
+	"access/conversation": async ({ env, id, origin, fields, access, track }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const channelId = field(fields, "channelId").trim();
@@ -203,6 +207,7 @@ export const actions: ActionMap = {
 		if (rules.length) conversations[channelId] = rules;
 		else delete conversations[channelId];
 		await target.setPolicy({ ...policy, conversations });
+		track("eryn_conversation_rules_updated", { rules: rules.length });
 
 		return { ok: rules.length ? "Conversation rules saved." : "Conversation rules removed." };
 	},

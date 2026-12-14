@@ -760,6 +760,26 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
 | `ERYN_CLEF_MODEL`    | var     | Optional. Overrides the decision model, default `@cf/cloudflare/clef` |
 | `ERYN_CLAIRIC_MODEL` | var     | Optional. Overrides the extraction model, default `@cf/cloudflare/clairic` |
 
+## Analytics
+
+Analytics are off unless `POSTHOG_KEY` is set. The Worker sends them
+server-side; the landing page loads PostHog through this Worker's proxy.
+
+Every event is `<product>_<object>_<past tense verb>` in snake case, declared
+in `src/analytics/events.ts`. `eryn_*` is the product and `landing_*` is the
+marketing page. Add an event to that map before calling `capture`, so a typo or
+an inconsistent property fails at compile time.
+
+Account events use the account as PostHog's distinct id, so a login or account
+action is a person that can be followed per account. Server events use the
+server as the distinct id, stay anonymous, and carry `$groups.server`, so
+usage can be read per server without merging people. A console action records
+both: the account is the person and the server is the group.
+
+Message text, prompts, replies, attachments, email addresses, phone numbers,
+usernames, channel names, URLs, tokens, configuration text, tool arguments, and
+raw Discord identifiers are never sent.
+
 ## Development
 
 ```sh
