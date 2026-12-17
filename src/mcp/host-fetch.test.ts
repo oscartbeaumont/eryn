@@ -225,7 +225,18 @@ test("a notification is accepted with 202 and a batch answers each request", asy
 	);
 });
 
-test("a personal tool call without a linked user explains where to link", async () => {
+function callRequest(linkId: string): Request {
+	return rpc(PERSONAL_MCP_ORIGIN + "/" + linkId, {
+		jsonrpc: "2.0",
+		id: 1,
+		method: "tools/call",
+		params: { name: "list_issues", arguments: {}, _meta: { "ai.opencode/sessionID": "ses_1" } },
+	});
+}
+
+type CallBody = { result: { isError: boolean; content: Array<{ text: string }> } };
+
+test("a personal tool call from a speaker nobody can identify says so", async () => {
 	const personal = link({ id: "mcp_personal", scope: "personal" });
 	const hostFetch = createHostFetch({
 		links: async () => [personal],
@@ -236,19 +247,99 @@ test("a personal tool call without a linked user explains where to link", async 
 		fetch: async () => new Response("unused"),
 	});
 
-	const response = await hostFetch(
-		rpc(PERSONAL_MCP_ORIGIN + "/" + personal.id, {
-			jsonrpc: "2.0",
-			id: 1,
-			method: "tools/call",
-			params: { name: "list_issues", arguments: {}, _meta: { "ai.opencode/sessionID": "ses_1" } },
-		}),
-	);
-	const body: { result: { isError: boolean; content: Array<{ text: string }> } } = await response.json();
+	const body: CallBody = await (await hostFetch(callRequest(personal.id))).json();
 
 	assert.equal(body.result.isError, true);
 	assert.match(body.result.content[0]?.text ?? "", /Linear/);
-	assert.match(body.result.content[0]?.text ?? "", new RegExp(ORIGIN + "/console/account"));
+});
+
+test("a speaker with no account is asked to connect, and the call goes ahead once they have", async () => {
+	const personal = link({ id: "mcp_personal", scope: "personal", url: "https://upstream.example.com/mcp" });
+	const store = storeWith([personal]);
+	const calls: Array<{ method: string; authorization: string | null }> = [];
+	const requested: string[][] = [];
+	const hostFetch = createHostFetch({
+		links: async () => [personal],
+		store,
+		principalFor: async () => ({ name: "Ada", authorId: "42", identityKind: "discord", channel: "c1" }),
+		requestConnection: async (request) => {
+			requested.push([...request.subjects]);
+			// The person signs in while the call waits.
+			await store.putPersonal(credential(personal.id, { userId: "identity:discord:42", accessToken: "fresh" }));
+
+			return "connected";
+		},
+		origin: ORIGIN,
+		serverId: SERVER_ID,
+		fetch: upstreamStub(calls),
+	});
+
+	const body: CallBody = await (await hostFetch(callRequest(personal.id))).json();
+
+	assert.deepEqual(requested, [["identity:discord:42"]]);
+	assert.equal(body.result.isError, false);
+	assert.equal(calls.find((call) => call.method === "POST")?.authorization, "Bearer fresh");
+});
+
+test("a credential connected before the account existed moves onto the account", async () => {
+	const personal = link({ id: "mcp_personal", scope: "personal", url: "https://upstream.example.com/mcp" });
+	const store = storeWith([personal], [credential("mcp_personal", { userId: "identity:imessage:+15550104477" })]);
+	const calls: Array<{ method: string; authorization: string | null }> = [];
+	const hostFetch = createHostFetch({
+		links: async () => [personal],
+		store,
+		principalFor: async () => ({ userId: "usr_1", name: "Ada", authorId: "+15550104477", identityKind: "imessage" }),
+		requestConnection: async () => {
+			throw new Error("an existing credential must not ask again");
+		},
+		origin: ORIGIN,
+		serverId: SERVER_ID,
+		fetch: upstreamStub(calls),
+	});
+
+	const body: CallBody = await (await hostFetch(callRequest(personal.id))).json();
+
+	assert.equal(body.result.isError, false);
+	assert.equal((await store.personal(personal.id, "usr_1"))?.accessToken, "tok");
+	assert.equal(await store.personal(personal.id, "identity:imessage:+15550104477"), undefined);
+});
+
+test("a speaker who does not connect in time gets a message the agent can pass on", async () => {
+	const personal = link({ id: "mcp_personal", scope: "personal" });
+	const hostFetch = createHostFetch({
+		links: async () => [personal],
+		store: storeWith([personal]),
+		principalFor: async () => ({ name: "Ada", authorId: "42", identityKind: "discord" }),
+		requestConnection: async () => "timeout",
+		origin: ORIGIN,
+		serverId: SERVER_ID,
+		fetch: async () => new Response("unused"),
+	});
+
+	const body: CallBody = await (await hostFetch(callRequest(personal.id))).json();
+
+	assert.equal(body.result.isError, true);
+	assert.match(body.result.content[0]?.text ?? "", /Ada did not connect their Linear account in time/);
+});
+
+test("a trigger's turn cannot wait, so it points the owner at the console", async () => {
+	const personal = link({ id: "mcp_personal", scope: "personal" });
+	const hostFetch = createHostFetch({
+		links: async () => [personal],
+		store: storeWith([personal]),
+		principalFor: async () => ({ userId: "usr_1", name: "Nightly", authorId: "trigger:trg_1" }),
+		requestConnection: async () => "unavailable",
+		origin: ORIGIN,
+		serverId: SERVER_ID,
+		fetch: async () => new Response("unused"),
+	});
+
+	const body: CallBody = await (await hostFetch(callRequest(personal.id))).json();
+	const text = body.result.content[0]?.text ?? "";
+
+	assert.equal(body.result.isError, true);
+	assert.match(text, /trigger runs as its owner/);
+	assert.ok(text.includes(ORIGIN + "/console/servers/" + SERVER_ID + "/mcp/" + personal.id));
 });
 
 test("a personal tool call without a credential points at the server's page", async () => {

@@ -2,7 +2,7 @@
 
 import { capture, createTracker } from "../analytics.ts";
 import { log } from "../config.ts";
-import { DISCORD_CALLBACK_PATH, exchange, exchangeIdentity, readState } from "../discord/oauth.ts";
+import { DISCORD_CALLBACK_PATH, exchange, readState } from "../discord/oauth.ts";
 import { control } from "../control/index.ts";
 import { isTimeZone } from "../core/timezone.ts";
 import { describeError } from "../errors.ts";
@@ -50,6 +50,8 @@ import type {
 	ServerSectionOptions,
 } from "./sections/shared.ts";
 import { handleAccount } from "./account.ts";
+import { clearReturnCookie, handleIdentityLink, returnPath as linkReturnPath } from "./link.ts";
+import { IDENTITY_LINK_PATH } from "../mcp/paths.ts";
 import { serverPage } from "./server-page.ts";
 
 function redirect(location: string): Response {
@@ -135,6 +137,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	if (path === "/verify" && request.method === "POST") return await verifyCode(request, env, ctx);
 	if (path === "/logout" && request.method === "POST") return await logout(request, env, ctx);
 	if (path === DISCORD_CALLBACK_PATH && request.method === "GET") return await discordCallback(request, env, ctx);
+	if (path.startsWith(IDENTITY_LINK_PATH)) return await handleIdentityLink(request, env, ctx, path);
 
 	if ((path === "/console" || path === "/console/") && request.method === "GET") {
 		return await dashboard(request, env, ctx);
@@ -274,9 +277,12 @@ async function verifyCode(request: Request, env: Env, ctx: ExecutionContext): Pr
 			field(fields, "code"),
 			request.headers.get("user-agent") ?? undefined,
 		);
-		const headers = new Headers({ location: "/console" });
+		// Someone who opened a link from chat before signing in goes back to it.
+		const back = linkReturnPath(request);
+		const headers = new Headers({ location: back ?? "/console" });
 
 		headers.append("set-cookie", sessionCookie(session, new URL(request.url).protocol === "https:"));
+		if (back) headers.append("set-cookie", clearReturnCookie());
 
 		return new Response(null, { status: 303, headers });
 	} catch (error) {
@@ -457,10 +463,9 @@ async function serverSettings(
 /**
  * Discord's own screen sent the browser back.
  *
- * The signed state says which flow started: `identify` links the proven
- * Discord person to the console account, and `guild` binds the guild it added
- * as a connection. The guild flow also links the installer's Discord identity
- * when nobody has claimed it yet, so their messages resolve to their account.
+ * The signed state names the server the guild connection was started for. The
+ * flow also links the installer's Discord identity when nobody has claimed it
+ * yet, so their messages resolve to their account.
  */
 async function discordCallback(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	const url = new URL(request.url);
@@ -471,22 +476,6 @@ async function discordCallback(request: Request, env: Env, ctx: ExecutionContext
 	if (!state || state.userId !== user.id) return redirect("/console");
 
 	const code = url.searchParams.get("code");
-
-	if (state.purpose === "identify") {
-		if (!code) return redirect("/console/account?error=" + encodeURIComponent("Discord was not linked."));
-
-		try {
-			const identity = await exchangeIdentity(env, url.origin, code);
-
-			await control(env)
-				.linkIdentity(state.userId, "discord", identity.userId, identity.username);
-			createTracker(ctx, env, { userId: state.userId })("eryn_identity_linked", { kind: "discord" });
-
-			return redirect("/console/account?ok=" + encodeURIComponent("Discord linked."));
-		} catch (error) {
-			return redirect("/console/account?error=" + encodeURIComponent(describeError(error)));
-		}
-	}
 
 	// A guild connection is a server mutation, so only an admin may finish one.
 	if (!(await serverAccess(env, user.id, state.serverId)).admin) return redirect("/console");

@@ -55,6 +55,19 @@ export interface PublicTrigger extends Omit<McpTrigger, "secret"> {
 	/** The conversation's current display name, when it still exists. */
 	readonly channelName?: string;
 	readonly url: string;
+	/**
+	 * The server's personal MCP servers and whether the trigger's owner has
+	 * connected each one. A trigger runs as its owner and nobody can sign in
+	 * mid-run, so these are connected in the console beforehand.
+	 */
+	readonly personalAccounts: readonly PersonalAccountStatus[];
+}
+
+/** One personal MCP server and whether one person has connected it. */
+export interface PersonalAccountStatus {
+	readonly linkId: string;
+	readonly title: string;
+	readonly connected: boolean;
 }
 
 export interface TriggerPromptResult {

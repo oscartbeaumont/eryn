@@ -39,6 +39,8 @@ const COMMANDS = [
 			{ type: 1, name: "setup", description: "Open this server's settings" },
 			{ type: 1, name: "stop", description: "Stop the current run" },
 			{ type: 1, name: "compact", description: "Compact this conversation" },
+			{ type: 1, name: "connect", description: "Connect your accounts to this server's MCP servers" },
+			{ type: 1, name: "link", description: "Link your Discord account to your Eryn account" },
 			{
 				type: 1,
 				name: "command",

@@ -86,6 +86,8 @@ export interface BeginAuthorizationInput {
 	 * token this sign-in returns is stored as that user's credential.
 	 */
 	personal?: { readonly linkId: string; readonly userId: string };
+	/** The sign-in started from a link sent in chat. */
+	fromChat?: boolean;
 	url: string;
 	elicitation?: McpLink["elicitation"];
 	resourceMetadataUrl?: string;
@@ -181,6 +183,7 @@ export async function beginAuthorization(
 
 	if (input.ownerUserId) attempt.ownerUserId = input.ownerUserId;
 	if (input.personal) attempt.personal = input.personal;
+	if (input.fromChat) attempt.fromChat = true;
 
 	if (started.clientSecret) attempt.clientSecret = started.clientSecret;
 

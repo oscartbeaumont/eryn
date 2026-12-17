@@ -14,7 +14,10 @@ import type { Server } from "../server/do.ts";
 import { discordRest } from "./api.ts";
 import type { DiscordRest } from "./api.ts";
 import { DiscordAuthority } from "./authority.ts";
+import { buttonRow, linkButton } from "./components.ts";
 import type { DiscordModal } from "./components.ts";
+import { CONNECT_ACTION, IDENTITY_LINK_PATH } from "../mcp/paths.ts";
+import { control } from "../control/index.ts";
 import { guildBinding } from "./guilds.ts";
 import type { DiscordInteraction } from "./socket.ts";
 
@@ -81,8 +84,12 @@ class Interactions {
 		const guildId = interaction.guild_id;
 		const name = interaction.data?.name;
 
-		if (name !== "eryn" || !guildId) return;
+		if (name !== "eryn") return;
 		const sub = interaction.data?.options?.[0]?.name ?? "help";
+
+		// Linking is about the person, not this guild, so it works anywhere.
+		if (sub === "link") return await this.link(interaction);
+		if (!guildId) return;
 		const serverId = await this.serverFor(guildId);
 		const origin = this.context.origin;
 
@@ -140,6 +147,8 @@ class Interactions {
 			return await this.reply(interaction, text);
 		}
 
+		if (sub === "connect") return await this.connectMenu(interaction, serverId);
+
 		if (sub === "policy" || sub === "reset") {
 			const target = serverId && origin ? origin + "/console/servers/" + serverId : "(Open the Eryn site.)";
 
@@ -164,6 +173,7 @@ class Interactions {
 		const customId = interaction.data?.custom_id ?? "";
 
 		if (customId.startsWith("form:")) return await this.formButton(interaction, customId.slice("form:".length));
+		if (customId.startsWith(CONNECT_ACTION)) return await this.connectButton(interaction, customId.slice(CONNECT_ACTION.length));
 
 		const prefix = "approval:";
 
@@ -179,6 +189,105 @@ class Interactions {
 
 		await this.context.server(serverId).approval(id, decision, userId);
 		await this.rest.interactionDeferUpdate(interaction.id, interaction.token);
+	}
+
+/**
+	 * A Connect button under Eryn's request for a personal account.
+	 *
+	 * The answer is ephemeral and the link is made for whoever pressed, so the
+	 * one link that can attach an account to a person is only ever seen by
+	 * that person.
+	 */
+	private async connectButton(interaction: DiscordInteraction, linkId: string): Promise<void> {
+		const serverId = await this.serverFor(interaction.guild_id);
+		const userId = interaction.member?.user?.id ?? interaction.user?.id;
+
+		if (!serverId || !userId || !linkId) return await this.reply(interaction, "This button is no longer connected.");
+
+		const target = await this.context
+			.server(serverId)
+			.connectForDiscordUser(linkId, userId)
+			.catch(() => undefined);
+
+		if (!target) return await this.reply(interaction, "That MCP server is no longer available here.");
+
+		const text = target.connected
+			? "Your " + target.title + " account is already connected. Sign in again only if you want to switch accounts."
+			: "Sign in to " + target.title + " to connect your account. This link is only for you and works for 15 minutes.";
+
+		await this.rest.interactionReply(interaction.id, interaction.token, text, {
+			components: [buttonRow([linkButton((target.connected ? "Reconnect " : "Connect ") + target.title, target.url)])],
+		});
+	}
+
+/**
+	 * `/eryn link`: link the caller's Discord account to their Eryn account.
+	 *
+	 * Discord has proved who ran the command, so the answer is a one-time link
+	 * that finishes in the browser. It is ephemeral, so nobody else can use it.
+	 */
+	private async link(interaction: DiscordInteraction): Promise<void> {
+		const person = interaction.member?.user ?? interaction.user;
+
+		if (!person?.id) return await this.reply(interaction, "Eryn could not tell who ran that.");
+
+		const origin = this.context.origin;
+		const claim = await control(this.env)
+			.startIdentityClaim("discord", person.id, person.global_name ?? person.username)
+			.catch(() => undefined);
+
+		if (!claim || !origin) return await this.reply(interaction, "Eryn could not start linking right now. Try again in a minute.");
+
+		if (claim.status === "linked") {
+			return await this.reply(
+				interaction,
+				"Your Discord account is already linked to an Eryn account. Unlink it from that account's page first to move it.",
+			);
+		}
+
+		await this.rest.interactionReply(
+			interaction.id,
+			interaction.token,
+			"Open this link to link your Discord account to your Eryn account. It is only for you, works once, and expires in 15 minutes.",
+			{ components: [buttonRow([linkButton("Link my account", origin + IDENTITY_LINK_PATH + claim.token)])] },
+		);
+	}
+
+	/** `/eryn connect`: the personal MCP servers here, each with a link for the caller. */
+	private async connectMenu(interaction: DiscordInteraction, serverId: string | undefined): Promise<void> {
+		const userId = interaction.member?.user?.id ?? interaction.user?.id;
+
+		if (!serverId || !userId) return await this.reply(interaction, "Connect this Discord server to Eryn first.");
+
+		const targets = await this.context
+			.server(serverId)
+			.connectMenuForDiscordUser(userId)
+			.catch(() => []);
+
+		if (targets.length === 0) return await this.reply(interaction, "This server has no personal MCP servers to connect.");
+
+		// Discord allows five rows of five buttons on one message.
+		const shown = targets.slice(0, 25);
+		const rows = [];
+
+		for (let index = 0; index < shown.length; index += 5) {
+			rows.push(
+				buttonRow(
+					shown
+						.slice(index, index + 5)
+						.map((target) => linkButton((target.connected ? "✓ " : "Connect ") + target.title, target.url)),
+				),
+			);
+		}
+
+		const lines = shown.map((target) => (target.connected ? "✓ " : "• ") + target.title + (target.connected ? " (connected)" : ""));
+
+		await this.rest.interactionReply(
+			interaction.id,
+			interaction.token,
+			"Your accounts on this server. These links are only for you and work for 15 minutes.\n" + lines.join("\n"),
+			{ components: rows },
+		);
 	}
 
 	/** The "Fill form" button opens a Discord modal. */

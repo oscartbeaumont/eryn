@@ -86,20 +86,6 @@ export async function authorizeUrl(env: Env, origin: string, serverId: string, u
 	return "https://discord.com/oauth2/authorize?" + params.toString();
 }
 
-/** The Discord screen that only proves which person is signed in. */
-export async function identifyUrl(env: Env, origin: string, userId: string): Promise<string> {
-	const state = await signState({ purpose: "identify", userId, expiresAt: Date.now() + STATE_TTL_MS }, secrets(env).session);
-	const params = new URLSearchParams({
-		client_id: await applicationId(env),
-		scope: "identify",
-		response_type: "code",
-		redirect_uri: origin + DISCORD_CALLBACK_PATH,
-		state,
-	});
-
-	return "https://discord.com/oauth2/authorize?" + params.toString();
-}
-
 /** The start a returning browser belongs to. */
 export async function readState(env: Env, state: string | null): Promise<OAuthState | undefined> {
 	return await readSignedState(state, secrets(env).session);
@@ -159,16 +145,4 @@ export async function exchange(env: Env, origin: string, code: string): Promise<
 	const user = await identity(token.accessToken);
 
 	return { guildId: token.guild.id, guildName: token.guild.name, userId: user.id, username: user.username };
-}
-
-/** Exchange the code for the Discord person it proves, without touching any guild. */
-export async function exchangeIdentity(
-	env: Env,
-	origin: string,
-	code: string,
-): Promise<{ userId: string; username?: string }> {
-	const token = await tokens(env, origin, code);
-	const user = await identity(token.accessToken);
-
-	return { userId: user.id, username: user.username };
 }

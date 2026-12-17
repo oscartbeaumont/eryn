@@ -75,8 +75,13 @@ export const KEYS = {
 	trigger: "trigger:",
 	/** A sign-in with an external MCP server, sealed. */
 	mcpAuth: "mcp:auth:",
-	/** One console user's credential for a personal MCP link, sealed: `<linkId>:<userId>`. */
+	/**
+	 * One person's credential for a personal MCP link, sealed: `<linkId>:<subject>`.
+	 * The subject is a console user id or a messaging identity (`identity:<kind>:<id>`).
+	 */
 	mcpPersonal: "mcp:personal:",
+	/** A link sent in chat to connect one person's account to a personal MCP link, plain. */
+	mcpConnect: "mcp:connect:",
 	/** One resolved config plugin, plain, keyed by the spec as written. */
 	pluginLock: "plugin:lock:",
 	/** A conversation's binding, in Hub. */

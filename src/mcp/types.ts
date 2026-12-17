@@ -29,6 +29,8 @@ export const PendingMcpAuthSchema = Schema.Struct({
 	 * onto the link.
 	 */
 	personal: Schema.optional(Schema.Struct({ linkId: Schema.String, userId: Schema.String })),
+	/** The sign-in started from a link sent in chat, so it finishes back there. */
+	fromChat: Schema.optional(Schema.Boolean),
 	elicitation: Schema.optional(Schema.Literals(["off", "chat", "browser", "agent"])),
 	state: Schema.String,
 	authorizationUrl: Schema.optional(Schema.String),

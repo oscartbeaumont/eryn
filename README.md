@@ -49,7 +49,7 @@ One D1 database and four Durable Objects, each with one job:
 
 | Store      | Owns                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------- |
-| D1         | Users, email login codes, browser sessions, linked identities, the server registry, Discord guild bindings, machine pairing codes |
+| D1         | Users, email login codes, browser sessions, linked identities and pending identity links, the server registry, Discord guild bindings, machine pairing codes |
 | `Server`   | One Eryn server: settings, inference, MCP links, config, files, the embedded OpenCode host |
 | `Hub`      | Messaging connections, the access policy, conversation bindings, the event log, every surface action |
 | `Gateway`  | The singleton Discord gateway socket                                                     |
@@ -132,8 +132,10 @@ is in, and only ever shows channels and roles for the bound guild.
 A Discord guild connection is shared: the server's Access policy decides who may
 talk to it.
 
-`/eryn setup` answers with a link to the web app. Everything else is configured
-there.
+`/eryn setup` answers with a link to the web app. `/eryn connect` privately
+lists the server's personal MCP servers with sign-in links for whoever ran it,
+and `/eryn link` links your Discord account to your Eryn account. Everything
+else is configured in the web app.
 
 ### iMessage
 
@@ -322,16 +324,19 @@ server owner is always an admin.
 Console users sign in by email. A six-digit code is sent, with no password. A
 first login creates the account.
 
-An account can link messaging identities:
+An account can link messaging identities. Linking always starts from the
+identity itself, because the surface has already proved who is speaking there:
 
-- **Discord**: **Connect Discord** on the account page runs Discord OAuth with
-  the `identify` scope only, so Eryn learns which Discord user you are without
-  asking for any bot permissions. Connecting a guild through the bot flow also
-  proves the installer's Discord identity, and Eryn links it if it is unclaimed.
-- **iMessage**: enter the number on the account page and Eryn shows a short code.
-  Text `link <code>` to any Eryn iMessage number from that phone. The Server
-  consumes the message, links the number, and replies. The code is hashed,
-  expires in fifteen minutes, and allows five attempts.
+- **Discord**: run `/eryn link`. Eryn replies with an ephemeral button only you
+  can see. Adding the bot to a guild also links the installer's Discord account
+  when nobody has claimed it yet.
+- **iMessage**: text `link` to any Eryn number. Eryn texts back a link.
+
+The link (`/link/<token>`) works once and expires after fifteen minutes; only
+its hash is stored. Opening it while signed in to the console asks you to
+confirm whose account the identity joins. If you are not signed in, you sign in
+first and come back to it. The account page lists linked identities and can
+unlink them, but nothing is linked from there.
 
 An identity belongs to one account. Linking one that is already someone else's
 is refused, so two people cannot speak as each other.
@@ -376,9 +381,41 @@ way out. A personal link appears with the URL
 itself: it replies to `initialize`, `ping`, and `tools/list` from the link's
 cached tools, and for `tools/call` it reads the OpenCode session id the host
 sends in the call's `_meta`, resolves the session's principal, loads that
-console user's credential, and forwards the call upstream. If there is no linked
-user or no credential, the tool result explains where to fix it. No secret ever
-enters a config document.
+person's credential, and forwards the call upstream. No secret ever enters a
+config document.
+
+### Connecting from the conversation
+
+Nobody has to visit the console to use a personal MCP server. When a call finds
+no credential for the speaker, the proxy holds the call open and Eryn asks the
+speaker where they are:
+
+- **Discord**: Eryn posts a message with a **Connect** button. Pressing it gets
+  an ephemeral reply with a sign-in link that only the presser sees, made for
+  whoever pressed, so pressing someone else's button only ever connects your
+  own account. `/eryn connect` lists every personal server with the same
+  private links.
+- **iMessage**: Eryn texts the link to the speaker's own number. In a group it
+  also posts a short note saying it has.
+
+The link (`/connect/<server>/<token>`) is valid for fifteen minutes and needs no
+Eryn login. An OAuth server goes straight to its sign-in, and one that takes a
+key shows a small form. When the credential is stored, the waiting call goes
+ahead and the turn carries on by itself, so nobody has to ask again. If nobody
+connects within ten minutes, or the run is stopped, the agent is told so and can
+say so.
+
+A person with no console account still gets an account of their own: the
+credential is stored under their messaging identity
+(`identity:<kind>:<id>`). If they later link that identity to a console
+account, the next call finds the credential through the identity and moves it
+onto the account.
+
+Webhooks and MCP triggers cannot wait for a sign-in, because nobody is in the
+conversation to press anything. They run as the console user who created them,
+so that person connects their personal servers in the console beforehand. A
+trigger's page lists which ones are connected, and a call that finds no
+credential says where to connect it.
 
 ## Plugins
 

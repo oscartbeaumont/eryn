@@ -198,7 +198,7 @@ function scopeChoice(data: ServerPageData): Markup {
 }
 
 function identityHint(): Markup {
-	return h`<p class="hint">People are recognised through the identities linked to their accounts. Link yours at <a href="/console/account">your account</a>.</p>`;
+	return h`<p class="hint">People are recognised through the identities linked to their accounts. To link your number, text <code>link</code> to it once it is connected.</p>`;
 }
 
 function connectionNew(data: ServerPageData): Markup {
@@ -251,7 +251,7 @@ function accessCard(data: ServerPageData, connection: ConnectionView, owner: str
 	if (connection.kind === "imessage") {
 		const who = connection.scope === "personal"
 			? h`<p class="hint">Only the numbers linked to ${owner} reach this number.</p>`
-			: h`<p class="hint">Members reach this number from the numbers linked on their <a href="/console/account">Account page</a>; anyone else gets ${defaultRoleName(data)} (<a href="${serverHref(data.id, "permissions")}">Permissions</a>).</p>`;
+			: h`<p class="hint">Members reach this number from numbers they have linked by texting <code>link</code> to it; anyone else gets ${defaultRoleName(data)} (<a href="${serverHref(data.id, "permissions")}">Permissions</a>).</p>`;
 
 		body = h`<div class="stack-sm">${who}${scopeSettings(data, connection, owner)}</div>`;
 	} else {
@@ -393,6 +393,45 @@ function imessageSettings(data: ServerPageData, connection: ConnectionView, edit
 	});
 }
 
+/**
+ * The personal MCP servers a trigger's turns can use.
+ *
+ * In a conversation, Eryn asks someone to connect an account when a tool
+ * needs it and waits. A webhook or an MCP trigger is one request with nobody
+ * there to press a button, so it runs as its owner, and the owner connects
+ * their accounts here before the trigger needs them.
+ */
+function triggerAccountsCard(data: ServerPageData, connection: ConnectionView, owner: string): Markup {
+	const accounts = connection.trigger?.personalAccounts ?? [];
+
+	if (accounts.length === 0) return h``;
+	const mine = connection.trigger?.ownerUserId === data.viewer.userId;
+	const rows = accounts.map((account) => {
+		const href = base(data) + "/mcp/" + encodeURIComponent(publicId(account.linkId));
+		const action = account.connected
+			? badge("Connected", "success")
+			: mine
+				? h`<a class="btn btn-outline btn-sm" href="${href}">${icon("link")} Connect</a>`
+				: badge("Not connected", "warning");
+
+		return h`<div class="row"><div class="row-main"><div class="row-title"><span class="truncate">${account.title}</span></div></div><div class="row-actions">${action}</div></div>`;
+	});
+	const who = mine ? "your" : owner + "'s";
+
+	return panel({
+		title: "Personal MCP servers",
+		description:
+			"This " +
+			(connection.kind === "webhook" ? "webhook" : "MCP trigger") +
+			" runs as " +
+			owner +
+			", so personal MCP servers use " +
+			who +
+			" accounts. Nobody is there to sign in during a request, so connect them here first.",
+		body: h`<div class="rows">${rows}</div>`,
+	});
+}
+
 /** A trigger's settings: its name, its target, and the URL that reaches it. */
 function triggerSettings(data: ServerPageData, connection: ConnectionView, editable: boolean, owner: string): Markup {
 	const trigger = connection.trigger;
@@ -474,7 +513,7 @@ function connectionDetail(data: ServerPageData): Markup {
 				? h`<a class="btn btn-outline btn-sm" href="https://discord.com/channels/${guildId}" target="_blank" rel="noreferrer">${icon("external")} Open Discord</a>`
 				: undefined,
 		},
-		h`${access}${conversationsCard(data, connection, returnTo)}${settings}${remove}`,
+		h`${access}${conversationsCard(data, connection, returnTo)}${settings}${connection.trigger ? triggerAccountsCard(data, connection, owner) : ""}${remove}`,
 	);
 }
 

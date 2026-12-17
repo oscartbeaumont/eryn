@@ -9,10 +9,11 @@
  */
 
 import { capture, pseudonym } from "../analytics.ts";
-import { codeHash, identityCodeHash, normaliseEmail, numericCode } from "../auth/crypto.ts";
+import { claimHash, codeHash, normaliseEmail, numericCode } from "../auth/crypto.ts";
 import { mailer } from "../auth/email.ts";
 import { log, sessionSecret } from "../config.ts";
-import { normaliseIdentity, normaliseNumber, sameNumber } from "../core/identity.ts";
+import { normaliseIdentity } from "../core/identity.ts";
+import { randomToken } from "../crypto.ts";
 import type { Identity, IdentityKind, ServerRef, User } from "../core/schema.ts";
 import { newId } from "../core/ids.ts";
 import { database } from "../db/index.ts";
@@ -33,11 +34,16 @@ const CODE_WINDOW_MS = 60 * 1000;
 
 const CODE_MAX_SENDS = 3;
 
-/** How long a texted identity link code stays usable. */
-const IDENTITY_CODE_TTL_MS = 15 * 60 * 1000;
+/** A messaging identity waiting for someone to confirm it is theirs. */
+export interface IdentityClaim {
+	readonly kind: IdentityKind;
+	readonly externalId: string;
+	/** A Discord username, for the confirmation page. */
+	readonly label?: string;
+}
 
-/** Enough for a typo, not enough to guess six digits. */
-const IDENTITY_MAX_ATTEMPTS = 5;
+/** How long a link someone asked for in chat can link their identity. */
+const IDENTITY_CLAIM_TTL_MS = 15 * 60 * 1000;
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -446,81 +452,70 @@ export function control(env: Env, background: Background = (work) => void work.c
 		userForIdentity: guard("userForIdentity", userForIdentity),
 
 		/**
-		 * Start proving an iMessage number.
+		 * Start linking a messaging identity, from the identity itself.
 		 *
-		 * The code is shown in the console and texted back from the number. Only
-		 * its hash is stored, so neither storage nor a log line can be replayed.
+		 * The person asks in Discord or iMessage, so the surface has already
+		 * proved who they are there. Eryn answers with a one-time link, privately,
+		 * and opening it while signed in to the console finishes the link. Only
+		 * the token's hash is stored, and asking again replaces the last one.
 		 */
-		startImessageLink: guard("startImessageLink", async (userId: string, number: string): Promise<{ code: string; expiresAt: number }> => {
-			const normalised = normaliseNumber(number);
+		startIdentityClaim: guard(
+			"startIdentityClaim",
+			async (
+				kind: IdentityKind,
+				externalId: string,
+				label?: string,
+			): Promise<{ status: "linked" } | { status: "pending"; token: string; expiresAt: number }> => {
+				const normalised = normaliseIdentity(kind, externalId);
 
-			if (normalised === undefined) throw botError("Enter a valid phone number.");
-			if (!(await user(userId))) throw botError("Sign in again to link a number.");
-			const owner = await userForIdentity("imessage", normalised);
+				if (normalised === undefined) throw botError("That identity cannot be linked.");
+				if ((await userForIdentity(kind, normalised)) !== undefined) return { status: "linked" };
 
-			if (owner === userId) throw botError("That number is already linked to your account.");
-			if (owner !== undefined) throw botError("That number is already linked to another account.");
+				const now = Date.now();
+				const token = randomToken(24);
+				const expiresAt = now + IDENTITY_CLAIM_TTL_MS;
+				const database = await db();
 
-			const now = Date.now();
-			const code = numericCode();
-			const expiresAt = now + IDENTITY_CODE_TTL_MS;
+				await database.batch([
+					database.prepare("DELETE FROM identity_claim WHERE kind = ? AND external_id = ?").bind(kind, normalised),
+					database
+						.prepare(
+							"INSERT INTO identity_claim (hash, kind, external_id, label, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+						)
+						.bind(await claimHash(token, secret()), kind, normalised, cleanLabel(label) ?? null, expiresAt, now),
+				]);
 
-			await (await db())
-				.prepare(
-					`INSERT INTO identity_link (number, user_id, hash, expires_at, attempts, created_at) VALUES (?1, ?2, ?3, ?4, 0, ?5)
-					 ON CONFLICT (number) DO UPDATE SET user_id = ?2, hash = ?3, expires_at = ?4, attempts = 0, created_at = ?5`,
-				)
-				.bind(normalised, userId, await identityCodeHash(normalised, code, secret()), expiresAt, now)
-				.run();
+				return { status: "pending", token, expiresAt };
+			},
+		),
 
-			return { code, expiresAt };
+		/** The identity a link would claim, while it is still valid. */
+		identityClaim: guard("identityClaim", async (token: string): Promise<IdentityClaim | undefined> => {
+			if (!token) return undefined;
+			const row = await (await db())
+				.prepare("SELECT kind, external_id, label FROM identity_claim WHERE hash = ? AND expires_at >= ?")
+				.bind(await claimHash(token, secret()), Date.now())
+				.first<{ kind: IdentityKind; external_id: string; label: string | null }>();
+
+			if (!row) return undefined;
+			const claim: Mutable<IdentityClaim> = { kind: row.kind, externalId: row.external_id };
+
+			if (row.label !== null) claim.label = row.label;
+
+			return claim;
 		}),
 
-		/** Called when "link <code>" arrives from a number, and consumes the pending code. */
-		confirmImessageLink: guard("confirmImessageLink", async (number: string, code: string): Promise<{ linked: boolean; userId?: string }> => {
-			const normalised = normaliseNumber(number);
+		/** Use a link: the identity becomes the signed-in user's. A link works once. */
+		claimIdentity: guard("claimIdentity", async (token: string, userId: string): Promise<Identity> => {
+			if (!(await user(userId))) throw botError("Sign in again to link this account.");
+			const row = await (await db())
+				.prepare("DELETE FROM identity_claim WHERE hash = ? AND expires_at >= ? RETURNING kind, external_id, label")
+				.bind(await claimHash(token, secret()), Date.now())
+				.first<{ kind: IdentityKind; external_id: string; label: string | null }>();
 
-			if (normalised === undefined) return { linked: false };
-			const database = await db();
-			const now = Date.now();
-			// Someone may type a number without its country code while SendBlue
-			// reports the full one, so fall back to comparing the digits present.
-			const { results } = await database
-				.prepare("SELECT number FROM identity_link WHERE expires_at >= ? AND attempts < ?")
-				.bind(now, IDENTITY_MAX_ATTEMPTS)
-				.all<{ number: string }>();
-			const match = results.find((row) => row.number === normalised) ?? results.find((row) => sameNumber(row.number, normalised));
+			if (!row) throw botError("This link has expired or was already used. Ask Eryn for a new one.");
 
-			if (!match) return { linked: false };
-			const pending = await database
-				.prepare(
-					"UPDATE identity_link SET attempts = attempts + 1 WHERE number = ? AND attempts < ? AND expires_at >= ? RETURNING user_id, hash",
-				)
-				.bind(match.number, IDENTITY_MAX_ATTEMPTS, now)
-				.first<{ user_id: string; hash: string }>();
-
-			if (!pending) return { linked: false };
-			const hash = await identityCodeHash(match.number, code.trim(), secret());
-
-			if (!sameHash(hash, pending.hash)) return { linked: false };
-			const consumed = await database
-				.prepare("DELETE FROM identity_link WHERE number = ? AND hash = ? RETURNING number")
-				.bind(match.number, pending.hash)
-				.first();
-
-			if (!consumed) return { linked: false };
-
-			try {
-				await linkIdentity(pending.user_id, "imessage", match.number);
-			} catch (error) {
-				// Another account may have linked the number while the code was
-				// pending. A message arriving with a stale code is not an error.
-				if (error instanceof BotError) return { linked: false };
-
-				throw error;
-			}
-
-			return { linked: true, userId: pending.user_id };
+			return await linkIdentity(userId, row.kind, row.external_id, row.label ?? undefined);
 		}),
 
 		/** Record that a user belongs to a server, so the console lists it for them. */

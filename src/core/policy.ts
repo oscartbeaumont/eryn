@@ -20,6 +20,8 @@
 import { PermissionPolicy } from "@opencode/core/permission/policy";
 import { Schema } from "effect";
 
+import { IdentityKindSchema } from "./schema.ts";
+
 // --- Rules -------------------------------------------------------------------
 
 export const EffectSchema = Schema.Literals(["allow", "ask", "deny"]);
@@ -106,8 +108,13 @@ export const PrincipalSchema = Schema.Struct({
 	/** The surface identity: a Discord user id, an E.164 number, or `trigger:<id>`. */
 	authorId: Schema.String,
 	name: Schema.String,
-	/** The console user this identity is linked to, when it is. Personal MCP servers need one. */
+	/** The console user this identity is linked to, when it is. */
 	userId: Schema.optional(Schema.String),
+	/**
+	 * The surface `authorId` belongs to. A speaker with no console user can
+	 * still connect personal MCP accounts under this identity.
+	 */
+	identityKind: Schema.optional(IdentityKindSchema),
 	roleId: Schema.String,
 	rules: RulesSchema,
 	updatedAt: Schema.Finite,

@@ -822,6 +822,21 @@ export class Hub extends RpcObject {
 		await provider.send({ channel: to, text });
 	}
 
+	/**
+	 * Send a plain text to one person on the connection a conversation uses.
+	 *
+	 * In a group this reaches them alone, so it is how a private link is
+	 * delivered on a surface without private replies.
+	 */
+	async sendToPerson(channel: string, to: string, text: string): Promise<void> {
+		const binding = await this.binding(channel);
+
+		if (!binding) throw botError("That conversation is not attached.");
+		const provider = await this.providerForBinding(binding);
+
+		await provider.send({ channel: to, text });
+	}
+
 	// --- Inbound --------------------------------------------------------------
 
 	/**
@@ -922,6 +937,7 @@ export class Hub extends RpcObject {
 			authorId: received.author.id,
 			name: received.author.name,
 			userId,
+			identityKind: connection.kind,
 			roleId: role.id,
 			rules,
 			updatedAt: Date.now(),

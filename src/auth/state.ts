@@ -14,23 +14,16 @@ import { sign, verify } from "../crypto.ts";
 /**
  * Why a Discord sign-in started.
  *
- * A guild connection adds the bot and names the server it was started for. An
- * identity link only proves which Discord user signed in, so it carries no
- * server.
+ * The only Discord sign-in Eryn starts is a guild connection, which adds the
+ * bot and names the server it was started for. People link their own Discord
+ * account from Discord with `/eryn link`, which needs no OAuth at all.
  */
-export const OAuthStateSchema = Schema.Union([
-	Schema.Struct({
-		purpose: Schema.Literal("guild"),
-		serverId: Schema.String,
-		userId: Schema.String,
-		expiresAt: Schema.Finite,
-	}),
-	Schema.Struct({
-		purpose: Schema.Literal("identify"),
-		userId: Schema.String,
-		expiresAt: Schema.Finite,
-	}),
-]);
+export const OAuthStateSchema = Schema.Struct({
+	purpose: Schema.Literal("guild"),
+	serverId: Schema.String,
+	userId: Schema.String,
+	expiresAt: Schema.Finite,
+});
 
 export type OAuthState = typeof OAuthStateSchema.Type;
 

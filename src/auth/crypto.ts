@@ -34,9 +34,9 @@ export async function codeHash(email: string, code: string, secret: string): Pro
 	return await hmac(secret, `${normaliseEmail(email)}:${code}`);
 }
 
-/** Hash an identity link code with its number, so a code texted from one number cannot prove another. */
-export async function identityCodeHash(number: string, code: string, secret: string): Promise<string> {
-	return await hmac(secret, `${number}:${code}`);
+/** Hash an identity link token, so the stored row cannot be used as the link. */
+export async function claimHash(token: string, secret: string): Promise<string> {
+	return await hmac(secret, `identity-claim:${token}`);
 }
 
 /** A six-digit numeric code, generated from a uniform random integer. */

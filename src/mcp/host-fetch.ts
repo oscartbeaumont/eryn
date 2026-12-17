@@ -21,6 +21,8 @@ import { linkHeaders, personalHeaders } from "./credentials.ts";
 import { applyElicitation } from "./elicitation.ts";
 import { refreshLink, refreshPersonal } from "./links.ts";
 import type { LinkStore } from "./links.ts";
+import { speakerSubjects } from "./subject.ts";
+import type { SubjectSource } from "./subject.ts";
 
 /** The origin personal links are configured with; this fetch answers for it. */
 export const PERSONAL_MCP_ORIGIN = "https://personal.mcp.eryn.internal";
@@ -65,14 +67,45 @@ export function mcpConfigEntry(link: McpLink): McpConfigEntry {
 	};
 }
 
+/** The speaker behind a session's turn, as a personal call sees them. */
+export interface TurnPrincipal extends SubjectSource {
+	readonly name: string;
+	readonly channel?: string;
+}
+
+/**
+ * How asking a speaker to connect their account ended.
+ *
+ * `unavailable` means nobody can be asked: the turn came from a trigger, or the
+ * surface cannot reach the person privately. The call then explains where to
+ * connect instead of waiting.
+ */
+export type ConnectionOutcome = "connected" | "unavailable" | "timeout" | "cancelled";
+
+/** A personal call that found no credential and could wait for one. */
+export interface ConnectionRequest {
+	readonly sessionID: string;
+	readonly link: McpLink;
+	readonly principal: TurnPrincipal;
+	/** Every subject the speaker's credential could be stored under. */
+	readonly subjects: readonly string[];
+	/** Aborted when the turn is stopped. */
+	readonly signal?: AbortSignal;
+}
+
 export interface HostFetchOptions {
 	/** The server's current enabled links. */
 	readonly links: () => Promise<readonly McpLink[]>;
 	readonly store: LinkStore;
-	/** The console user and display name behind a session's current turn. */
-	readonly principalFor: (
-		sessionID: string,
-	) => Promise<{ readonly userId?: string; readonly name: string } | undefined>;
+	/** The speaker behind a session's current turn. */
+	readonly principalFor: (sessionID: string) => Promise<TurnPrincipal | undefined>;
+	/**
+	 * Ask the speaker to connect their account and wait until they have.
+	 *
+	 * Without it, a call with no credential fails at once with a link to the
+	 * console.
+	 */
+	readonly requestConnection?: (request: ConnectionRequest) => Promise<ConnectionOutcome>;
 	readonly origin: string;
 	readonly serverId: string;
 	/** Underlying fetch, for tests. Defaults to `globalThis.fetch`. */
@@ -276,12 +309,17 @@ async function servePersonal(
 		if (id === undefined) continue;
 
 		responses.push(
-			await dispatchPersonal(context, link, {
-				jsonrpc: "2.0",
-				id,
-				method: body.method,
-				params: toJsonObject(jsonField(body, "params")),
-			}),
+			await dispatchPersonal(
+				context,
+				link,
+				{
+					jsonrpc: "2.0",
+					id,
+					method: body.method,
+					params: toJsonObject(jsonField(body, "params")),
+				},
+				request.signal,
+			),
 		);
 	}
 
@@ -298,6 +336,7 @@ async function dispatchPersonal(
 	context: HostContext,
 	link: McpLink,
 	request: RpcRequest,
+	signal: AbortSignal | undefined,
 ): Promise<Schema.Json> {
 	try {
 		switch (request.method) {
@@ -308,7 +347,7 @@ async function dispatchPersonal(
 			case "tools/list":
 				return rpcResult(request.id, { tools: listedTools(link) });
 			case "tools/call":
-				return rpcResult(request.id, await callPersonalTool(context, link, request.params));
+				return rpcResult(request.id, await callPersonalTool(context, link, request.params, signal));
 			default:
 				return rpcError(request.id, -32601, "Method not found: " + request.method);
 		}
@@ -361,6 +400,7 @@ async function callPersonalTool(
 	context: HostContext,
 	link: McpLink,
 	params: Schema.JsonObject | undefined,
+	signal: AbortSignal | undefined,
 ): Promise<Schema.Json> {
 	const name = stringField(params, "name");
 	const title = link.title ?? link.name;
@@ -370,34 +410,27 @@ async function callPersonalTool(
 	const meta = toJsonObject(jsonField(params, "_meta"));
 	const session = stringField(meta, "ai.opencode/sessionID");
 	const principal = session ? await context.options.principalFor(session) : undefined;
+	const subjects = principal ? speakerSubjects(principal) : [];
 
-	if (!principal?.userId) {
+	if (!session || !principal || subjects.length === 0) {
 		return toolText(
-			"The " +
-				title +
-				" MCP server is personal. Link your Discord or iMessage identity to your Eryn account at " +
-				context.options.origin +
-				"/console/account, then try again.",
+			"The " + title + " MCP server is personal, and Eryn could not tell who is asking, so it has no account to use.",
 			true,
 		);
 	}
 
-	const credential = await context.options.store.personal(link.id, principal.userId);
+	let credential = await findCredential(context.options.store, link.id, subjects);
 
-	if (!credential) {
-		return toolText(
-			"Connect your " +
-				title +
-				" account at " +
-				context.options.origin +
-				"/console/servers/" +
-				context.options.serverId +
-				"/mcp/" +
-				link.id +
-				", then try again.",
-			true,
-		);
+	// Nobody has connected yet: ask the speaker in the conversation and hold the
+	// call open until they finish signing in, so the turn carries on by itself.
+	if (!credential && context.options.requestConnection) {
+		const outcome = await context.options.requestConnection({ sessionID: session, link, principal, subjects, signal });
+
+		if (outcome === "connected") credential = await findCredential(context.options.store, link.id, subjects);
+		else if (outcome !== "unavailable") return toolText(outcomeText(outcome, title, principal.name), true);
 	}
+
+	if (!credential) return toolText(consoleText(context, link, title, principal), true);
 
 	const current = await refreshPersonal(context.options.store, link, credential);
 
@@ -478,6 +511,70 @@ async function connectPersonal(
 
 async function closeClient(client: Client): Promise<void> {
 	await client.close().catch(() => undefined);
+}
+
+/**
+ * The speaker's credential, under whichever subject it was stored.
+ *
+ * A credential connected from chat before the speaker had an account is stored
+ * under their identity. Once the identity is linked, the first call finds it
+ * there and moves it onto the account, so it follows the person from then on.
+ */
+export async function findCredential(
+	store: LinkStore,
+	linkId: string,
+	subjects: readonly string[],
+): Promise<PersonalCredential | undefined> {
+	const [preferred] = subjects;
+
+	for (const subject of subjects) {
+		const found = await store.personal(linkId, subject);
+
+		if (!found) continue;
+		if (!preferred || subject === preferred) return found;
+
+		const moved: PersonalCredential = { ...found, userId: preferred, updatedAt: Date.now() };
+
+		await store.putPersonal(moved);
+		await store.removePersonal(linkId, subject);
+
+		return moved;
+	}
+
+	return undefined;
+}
+
+/** What the agent hears when the speaker was asked but did not connect. */
+function outcomeText(outcome: Exclude<ConnectionOutcome, "connected" | "unavailable">, title: string, name: string): string {
+	if (outcome === "cancelled") return "The run stopped before " + name + " connected their " + title + " account.";
+
+	return (
+		name +
+		" did not connect their " +
+		title +
+		" account in time. Tell them they can still connect it from the message Eryn sent, then ask again."
+	);
+}
+
+/** Where to connect when nobody in a conversation can be asked. */
+function consoleText(context: HostContext, link: McpLink, title: string, principal: TurnPrincipal): string {
+	const page = context.options.origin + "/console/servers/" + context.options.serverId + "/mcp/" + link.id;
+
+	// A trigger runs as the console user who owns it, and nobody is in a
+	// conversation to press a button, so the owner connects in the console.
+	if (principal.authorId?.startsWith("trigger:")) {
+		return (
+			"The " +
+			title +
+			" MCP server is personal, and this trigger runs as its owner, who has not connected their account. They can connect it at " +
+			page +
+			", then run the trigger again."
+		);
+	}
+
+	if (principal.userId) return "Connect your " + title + " account at " + page + ", then try again.";
+
+	return principal.name + " has not connected their " + title + " account yet, and Eryn could not ask them to.";
 }
 
 function json(value: Schema.Json): Response {

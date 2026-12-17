@@ -7,8 +7,6 @@
  * happens to format it.
  */
 
-import { Schema } from "effect";
-
 import type { IdentityKind } from "./schema.ts";
 
 /**
@@ -54,20 +52,3 @@ export function normaliseIdentity(kind: IdentityKind, externalId: string): strin
 
 	return trimmed === "" ? undefined : trimmed;
 }
-
-/**
- * A link code waiting for its number to text it back.
- *
- * The code itself is never stored: its hash is enough to check the text, and an
- * attempt counter bounds guessing. One number has at most one pending link.
- */
-export const IdentityLinkSchema = Schema.Struct({
-	number: Schema.String,
-	userId: Schema.String,
-	hash: Schema.String,
-	expiresAt: Schema.Finite,
-	attempts: Schema.Finite,
-	createdAt: Schema.Finite,
-});
-
-export type IdentityLink = typeof IdentityLinkSchema.Type;

@@ -61,7 +61,7 @@ function memberOverview(data: ServerPageData): Markup {
 		title: "Your account",
 		description: "The identities and machines that belong to you, not to this server.",
 		flush: true,
-		body: h`<div class="rows"><a class="row row-link" href="/console/account"><span class="mark">${icon("users")}</span><span class="row-main"><span class="row-title">Profile</span><span class="row-sub">Link a Discord or iMessage identity, so people know it is you.</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="/console/account#machines"><span class="mark">${icon("terminal")}</span><span class="row-main"><span class="row-title">Machines</span><span class="row-sub">Pair a computer the agent may use for its work.</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
+		body: h`<div class="rows"><a class="row row-link" href="/console/account"><span class="mark">${icon("users")}</span><span class="row-main"><span class="row-title">Profile</span><span class="row-sub">Your email and linked accounts. Link from chat with /eryn link, or text link to an Eryn number.</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="/console/account#machines"><span class="mark">${icon("terminal")}</span><span class="row-main"><span class="row-title">Machines</span><span class="row-sub">Pair a computer the agent may use for its work.</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
 	});
 
 	return h`<div class="page-enter stack">${masthead({

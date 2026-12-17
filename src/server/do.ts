@@ -43,7 +43,7 @@ import { beginAuthorization, finishAuthorization, refreshLink, refreshLinks, tes
 import type { LinkStore } from "../mcp/links.ts";
 import type { ProbeOptions, ProbeResult } from "../mcp/probe.ts";
 import type { Mutable } from "../mutable.ts";
-import { MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "../mcp/paths.ts";
+import { CONNECT_ACTION, CONNECT_PATH, IDENTITY_LINK_PATH, MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "../mcp/paths.ts";
 import { installPlugins } from "../plugins/remote/install.ts";
 import type { PluginEntry } from "../plugins/remote/install.ts";
 import { pluginStatus } from "../plugins/remote/index.ts";
@@ -52,7 +52,9 @@ import { mintTriggerToken } from "../mcp/token.ts";
 import { PendingMcpAuthSchema } from "../mcp/types.ts";
 import { fromObject } from "../platform/clients.ts";
 import { RpcObject } from "../platform/object.ts";
-import { parseWebhook } from "../providers/imessage.ts";
+import { groupIdOf, parseWebhook } from "../providers/imessage.ts";
+import { speakerSubjects } from "../mcp/subject.ts";
+import type { TurnPrincipal } from "../mcp/host-fetch.ts";
 import type { ChannelRef } from "../providers/types.ts";
 import { experimentSettingsFor, experimentState, saveExperimentSettings } from "../experiments/config.ts";
 import type { ExperimentInput, ExperimentSettings } from "../experiments/config.ts";
@@ -75,6 +77,7 @@ import type {
 	McpTrigger,
 	PendingOAuth,
 	Project,
+	PersonalAccountStatus,
 	PublicTrigger,
 	TriggerKind,
 	TriggerPromptResult,
@@ -432,6 +435,24 @@ function serverName(value: string): string {
 }
 
 /** A slug as a person-facing name, for a link that did not set one. */
+/** What finishing an MCP sign-in tells the callback page. */
+export interface CompletedSignIn {
+	/** The link the sign-in created or connected. */
+	readonly linkId?: string;
+	/** It started from a link in chat, so the page sends the person back there. */
+	readonly fromChat?: boolean;
+}
+
+/** How long a link sent in chat can connect an account. */
+const CONNECT_LINK_TTL_MS = 15 * 60_000;
+
+/** A chat connect link: which account it connects, for whom, and until when. */
+interface ConnectLink {
+	readonly linkId: string;
+	readonly subject: string;
+	readonly expiresAt: number;
+}
+
 function displayName(slug: string): string {
 	const words = slug.split(/[-_.]+/).filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1));
 
@@ -502,7 +523,7 @@ function jobResultText(result: unknown): string {
 }
 
 /** The message an iMessage sender uses to attach their number to their account. */
-const IMESSAGE_LINK = /^\s*link\s+([A-Z0-9-]{4,12})\s*$/i;
+const IMESSAGE_LINK = /^\s*link\s*[.!]?\s*$/i;
 
 /** What a link holds for one viewer: a shared secret, or that viewer's own. */
 function credentialKind(credential: PersonalCredential | undefined): NonNullable<PublicLink["credential"]> {
@@ -573,6 +594,7 @@ export class Server extends RpcObject {
 			connections: async () => await this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
 			links: async () => await this.linksForHost(),
 			linkStore: this.linkStore(),
+			promptConnection: async (principal, link) => await this.promptConnection(principal, link),
 		});
 	}
 
@@ -1483,7 +1505,12 @@ export class Server extends RpcObject {
 	 * rather than inside a turn. Without one, this starts the server's OAuth
 	 * flow and returns the browser URL; the callback stores the credential.
 	 */
-	async connectPersonal(linkId: string, userId: string, token?: string): Promise<{ signIn?: string }> {
+	async connectPersonal(
+		linkId: string,
+		userId: string,
+		token?: string,
+		options: { readonly fromChat?: boolean } = {},
+	): Promise<{ signIn?: string }> {
 		const link = await this.store.sealed(KEYS.link + linkId, McpLinkSchema);
 
 		if (!link) throw botError("That MCP server does not exist.");
@@ -1513,15 +1540,18 @@ export class Server extends RpcObject {
 			};
 
 			await this.linkStore().putPersonal(credential);
-			// The first connection teaches the link what the server offers.
+			// The first connection teaches the link what the server offers, and
+			// the host has to load those tools. Otherwise the host already lists
+			// them, and a rebuild would cut off the turn waiting for this account.
 			if (!link.tools?.length) {
 				await this.store.putSealed(KEYS.link + linkId, McpLinkSchema, {
 					...link,
 					tools: [...probe.tools],
 					checkedAt: now,
 				});
+				await this.reloadLinks();
 			}
-			await this.reloadLinks();
+			this.agent.personalConnected(linkId, userId);
 			this.track("eryn_mcp_personal_connected");
 
 			return {};
@@ -1541,6 +1571,7 @@ export class Server extends RpcObject {
 				source: link.source,
 				url: link.url,
 				personal: { linkId, userId },
+				fromChat: options.fromChat === true,
 				scope: link.oauthScope ?? link.oauth?.scope,
 				elicitation: link.elicitation,
 			});
@@ -1687,21 +1718,223 @@ export class Server extends RpcObject {
 	}
 
 	/** Finish an MCP sign-in with what the authorization server sent back. */
-	async completeLinkSignIn(attemptId: string, code?: string, error?: string): Promise<{ linkId?: string }> {
+	async completeLinkSignIn(
+		attemptId: string,
+		code?: string,
+		error?: string,
+	): Promise<CompletedSignIn> {
 		const attempt = await this.store.sealed(KEYS.mcpAuth + attemptId, PendingMcpAuthSchema);
 
 		if (!attempt) throw botError("That sign-in is no longer available.");
+		const before = attempt.personal ? await this.store.sealed(KEYS.link + attempt.personal.linkId, McpLinkSchema) : undefined;
 		const result = await finishAuthorization(this.linkStore(), attempt, { code, error });
 
 		if (result.status !== "complete") throw botError(result.message ?? "The sign-in did not complete.");
-		await this.reloadLinks();
+
+		// One person's credential does not change what the host loads, unless it
+		// was the first and taught the link its tools. Rebuilding anyway would cut
+		// off the turn that is waiting for exactly this sign-in.
+		if (!attempt.personal || !before?.tools?.length) await this.reloadLinks();
+		if (attempt.personal) this.agent.personalConnected(attempt.personal.linkId, attempt.personal.userId);
 		const scope = attempt.personal ? "personal" : (attempt.linkScope ?? "shared");
 
 		if (attempt.personal) this.track("eryn_mcp_personal_connected");
 		else this.track("eryn_mcp_server_added", { scope, auth: "oauth", source: attempt.source });
 		this.track("eryn_mcp_oauth_completed", { scope });
 
-		return result.link ? { linkId: result.link.id } : {};
+		const completed: Mutable<CompletedSignIn> = {};
+
+		if (result.link) completed.linkId = result.link.id;
+		if (attempt.fromChat) completed.fromChat = true;
+
+		return completed;
+	}
+
+	// --- Connecting from chat --------------------------------------------------
+
+	/**
+	 * Ask a speaker to connect a personal MCP account, where they are talking.
+	 *
+	 * The link that connects an account decides whose account the agent will
+	 * use for that person, so it never appears where someone else can press it.
+	 * Discord gets a button whose answer only the presser sees. iMessage gets the
+	 * link as a text to the speaker's own number, with a short note in a group.
+	 * Returns false when nobody can be asked, such as a turn a trigger started.
+	 */
+	private async promptConnection(principal: TurnPrincipal & { readonly channel: string }, link: McpLink): Promise<boolean> {
+		const kind = principal.identityKind;
+		const authorId = principal.authorId;
+
+		if (!kind || !authorId || authorId.startsWith("trigger:")) return false;
+		const title = link.title ?? displayName(link.name);
+
+		if (kind === "discord") {
+			await this.hub().send({
+				channel: principal.channel,
+				text:
+					"<@" +
+					authorId +
+					"> I need your " +
+					title +
+					" account for this. Press **Connect " +
+					title +
+					"** to sign in, and I'll carry on as soon as you have.",
+				actions: [{ id: CONNECT_ACTION + link.id, label: ("Connect " + title).slice(0, 80), style: "primary" }],
+			});
+
+			return true;
+		}
+
+		const [subject] = speakerSubjects(principal);
+
+		if (!subject) return false;
+		const url = await this.connectUrl(link.id, subject);
+
+		await this.hub().sendToPerson(
+			principal.channel,
+			authorId,
+			"Here's your link to connect " +
+				title +
+				": " +
+				url +
+				"\n\nIt works for 15 minutes. I'll carry on as soon as you've signed in.",
+		);
+
+		if (groupIdOf(principal.channel)) {
+			await this.hub()
+				.send({ channel: principal.channel, text: "I've texted " + principal.name + " a link to connect " + title + "." })
+				.catch((error: unknown) => log("server", "could not post the connect note: " + describeError(error)));
+		}
+
+		return true;
+	}
+
+	/** A link that connects one subject's account to one personal MCP link. */
+	private async connectUrl(linkId: string, subject: string): Promise<string> {
+		const now = Date.now();
+
+		// Expired links are dropped as new ones are made, so they never pile up.
+		const existing = await this.ctx.storage.list<ConnectLink>({ prefix: KEYS.mcpConnect });
+		const expired = [...existing].flatMap(([key, entry]) => (entry.expiresAt <= now ? [key] : []));
+
+		if (expired.length) await this.ctx.storage.delete(expired);
+
+		const token = randomToken(24);
+		const record: ConnectLink = { linkId, subject, expiresAt: now + CONNECT_LINK_TTL_MS };
+
+		await this.ctx.storage.put(KEYS.mcpConnect + token, record);
+
+		return this.publicOrigin() + CONNECT_PATH + this.serverId + "/" + token;
+	}
+
+	/** The personal link a chat connect link points at, when it is still valid. */
+	private async connectTarget(token: string): Promise<{ link: McpLink; subject: string }> {
+		const record = token ? await this.ctx.storage.get<ConnectLink>(KEYS.mcpConnect + token) : undefined;
+
+		if (!record || record.expiresAt <= Date.now()) {
+			throw botError("This link has expired. Ask Eryn again and it will send you a new one.");
+		}
+
+		const link = await this.store.sealed(KEYS.link + record.linkId, McpLinkSchema);
+
+		if (!link || link.scope !== "personal") throw botError("That MCP server is no longer available on this server.");
+
+		return { link, subject: record.subject };
+	}
+
+	/**
+	 * Someone pressed a Connect button in Discord.
+	 *
+	 * Discord says who pressed it, so the link is made for them, whoever the
+	 * button was posted for: pressing someone else's button only ever connects
+	 * your own account.
+	 */
+	async connectForDiscordUser(linkId: string, discordUserId: string): Promise<{ title: string; url: string; connected: boolean }> {
+		const link = await this.store.sealed(KEYS.link + linkId, McpLinkSchema);
+
+		if (!link || link.scope !== "personal" || link.enabled === false) {
+			throw botError("That MCP server is no longer available on this server.");
+		}
+
+		const subjects = await this.discordSubjects(discordUserId);
+		const connected = await this.hasPersonal(link.id, subjects);
+		const [subject] = subjects;
+
+		if (!subject) throw botError("Eryn could not tell who pressed that.");
+
+		return { title: link.title ?? displayName(link.name), url: await this.connectUrl(link.id, subject), connected };
+	}
+
+	/** Every personal MCP server on this server, with a connect link for one Discord user. */
+	async connectMenuForDiscordUser(discordUserId: string): Promise<{ title: string; url: string; connected: boolean }[]> {
+		const links = (await this.store.listSealed(KEYS.link, McpLinkSchema)).filter(
+			(link) => link.scope === "personal" && link.enabled !== false,
+		);
+		const subjects = await this.discordSubjects(discordUserId);
+		const [subject] = subjects;
+
+		if (!subject) return [];
+
+		return await Promise.all(
+			links.map(async (link) => ({
+				title: link.title ?? displayName(link.name),
+				url: await this.connectUrl(link.id, subject),
+				connected: await this.hasPersonal(link.id, subjects),
+			})),
+		);
+	}
+
+	/** A Discord user's subjects: their console account first, when they linked one. */
+	private async discordSubjects(discordUserId: string): Promise<string[]> {
+		const userId = await control(this.env)
+			.userForIdentity("discord", discordUserId)
+			.catch(() => undefined);
+
+		return speakerSubjects({ userId, authorId: discordUserId, identityKind: "discord" });
+	}
+
+	private async hasPersonal(linkId: string, subjects: readonly string[]): Promise<boolean> {
+		for (const subject of subjects) {
+			if (await this.linkStore().personal(linkId, subject)) return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Open a chat connect link.
+	 *
+	 * An OAuth server sends the browser straight to its sign-in. A server that
+	 * takes a key gets a small form, answered by {@link connectChatToken}.
+	 */
+	async openChatConnect(token: string): Promise<{ kind: "redirect"; url: string } | { kind: "token"; title: string }> {
+		const { link, subject } = await this.connectTarget(token);
+		const title = link.title ?? displayName(link.name);
+
+		if (link.auth === "token") return { kind: "token", title };
+
+		const started = await this.connectPersonal(link.id, subject, undefined, { fromChat: true });
+
+		if (!started.signIn) throw botError("That MCP server did not offer a sign-in.");
+
+		return { kind: "redirect", url: started.signIn };
+	}
+
+	/** What a chat connect link connects, without starting anything. */
+	async describeChatConnect(token: string): Promise<{ title: string; auth: "token" | "oauth" }> {
+		const { link } = await this.connectTarget(token);
+
+		return { title: link.title ?? displayName(link.name), auth: link.auth === "token" ? "token" : "oauth" };
+	}
+
+	/** Store the key a person pasted into a chat connect link's form. */
+	async connectChatToken(token: string, value: string): Promise<{ title: string }> {
+		const { link, subject } = await this.connectTarget(token);
+
+		if (!value.trim()) throw botError("Paste your key to connect.");
+		await this.connectPersonal(link.id, subject, value);
+
+		return { title: link.title ?? displayName(link.name) };
 	}
 
 	// --- Configuration -------------------------------------------------------
@@ -1956,10 +2189,12 @@ export class Server extends RpcObject {
 
 	private async publicTrigger(record: McpTrigger, channelName?: string): Promise<PublicTrigger> {
 		const { secret, ...rest } = record;
+		const personalAccounts = await this.personalAccounts(record.ownerUserId);
 
 		if (record.kind === "webhook") {
 			return {
 				...rest,
+				personalAccounts,
 				channelName,
 				url:
 					this.publicOrigin() +
@@ -1974,9 +2209,29 @@ export class Server extends RpcObject {
 
 		return {
 			...rest,
+			personalAccounts,
 			channelName,
 			url: this.publicOrigin() + MCP_TRIGGER_PATH + encodeURIComponent(token),
 		};
+	}
+
+	/** Every enabled personal MCP server, and whether one console user has connected it. */
+	private async personalAccounts(userId: string): Promise<PersonalAccountStatus[]> {
+		const links = await this.store.listSealed(KEYS.link, McpLinkSchema);
+
+		return await Promise.all(
+			links.flatMap((link) =>
+				link.scope === "personal" && link.enabled !== false
+					? [
+							(async () => ({
+								linkId: link.id,
+								title: link.title ?? displayName(link.name),
+								connected: (await this.linkStore().personal(link.id, userId)) !== undefined,
+							}))(),
+						]
+					: [],
+			),
+		);
 	}
 
 	private async triggerTarget(
@@ -2111,42 +2366,11 @@ export class Server extends RpcObject {
 	async inbound(
 		message: InboundMessage,
 	): Promise<"consumed" | "ignored" | "withheld" | "fast" | "prompted" | "published"> {
-		// Proving an iMessage number is the one message that is not a turn: the
-		// sender texts the code the console showed them, and the identity is
-		// linked before approvals or the event log ever see it.
-		const link = message.provider === "imessage" ? IMESSAGE_LINK.exec(message.text) : null;
-
-		if (link) {
-			const connectionId = message.connectionId;
-			let linked = false;
-
-			try {
-				const result = await control(this.env).confirmImessageLink(message.author.id, link[1] ?? "");
-
-				linked = result.linked;
-				if (result.linked && result.userId) {
-					this.ctx.waitUntil(
-						capture(
-							this.env,
-							"eryn_identity_linked",
-							{ kind: "imessage" },
-							{ userId: result.userId },
-						),
-					);
-				}
-			} catch (error) {
-				log("server", "could not confirm an iMessage link: " + describeError(error));
-			}
-
-			if (connectionId) {
-				await this.hub()
-					.sendDirect(
-						connectionId,
-						message.author.id,
-						linked ? "Linked to your Eryn account." : "That link code is not valid or has expired.",
-					)
-					.catch((error: unknown) => log("server", "could not answer an iMessage link: " + describeError(error)));
-			}
+		// Asking to link a number is the one message that is not a turn. SendBlue
+		// has already proved which number sent it, so the reply is a one-time
+		// link to finish in the browser, texted back to that number alone.
+		if (message.provider === "imessage" && IMESSAGE_LINK.test(message.text)) {
+			await this.answerLinkRequest(message);
 
 			return "consumed";
 		}
@@ -2194,6 +2418,35 @@ export class Server extends RpcObject {
 		}
 
 		return (await this.agent.prompt(message)) ? "prompted" : "published";
+	}
+
+	/** Answer "link" from an iMessage number with a link to finish in the browser. */
+	private async answerLinkRequest(message: InboundMessage): Promise<void> {
+		const connectionId = message.connectionId;
+		let text: string;
+
+		try {
+			const claim = await control(this.env).startIdentityClaim("imessage", message.author.id);
+
+			text =
+				claim.status === "linked"
+					? "This number is already linked to an Eryn account. Unlink it from that account first to move it."
+					: "Open this link to link this number to your Eryn account: " +
+						this.publicOrigin() +
+						IDENTITY_LINK_PATH +
+						claim.token +
+						"\n\nIt works once, for 15 minutes.";
+
+			if (claim.status === "pending") this.track("eryn_identity_link_started", { kind: "imessage" });
+		} catch (error) {
+			log("server", "could not start an iMessage link: " + describeError(error));
+			text = "Eryn could not start linking this number. Try again in a minute.";
+		}
+
+		if (!connectionId) return;
+		await this.hub()
+			.sendDirect(connectionId, message.author.id, text)
+			.catch((error: unknown) => log("server", "could not answer an iMessage link: " + describeError(error)));
 	}
 
 	/** A SendBlue `receive` webhook, already routed to this server by the Worker. */

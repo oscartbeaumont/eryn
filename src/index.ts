@@ -15,6 +15,7 @@ import { catalogueResponse, isCatalogueRequest } from "./catalogue.ts";
 import { isProviderLogoRequest, providerLogoResponse } from "./provider-logos.ts";
 import { INTERACTIONS_PATH, isCloud, log, optional, sessionSecret } from "./config.ts";
 import { Control } from "./control/legacy.ts";
+import { control } from "./control/index.ts";
 import { verify } from "./crypto.ts";
 import { sweep } from "./db/index.ts";
 import { stringField, toJsonObject } from "./json.ts";
@@ -29,8 +30,8 @@ import { privacyPage, termsPage } from "./legal.ts";
 import { handleFileRequest } from "./files/routes.ts";
 import { handleMachinesRequest } from "./machines/routes.ts";
 import { handleMcp } from "./mcp/eryn.ts";
-import { mcpPage } from "./mcp/pages.ts";
-import { MCP_CALLBACK_PATH, MCP_START_PATH, MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "./mcp/paths.ts";
+import { connectKeyPage, mcpPage } from "./mcp/pages.ts";
+import { CONNECT_PATH, MCP_CALLBACK_PATH, MCP_START_PATH, MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "./mcp/paths.ts";
 import { handleTriggerMcp } from "./mcp/trigger.ts";
 import { fromWorker } from "./platform/clients.ts";
 import { describeError } from "./errors.ts";
@@ -324,6 +325,77 @@ async function handleMcpStart(request: Request, env: Env, state: string): Promis
 	return Response.redirect(target, 302);
 }
 
+function expiredConnectPage(): Response {
+	return mcpPage({
+		title: "Link expired",
+		message: "This link is no longer valid. Ask Eryn again and it will send you a new one.",
+		status: 404,
+	});
+}
+
+/**
+ * `/connect/<serverId>/<token>`: a link Eryn sent in chat to connect one
+ * person's account to a personal MCP server.
+ *
+ * The token is the whole credential: it names the server's stored record of
+ * whose account this is. It is only ever delivered privately, so nobody needs
+ * to sign in to Eryn first.
+ */
+async function handleChatConnect(request: Request, env: Env, path: string): Promise<Response> {
+	let parts: string[];
+
+	try {
+		parts = path.slice(CONNECT_PATH.length).split("/").map(decodeURIComponent);
+	} catch {
+		parts = [];
+	}
+
+	const [serverId, token] = parts;
+
+	if (parts.length !== 2 || !serverId || !token) return expiredConnectPage();
+
+	// Only a server that exists gets a call, so a made-up id never wakes an object.
+	if (!(await control(env).server(serverId).catch(() => undefined))) return expiredConnectPage();
+	const server = fromWorker(env, new URL(request.url).origin).server(serverId);
+
+	if (request.method === "POST") {
+		const form = await request.formData().catch(() => undefined);
+		const key = form?.get("key");
+		const value = typeof key === "string" ? key : "";
+
+		try {
+			const connected = await server.connectChatToken(token, value);
+
+			return mcpPage({
+				title: "Connected",
+				message:
+					"Your " +
+					connected.title +
+					" account is connected. Close this tab and go back to the conversation: Eryn carries on from where it stopped.",
+			});
+		} catch (error) {
+			const target = await server.describeChatConnect(token).catch(() => undefined);
+
+			if (target?.auth !== "token") return expiredConnectPage();
+
+			return connectKeyPage({ title: target.title, action: new URL(request.url).pathname, error: describeError(error) });
+		}
+	}
+
+	if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
+
+	const opened = await server
+		.openChatConnect(token)
+		.then((result) => ({ result }))
+		.catch((error: unknown) => ({ error: describeError(error) }));
+
+	if ("error" in opened) return mcpPage({ title: "Could not connect", message: opened.error, status: 400 });
+
+	if (opened.result.kind === "redirect") return Response.redirect(opened.result.url, 302);
+
+	return connectKeyPage({ title: opened.result.title, action: new URL(request.url).pathname });
+}
+
 async function handleMcpCallback(request: Request, env: Env): Promise<Response> {
 	const url = new URL(request.url);
 	const pointer = await readMcpPointer(url.searchParams.get("state") ?? undefined, env);
@@ -340,6 +412,13 @@ async function handleMcpCallback(request: Request, env: Env): Promise<Response> 
 		.completeLinkSignIn(pointer.attemptId, url.searchParams.get("code") ?? undefined, url.searchParams.get("error") ?? undefined)
 		.then((result) => ({ result }))
 		.catch((error: unknown) => ({ error: describeError(error) }));
+
+	if ("result" in completed && completed.result.fromChat) {
+		return mcpPage({
+			title: "Connected",
+			message: "Your account is connected. Close this tab and go back to the conversation: Eryn carries on from where it stopped.",
+		});
+	}
 
 	if ("result" in completed) {
 		const back =
@@ -418,6 +497,8 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	if (request.method === "GET" && path.startsWith(MCP_START_PATH + "/")) {
 		return await handleMcpStart(request, env, path.slice(MCP_START_PATH.length + 1));
 	}
+
+	if (path.startsWith(CONNECT_PATH)) return await handleChatConnect(request, env, path);
 
 	if (request.method === "GET" && path === MCP_CALLBACK_PATH) {
 		return await handleMcpCallback(request, env);

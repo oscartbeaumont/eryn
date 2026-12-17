@@ -20,6 +20,8 @@ import type { Rule } from "../core/policy.ts";
 import type { McpLink, ProviderConnection } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
 import { createHostFetch, mcpConfigEntry } from "../mcp/host-fetch.ts";
+import type { HostFetchOptions, TurnPrincipal } from "../mcp/host-fetch.ts";
+import type { Mutable } from "../mutable.ts";
 import type { LinkStore } from "../mcp/links.ts";
 import { mintMcpToken } from "../mcp/token.ts";
 import { commandShellPlugin } from "../plugins/commands/index.ts";
@@ -61,10 +63,10 @@ export interface HostOptions {
 	) => Promise<{ readonly channel: string; readonly rules: readonly Rule[] } | undefined>;
 	/** Grants written by an `always` approval in this session. */
 	readonly grantFor: (sessionID: string) => readonly Rule[];
-	/** The console user, display name, and conversation behind a session's turn. */
-	readonly principalFor: (
-		sessionID: string,
-	) => Promise<{ readonly userId?: string; readonly name: string; readonly channel: string } | undefined>;
+	/** The speaker, their console user, and the conversation behind a session's turn. */
+	readonly principalFor: (sessionID: string) => Promise<(TurnPrincipal & { readonly channel: string }) | undefined>;
+	/** Ask a speaker to connect a personal MCP account, and wait for it. */
+	readonly requestConnection?: HostFetchOptions["requestConnection"];
 	/** The server's link storage, shared with the host fetch. */
 	readonly linkStore: LinkStore;
 	/** Remote plugin state for this host build; the caller resets it per build. */
@@ -207,6 +209,15 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 	};
 
 	const connected = catalogueProviderIds(config.connections);
+	const hostFetchOptions: Mutable<HostFetchOptions> = {
+		links: async () => await options.linkStore.links(),
+		store: options.linkStore,
+		principalFor: options.principalFor,
+		origin,
+		serverId,
+	};
+
+	if (options.requestConnection) hostFetchOptions.requestConnection = options.requestConnection;
 	const built = await createHost({
 		storage,
 		models: {
@@ -214,13 +225,7 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 			fetch: true,
 			url: origin + CATALOGUE_PATH + "/" + [...connected].join(","),
 		},
-		fetch: createHostFetch({
-			links: async () => await options.linkStore.links(),
-			store: options.linkStore,
-			principalFor: options.principalFor,
-			origin,
-			serverId,
-		}),
+		fetch: createHostFetch(hostFetchOptions),
 		config: {
 			...workspace.config,
 			mcp,

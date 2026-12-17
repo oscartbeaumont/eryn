@@ -96,6 +96,20 @@ const MIGRATIONS: readonly (readonly string[])[] = [
 		`ALTER TABLE login_code ADD COLUMN window_started_at INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE login_code ADD COLUMN send_count INTEGER NOT NULL DEFAULT 0`,
 	],
+	[
+		// Linking starts in chat now: the person asks from Discord or iMessage and
+		// confirms in the browser, instead of typing a number and texting a code.
+		`DROP TABLE IF EXISTS identity_link`,
+		`CREATE TABLE IF NOT EXISTS identity_claim (
+			hash TEXT PRIMARY KEY,
+			kind TEXT NOT NULL,
+			external_id TEXT NOT NULL,
+			label TEXT,
+			expires_at INTEGER NOT NULL,
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS identity_claim_identity ON identity_claim (kind, external_id)`,
+	],
 ];
 
 let ready: Promise<D1Database> | undefined;
@@ -152,7 +166,7 @@ export async function sweep(env: Env): Promise<void> {
 	await db.batch([
 		db.prepare("DELETE FROM auth_session WHERE expires_at < ?").bind(now),
 		db.prepare("DELETE FROM login_code WHERE expires_at < ?").bind(now),
-		db.prepare("DELETE FROM identity_link WHERE expires_at < ?").bind(now),
+		db.prepare("DELETE FROM identity_claim WHERE expires_at < ?").bind(now),
 		db.prepare("DELETE FROM machine_pairing WHERE expires_at < ?").bind(now),
 		db.prepare("DELETE FROM machine_device WHERE expires_at < ?").bind(now),
 	]);

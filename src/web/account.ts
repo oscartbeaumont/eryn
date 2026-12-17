@@ -1,15 +1,18 @@
 /**
- * The account page: a console user's linked identities and their machines.
+ * The account page: a console user's email, linked identities, and machines.
  *
  * These belong to the person, not to a server, so they live outside the
- * server console under `/console/account`. Everything is server-rendered, and
- * every form posts back to an action in this module.
+ * server console under `/console/account`. Identities are linked from the
+ * chat surface itself (`/eryn link` in Discord, "link" by iMessage), so this
+ * page only lists and unlinks them. Everything is server-rendered, and every
+ * form posts back to an action in this module.
  */
 
+import { Schema } from "effect";
+
 import { createTracker } from "../analytics.ts";
-import { normaliseNumber } from "../core/identity.ts";
+import { IdentityKindSchema } from "../core/schema.ts";
 import type { Identity } from "../core/schema.ts";
-import { identifyUrl } from "../discord/oauth.ts";
 import { control } from "../control/index.ts";
 import { botError, describeError } from "../errors.ts";
 import { createPairingCode, deviceApprove, deviceDeny } from "../machines/pairing.ts";
@@ -26,12 +29,6 @@ const ACCOUNT_PATH = "/console/account";
 
 const MACHINES_PATH = "/console/account/machines";
 
-/** The code an iMessage link shows until the person texts it back. */
-interface PendingImessage {
-	readonly number: string;
-	readonly code: string;
-	readonly expiresAt: number;
-}
 
 function redirect(location: string): Response {
 	return new Response(null, { status: 303, headers: { location } });
@@ -69,15 +66,6 @@ function ago(at: number, now = Date.now()): string {
 /** A wall clock in UTC, for expiries that must not depend on the reader's zone. */
 function clock(at: number): string {
 	return new Date(at).toISOString().slice(11, 16) + " UTC";
-}
-
-/** How long a code has left, in words. */
-function remaining(until: number, now: number): string {
-	const minutes = Math.max(0, Math.round((until - now) / 60_000));
-
-	if (minutes <= 1) return "in under a minute";
-
-	return "in about " + minutes + " minutes";
 }
 
 function jobLabel(job: JobView): string {
@@ -166,45 +154,16 @@ async function post(
 
 	try {
 		switch (route) {
-			case ACCOUNT_PATH + "/discord": {
-				const location = await identifyUrl(env, url.origin, user.id);
+			case ACCOUNT_PATH + "/unlink": {
+				const fields = await formFields(request);
+				const kind = field(fields, "kind");
+				const externalId = field(fields, "externalId").trim();
 
-				track("eryn_identity_link_started", { kind: "discord" });
+				if (!Schema.is(IdentityKindSchema)(kind) || !externalId) throw botError("Pick an account to unlink.");
+				await control(env).unlinkIdentity(user.id, kind, externalId);
+				track("eryn_identity_unlinked", { kind });
 
-				return redirect(location);
-			}
-			case ACCOUNT_PATH + "/discord/unlink": {
-				const externalId = field(await formFields(request), "externalId").trim();
-
-				if (!externalId) throw botError("Pick a Discord account to unlink.");
-				await control(env).unlinkIdentity(user.id, "discord", externalId);
-				track("eryn_identity_unlinked", { kind: "discord" });
-
-				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent("Discord unlinked."));
-			}
-			case ACCOUNT_PATH + "/imessage": {
-				const number = field(await formFields(request), "number").trim();
-
-				if (!number) throw botError("Enter the phone number to link.");
-				const pending = await control(env).startImessageLink(user.id, number);
-
-				track("eryn_identity_link_started", { kind: "imessage" });
-
-				return await accountPage({
-					env,
-					user,
-					url,
-					pending: { number: normaliseNumber(number) ?? number, ...pending },
-				});
-			}
-			case ACCOUNT_PATH + "/imessage/unlink": {
-				const externalId = field(await formFields(request), "externalId").trim();
-
-				if (!externalId) throw botError("Pick a number to unlink.");
-				await control(env).unlinkIdentity(user.id, "imessage", externalId);
-				track("eryn_identity_unlinked", { kind: "imessage" });
-
-				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent("Number unlinked."));
+				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent((kind === "discord" ? "Discord" : "Number") + " unlinked."));
 			}
 			case MACHINES_PATH + "/servers": {
 				const fields = await formFields(request);
@@ -291,36 +250,31 @@ function emailPanel(email: string): Markup {
 	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Email</h2><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`;
 }
 
-function discordPanel(identities: readonly Identity[]): Markup {
-	const rows = identities.length
-		? h`<div class="rows">${identities.map(
-				(identity) =>
-					h`<div class="row"><span class="mark mark-discord">${brandIcon("discord")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("Discord", "discord")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/discord/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit" aria-label="Unlink ${identity.label ?? identity.externalId}">Unlink</button></form></div></div>`,
-			)}</div>`
-		: "";
+/**
+ * The messaging identities that speak as this person.
+ *
+ * Linking starts where the identity lives, so the surface proves it: the page
+ * says how, and only offers to unlink.
+ */
+function identitiesPanel(identities: readonly Identity[]): Markup {
+	const rows = identities.map((identity) => {
+		const name = identity.label ?? identity.externalId;
+		const discord = identity.kind === "discord";
 
-	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Discord</h2><div class="panel-desc">Messages you send in a connected Discord server are treated as you.</div></div><div class="panel-action"><form method="post" action="${ACCOUNT_PATH}/discord"><button class="btn btn-outline btn-sm" type="submit">${icon("link")} Connect Discord</button></form></div></div>${rows}</section>`;
-}
+		return h`<div class="row"><span class="mark mark-${identity.kind}">${brandIcon(identity.kind)}</span><div class="row-main"><div class="row-title"><span class="truncate">${name}</span>${discord ? badge("Discord", "discord") : badge("iMessage", "success")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/unlink"><input type="hidden" name="kind" value="${identity.kind}"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit" aria-label="Unlink ${name}">Unlink</button></form></div></div>`;
+	});
+	const how = h`<p class="hint">To link another, run <code>/eryn link</code> in a Discord server with Eryn, or text <code>link</code> to any Eryn iMessage number. Eryn answers with a link that finishes here.</p>`;
+	const body = identities.length
+		? h`<div class="rows">${rows}</div><div class="panel-body">${how}</div>`
+		: h`<div class="panel-body">${emptyState({ icon: "link", title: "Nothing linked yet", description: "Run /eryn link in Discord, or text link to an Eryn iMessage number. Eryn answers with a link that finishes here." })}</div>`;
 
-function imessagePanel(identities: readonly Identity[], pending?: PendingImessage): Markup {
-	const rows = identities.length
-		? h`<div class="rows">${identities.map(
-				(identity) =>
-					h`<div class="row"><span class="mark mark-imessage">${brandIcon("imessage")}</span><div class="row-main"><div class="row-title"><span class="truncate">${identity.label ?? identity.externalId}</span>${badge("iMessage", "success")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/imessage/unlink"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit" aria-label="Unlink ${identity.label ?? identity.externalId}">Unlink</button></form></div></div>`,
-			)}</div>`
-		: "";
-	const waiting = pending
-		? h`<div class="stack-sm"><div class="label">Finish linking ${pending.number}</div><pre class="pre">link ${pending.code}</pre><p class="hint">Text that to any Eryn iMessage number from ${pending.number}. It works once, and the code expires at ${clock(pending.expiresAt)} (${remaining(pending.expiresAt, Date.now())}). <a href="${ACCOUNT_PATH}">Open your account</a> once it is sent and the number will be listed.</p></div>`
-		: "";
-
-	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">iMessage</h2><div class="panel-desc">Numbers you have proved you own. A message from one speaks as you.</div></div><span class="badge">${identities.length}</span></div>${rows}<div class="panel-body"><div class="stack-sm">${waiting}<form method="post" action="${ACCOUNT_PATH}/imessage" class="form-grid"><div class="field field-narrow"><label class="label" for="imessageNumber">Phone number</label><input class="input" id="imessageNumber" name="number" type="tel" placeholder="+1 555 010 4477" required autocomplete="tel" aria-describedby="imessageNumber-hint"><p class="hint" id="imessageNumber-hint">You prove the number by texting a short code back, so nothing is sent until you do.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add number</button></div></form></div></div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Linked accounts</h2><div class="panel-desc">Messages from these speak as you: your role in each server, your personal connections, and your machines.</div></div><span class="badge">${identities.length}</span></div>${body}</section>`;
 }
 
 async function accountPage(input: {
 	readonly env: Env;
 	readonly user: BrowserUser;
 	readonly url: URL;
-	readonly pending?: PendingImessage;
 }): Promise<Response> {
 	const { env, user, url } = input;
 	const client = fromWorker(env, url.origin).machines(user.id);
@@ -335,8 +289,6 @@ async function accountPage(input: {
 	);
 	const jobsByMachine = new Map(jobPairs);
 	const now = Date.now();
-	const discord = identities.filter((identity) => identity.kind === "discord");
-	const numbers = identities.filter((identity) => identity.kind === "imessage");
 	const ok = url.searchParams.get("ok") ?? undefined;
 	const error = url.searchParams.get("error") ?? undefined;
 
@@ -356,10 +308,7 @@ async function accountPage(input: {
 	const content = h`<div class="page-enter stack">${pageHeader({
 		title: "Account",
 		description: "How Eryn recognises you on Discord and iMessage, and the computers it may use for you.",
-	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${alert(
-		"info",
-		"Linked identities make your messages speak as you: your role in each server, your personal connections, and your machines.",
-	)}${emailPanel(user.email)}${discordPanel(discord)}${imessagePanel(numbers, input.pending)}<section id="machines" class="stack" aria-labelledby="machines-title"><div><h2 class="card-title" id="machines-title">Machines</h2><div class="card-desc">Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.</div></div>${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</section></div>`;
+	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${emailPanel(user.email)}${identitiesPanel(identities)}<section id="machines" class="stack" aria-labelledby="machines-title"><div><h2 class="card-title" id="machines-title">Machines</h2><div class="card-desc">Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.</div></div>${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</section></div>`;
 
 	return appShell({
 		title: "Account",

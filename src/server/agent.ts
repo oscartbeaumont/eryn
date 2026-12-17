@@ -25,10 +25,14 @@ import type { Principal, Rule } from "../core/policy.ts";
 import type { LinkStore } from "../mcp/links.ts";
 import { PluginRuntime } from "../plugins/remote/index.ts";
 import { ApprovalBroker } from "./approvals.ts";
+import { ConnectBroker } from "./connect.ts";
+import type { McpLink } from "../core/schema.ts";
+import type { TurnPrincipal } from "../mcp/host-fetch.ts";
 import type { ApprovalField } from "./approvals.ts";
 import { stringField, toJsonObject } from "../json.ts";
 import { fromObject } from "../platform/clients.ts";
 import type { Schema } from "effect";
+import type { Mutable } from "../mutable.ts";
 
 export interface AgentDeps {
 	readonly env: Env;
@@ -43,6 +47,11 @@ export interface AgentDeps {
 	readonly links: () => Promise<HostConfig["links"]>;
 	/** The server's link storage, which the host's MCP fetch shares. */
 	readonly linkStore: LinkStore;
+	/**
+	 * Ask a speaker to connect a personal MCP account where they are. Returns
+	 * false when they cannot be asked.
+	 */
+	readonly promptConnection: (principal: TurnPrincipal & { readonly channel: string }, link: McpLink) => Promise<boolean>;
 }
 
 interface RunningHost {
@@ -142,11 +151,16 @@ export class ServerAgent {
 	readonly runtime = new PluginRuntime();
 	private readonly triggerTurns = new Map<string, number>();
 	private readonly approvals: ApprovalBroker;
+	private readonly connections: ConnectBroker;
 	private consuming: Promise<void> | undefined;
 	private abort: AbortController | undefined;
 	private readyAt = 0;
 
 	constructor(private readonly deps: AgentDeps) {
+		this.connections = new ConnectBroker({
+			prompt: async (principal, link) =>
+				principal.channel ? await this.deps.promptConnection({ ...principal, channel: principal.channel }, link) : false,
+		});
 		this.approvals = new ApprovalBroker({
 			send: async (message) => {
 				await this.hub().send(message);
@@ -229,6 +243,7 @@ export class ServerAgent {
 		this.abort = undefined;
 		this.consuming = undefined;
 		this.approvals.close();
+		this.connections.close();
 		// Plugin status describes the plugins this build loads, not a previous one.
 		this.runtime.reset();
 		const promise = buildHost(config, {
@@ -240,6 +255,7 @@ export class ServerAgent {
 			contextFor: (sessionID) => this.contextFor(sessionID),
 			grantFor: (sessionID) => this.grants.get(sessionID) ?? [],
 			principalFor: (sessionID) => this.principalFor(sessionID),
+			requestConnection: async (request) => await this.connections.request(request),
 			linkStore: this.deps.linkStore,
 			runtime: this.runtime,
 		});
@@ -514,15 +530,30 @@ export class ServerAgent {
 		}
 	}
 
-	/** The console user, display name, and conversation behind a session's turn. */
-	private async principalFor(
-		sessionID: string,
-	): Promise<{ readonly userId?: string; readonly name: string; readonly channel: string } | undefined> {
+	/** The speaker, their console user, and the conversation behind a session's turn. */
+	private async principalFor(sessionID: string): Promise<(TurnPrincipal & { readonly channel: string }) | undefined> {
 		const principal = await this.contextFor(sessionID);
 
 		if (!principal) return undefined;
 
-		return { userId: principal.userId, name: principal.name, channel: principal.channel };
+		const result: Mutable<TurnPrincipal & { channel: string }> = {
+			name: principal.name,
+			channel: principal.channel,
+			authorId: principal.authorId,
+		};
+
+		if (principal.userId) result.userId = principal.userId;
+		if (principal.identityKind) result.identityKind = principal.identityKind;
+
+		return result;
+	}
+
+	/**
+	 * A personal credential was stored for a subject. Any tool call waiting on
+	 * it goes ahead.
+	 */
+	personalConnected(linkId: string, subject: string): void {
+		this.connections.connected(linkId, subject);
 	}
 
 	/** Revoke every credential an integration was given, so a disconnect really disconnects. */
@@ -829,6 +860,7 @@ export class ServerAgent {
 		this.sessionChannel.delete(sessionID);
 		this.grants.delete(sessionID);
 		this.approvals.cancelSession(sessionID);
+		this.connections.cancelSession(sessionID);
 	}
 
 	/** Point every open session at the server's current model. */
@@ -902,6 +934,7 @@ export class ServerAgent {
 		this.abort = undefined;
 		this.consuming = undefined;
 		this.approvals.close();
+		this.connections.close();
 		this.running = undefined;
 		this.sessionChannel.clear();
 		this.channelSession.clear();
