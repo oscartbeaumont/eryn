@@ -52,15 +52,14 @@ function scopeBadge(scope: ConnectionScope): Markup {
 	return scope === "personal" ? badge("Personal", "info") : badge("Shared", "outline");
 }
 
-/** The console user behind a connection, by email when the policy knows it. */
+/** The console user behind a connection, as the viewer's email when it is them. */
 function ownerName(data: ServerPageData, connection: ConnectionView): string {
-	const email = data.policy.members.find((member) => member.userId === connection.ownerUserId)?.email;
-	const label = email ?? connection.ownerUserId;
+	if (connection.ownerUserId === data.viewer.userId) return data.email + " (you)";
 
-	return connection.ownerUserId === data.viewer.userId ? label + " (you)" : label;
+	return connection.ownerUserId;
 }
 
-/** The role a membership gives its holder, as a name. */
+/** A role by id, as a name. */
 function roleName(data: ServerPageData, roleId: string | undefined): string {
 	return data.policy.roles.find((role) => role.id === roleId)?.name ?? "No role";
 }
@@ -69,12 +68,9 @@ function defaultRoleName(data: ServerPageData): string {
 	return roleName(data, data.policy.defaultRoleId);
 }
 
-/** The owner's membership role, for a trigger that speaks as them. */
+/** The connection owner's role, for a trigger that speaks as them. */
 function ownerRoleName(data: ServerPageData, connection: ConnectionView): string {
-	return roleName(
-		data,
-		data.policy.members.find((member) => member.userId === connection.ownerUserId)?.roleId,
-	);
+	return connection.ownerUserId === data.viewer.userId ? roleName(data, "owner") : defaultRoleName(data);
 }
 
 /** A shared connection's fallback role, falling back to the server default when it sets none. */
@@ -89,7 +85,7 @@ function accessSummary(data: ServerPageData, connection: ConnectionView): string
 	if (connection.scope === "personal") return "Only " + owner;
 	if (connection.trigger) return "Speaks as " + owner;
 	if (connection.kind === "imessage") {
-		return "Members' linked numbers · everyone else: " + fallbackRoleName(data, connection);
+		return "Everyone else: " + fallbackRoleName(data, connection);
 	}
 
 	const mapped = connection.discord?.roleMappings.length ?? 0;
@@ -170,7 +166,7 @@ function triggerForm(data: ServerPageData, kind: "mcp" | "webhook"): Markup {
 	return h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark mark-${kind}">${brandIcon(kind)}</span><div><h2 class="provider-name">${label}</h2><div class="provider-meta">${meta}</div></div></div>${scopeBadge("shared")}</div><div class="panel-body"><form method="post" action="${base(data)}/connections/trigger/add" class="form-grid"><input type="hidden" name="kind" value="${kind}"><div class="form-grid two"><div class="field"><label class="label" for="triggerName">Name</label><input class="input" id="triggerName" name="name" placeholder="${kind === "webhook" ? "GitHub issues" : "Laptop"}" required maxlength="80" autocomplete="off" aria-describedby="triggerName-hint"></div><div class="field"><label class="label" for="triggerChannel">Conversation</label><select class="select" id="triggerChannel" name="channelId"${canCreate ? "" : " required"} aria-describedby="triggerName-hint">${canCreate ? option("", "A new conversation for each request") : ""}${data.conversations.map((conversation) => option(conversation.channelId, (conversation.name ?? conversation.channelId) + " · " + providerName(conversation.provider)))}</select></div></div><p class="hint" id="triggerName-hint">${hint} Anyone with the URL can use it.</p><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Create ${kind === "webhook" ? "webhook" : "MCP trigger"}</button></div></form></div></section>`;
 }
 
-/** The Shared or Personal choice, fixed to Personal for a member who is not an admin. */
+/** The Shared or Personal choice; non-admins can only add a personal connection. */
 function scopeChoice(data: ServerPageData): Markup {
 	if (!data.viewer.admin) {
 		return h`<fieldset class="field"><legend class="label">Who is it for?</legend><label class="check"><input type="radio" name="scope" value="personal" checked aria-describedby="scope-hint"> Personal — only you, through the identities linked to your account.</label><label class="check"><input type="radio" name="scope" value="shared" disabled> Shared — added by an admin for the whole server.</label><p class="hint" id="scope-hint">Only an admin can add a shared connection, so this one is yours.</p></fieldset>`;
@@ -285,7 +281,7 @@ function discordAccess(data: ServerPageData, connection: ConnectionView, returnT
 
 	return h`<div class="stack">${fallbackCard}${card({
 		title: "Roles",
-		description: "Give a Discord role its own Eryn role. Membership still wins, and the highest-priority matching role is used.",
+		description: "Give a Discord role its own Eryn role. The highest-priority matching role is used; everyone else gets the fallback below.",
 		action: badge(String(mappings.length)),
 		flush: true,
 		body: h`${rows}${add}`,
@@ -299,7 +295,7 @@ function accessCard(data: ServerPageData, connection: ConnectionView, owner: str
 	if (connection.kind === "imessage") {
 		const shared = connection.scope !== "personal";
 		const who = shared
-			? h`<p class="hint">Members reach this number from numbers they have linked by texting <code>link</code> to it; anyone else gets ${fallbackRoleName(data, connection)} (<a href="${serverHref(data.id, "access")}">Access</a>).${data.viewer.admin ? "" : " An admin can change this fallback role."}</p>`
+			? h`<p class="hint">Everyone else who texts this number gets ${fallbackRoleName(data, connection)} (<a href="${serverHref(data.id, "access")}">Access</a>).</p>`
 			: h`<p class="hint">Only the numbers linked to ${owner} reach this number.</p>`;
 
 		body = h`<div class="stack-sm">${who}${shared ? fallbackRoleForm(data, connection, returnTo) : ""}${scopeSettings(data, connection, owner)}</div>`;
@@ -816,15 +812,3 @@ export const actions: ActionMap = {
 		return { external: url };
 	},
 };
-
-/** Personal actions a non-admin member may run. Each handler checks the poster owns what it changes. */
-export const memberActions: ReadonlySet<string> = new Set<string>([
-	"connections/imessage/add",
-	"connections/imessage/update",
-	"connections/note",
-	"connections/rename",
-	"connections/remove",
-	"connections/trigger/add",
-	"connections/trigger/remove",
-	"connections/trigger/update",
-]);

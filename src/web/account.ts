@@ -233,7 +233,7 @@ async function post(
 }
 
 function emailPanel(email: string): Markup {
-	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Email</h2><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Email</h2><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${email}</span></div><div class="row-sub">Used to sign in to the console.</div></div></div></div></section>`;
 }
 
 async function accountPage(input: {

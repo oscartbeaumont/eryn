@@ -15,9 +15,9 @@ test("the admin address can sign in and claim a fresh self-hosted deployment", (
 	assert.equal(loginAllowed(env({ ADMIN_EMAIL: " Owner@Example.com " }), "owner@example.com", false), true);
 });
 
-test("an existing account can sign in without being the admin", () => {
-	assert.equal(loginAllowed(env({ ADMIN_EMAIL: "owner@example.com" }), "member@example.com", true), true);
-	assert.equal(loginAllowed(env({}), "member@example.com", true), true);
+test("a non-admin account cannot sign in to a self-hosted deployment", () => {
+	assert.equal(loginAllowed(env({ ADMIN_EMAIL: "owner@example.com" }), "member@example.com", true), false);
+	assert.equal(loginAllowed(env({}), "member@example.com", true), false);
 });
 
 test("a stranger cannot sign in to a self-hosted deployment", () => {

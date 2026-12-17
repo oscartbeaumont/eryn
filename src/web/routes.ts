@@ -26,12 +26,10 @@ import { actions as automationActions } from "./sections/automations.ts";
 import {
 	actions as connectionActions,
 	load as loadConnections,
-	memberActions as connectionMemberActions,
 	prepare as prepareConnections,
 } from "./sections/connections.ts";
 import { actions as experimentActions } from "./sections/experiments.ts";
-import { actions as mcpActions, mcpDetailPath, memberActions as mcpMemberActions } from "./sections/mcp.ts";
-import { actions as memberActions } from "./sections/members.ts";
+import { actions as mcpActions, mcpDetailPath } from "./sections/mcp.ts";
 import { actions as modelActions, load as loadModel } from "./sections/model.ts";
 import { load as loadAccess } from "./sections/access.ts";
 import { load as loadOverview } from "./sections/overview.ts";
@@ -380,7 +378,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 	ctx.waitUntil(capture(env, "eryn_server_created", {}, { userId: user.id, serverId: created.id }));
 	await fromWorker(env, new URL(request.url).origin)
 		.server(created.id)
-		.init(created.id, created.name, user.id, user.email, timeZone)
+		.init(created.id, created.name, user.id, timeZone)
 		.catch((error: unknown) => log("web", "could not initialise " + created.id + ": " + describeError(error)));
 
 	return redirect(serverUrl(created.id));
@@ -417,7 +415,7 @@ async function serverSettings(
 	const target = fromWorker(env, url.origin).server(id);
 	const access = await target.access(user.id);
 
-	if (!access.member) return new Response("Not found", { status: 404 });
+	if (!access.owner) return new Response("Not found", { status: 404 });
 
 	// The MCP list and detail pages are about what the host has loaded. Start it
 	// on purpose so Console's remote servers are visible in a quiet server; the
@@ -587,14 +585,10 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 	}
 }
 
-/** Actions a non-admin member may run; each section exports its own. */
-const MEMBER_ACTIONS: ReadonlySet<string> = new Set([...connectionMemberActions, ...mcpMemberActions]);
-
 const ACTIONS: ActionMap = {
 	...automationActions,
 	...connectionActions,
 	...experimentActions,
-	...memberActions,
 	...modelActions,
 	...mcpActions,
 	...pluginActions,
@@ -643,12 +637,10 @@ async function serverAction(
 
 	if (!user) return redirect("/login");
 
-	// A mutation needs admin. A member may only run the personal actions a
-	// section lists in `memberActions`, and those handlers check ownership.
+	// Only the server's owner may open or change it.
 	const access = await serverAccess(env, user.id, id);
 
-	if (!access.member) return new Response("Not found", { status: 404 });
-	if (!access.admin && !MEMBER_ACTIONS.has(action)) return new Response("Not found", { status: 404 });
+	if (!access.admin) return new Response("Not found", { status: 404 });
 	const run = actionFor(action);
 
 	if (!run) return new Response("Not found", { status: 404 });

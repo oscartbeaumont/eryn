@@ -1,4 +1,4 @@
-/** The roles cards: roles as OpenCode rule lists and the action reference. */
+/** The access cards: roles as OpenCode rule lists, the default role, and the action reference. */
 
 import { ERYN_ACTIONS } from "../../core/policy.ts";
 import type { Role } from "../../core/policy.ts";
@@ -10,7 +10,7 @@ import { icon } from "../icons.ts";
 import { h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
-import { requireAdmin, ruleEditor, ruleList, rulesOf, slugId } from "./rules.ts";
+import { requireAdmin, roleOptions, ruleEditor, rulesOf, slugId } from "./rules.ts";
 import { base } from "./shared.ts";
 import type { ActionMap, ServerPageData } from "./shared.ts";
 
@@ -49,7 +49,7 @@ export function rolesCard(data: ServerPageData): Markup {
 
 	return card({
 		title: "Roles",
-		description: "Ordered highest priority first. A person has exactly one: their membership role, otherwise the first of their mapped surface roles, otherwise the connection's fallback or the server default.",
+		description: "Ordered highest priority first. A speaker gets the first role that matches on the connection they used, otherwise that connection's fallback or the server default.",
 		action: badge(String(policy.roles.length)),
 		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}${raw('<script>if (location.hash.startsWith("#role-")) document.getElementById(location.hash.slice(1))?.setAttribute("open", "");</script>')}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off" aria-describedby="newRoleName-hint"><p class="hint" id="newRoleName-hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form><p class="hint">Discord role mapping, connection fallback roles, and per-conversation rules are set on each <a href="${serverHref(data.id, "connections")}">connection</a>.</p></div>`,
 	});
@@ -64,19 +64,15 @@ export function referenceCard(): Markup {
 	});
 }
 
-/** What a non-admin sees: the role their messages speak with, and nothing to change. */
-export function yourRoleCard(data: ServerPageData): Markup {
-	const role = data.policy.roles.find((entry) => entry.id === data.viewer.roleId);
-	const description = role?.description ? role.description + " Only an admin can change this." : "What your messages may ask the agent to do. Only an admin can change this.";
+/** The role that applies when a connection has no matching role mapping or fallback of its own. */
+export function defaultRoleCard(data: ServerPageData): Markup {
+	const form = h`<form id="default-role-form" method="post" action="${base(data)}/access/default" class="form-grid"><div class="field field-narrow"><label class="label" for="defaultRole">Default role</label><select class="select" id="defaultRole" name="roleId" aria-describedby="defaultRole-hint">${roleOptions(data.policy, data.policy.defaultRoleId)}</select><p class="hint" id="defaultRole-hint">Blocked ignores strangers entirely. A connection can set its own fallback role instead.</p></div></form>`;
 
 	return card({
-		title: "Your role",
-		description,
-		action: badge(role?.name ?? "No role", "brand"),
-		flush: true,
-		body: role
-			? ruleList(role.rules)
-			: h`<div class="panel-body"><p class="hint">Ask an admin to give you a role.</p></div>`,
+		title: "Everyone else",
+		description: "The role for a speaker whose connection does not map them to a role or set a fallback of its own.",
+		body: form,
+		footer: h`<button class="btn btn-primary" type="submit" form="default-role-form">${icon("check")} Save default role</button>`,
 	});
 }
 
@@ -141,9 +137,6 @@ export const actions: ActionMap = {
 		if (policy.defaultRoleId === role.id) {
 			throw botError("That role is the default for new speakers. Choose a different default first.");
 		}
-		const member = policy.members.find((entry) => entry.roleId === role.id);
-
-		if (member) throw botError("That role is given to " + member.email + ". Change their role first.");
 		const connections = await target.connectionViews(user.id);
 		const using = connections.find(
 			(connection) =>

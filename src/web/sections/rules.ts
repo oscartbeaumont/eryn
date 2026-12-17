@@ -1,4 +1,4 @@
-/** Helpers shared by the members and roles sections: rule editors, role options, and admin checks. */
+/** Helpers shared by the access sections: rule editors, role options, and admin checks. */
 
 import type { AccessPolicy, Effect, Rule } from "../../core/policy.ts";
 import { botError } from "../../errors.ts";

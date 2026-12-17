@@ -131,9 +131,6 @@ export interface AnalyticsPropertiesMap {
 	eryn_form_submitted: Record<string, never>;
 
 	// --- Access policy -------------------------------------------------------
-	eryn_member_invited: { role: string };
-	eryn_member_role_updated: { role: string };
-	eryn_member_removed: Record<string, never>;
 	eryn_default_role_updated: { role: string };
 	eryn_role_created: Record<string, never>;
 	eryn_role_updated: Record<string, never>;

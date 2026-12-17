@@ -648,13 +648,13 @@ export function DeployGuide() {
 						<div class="pt-1">
 							<StepTitle>Your email</StepTitle>
 							<p class="mt-1.5 text-[13px] leading-[1.6] text-muted">
-								A self-hosted deployment is private. Only this address can sign in at first; invite everyone
-								else from a server's Access page after you sign in.
+								A self-hosted deployment is private. Only this address can sign in; everyone else
+								reaches the agent through the connections you add.
 							</p>
 						</div>
 						<Field
 							autocomplete="email"
-							hint="Only this address can sign in until you invite people. It is also how you recover the deployment."
+							hint="Only this address can sign in. It is also how you recover the deployment."
 							id="deploy-admin-email"
 							label="Your email"
 							onInput={onAdminEmail}

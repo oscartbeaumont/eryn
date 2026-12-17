@@ -28,9 +28,6 @@ export const SERVER_SECTIONS = [
 
 export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
 
-/** The sections a non-admin member still sees; the rest stay reachable by URL. */
-const MEMBER_SECTIONS: ReadonlySet<ServerSection> = new Set(["overview", "connections", "access", "mcp"]);
-
 export function isServerSection(value: string): value is ServerSection {
 	return SERVER_SECTIONS.some((section) => section.id === value);
 }
@@ -190,11 +187,11 @@ export function appShell(input: AppShellInput): Response {
 	const sectionTabs = server
 		? h`<div class="site-tabs">${tabs({
 				label: "Server sections",
-				items: SERVER_SECTIONS.flatMap((entry) =>
-					server.admin || MEMBER_SECTIONS.has(entry.id)
-						? [{ href: serverHref(server.id, entry.id), label: entry.label, active: entry.id === current }]
-						: [],
-				),
+				items: SERVER_SECTIONS.map((entry) => ({
+					href: serverHref(server.id, entry.id),
+					label: entry.label,
+					active: entry.id === current,
+				})),
 			})}</div>${raw(TAB_SCROLL)}`
 		: "";
 	const siteHeader = h`<header class="site-head${server ? " has-tabs" : ""}"><div class="site-head-inner">${brand("/console")}${crumb}<div class="site-head-end"><div class="head-links">${headLink({ href: "/", label: "Website", icon: "globe" })}${headLink({ href: "https://github.com/oscartbeaumont/eryn", label: "GitHub", icon: "github" })}</div>${siteUser(input.email)}</div></div>${sectionTabs}</header>`;

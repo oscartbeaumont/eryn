@@ -14,8 +14,8 @@
  *
  *   server config `permissions` → the speaker's role → the conversation's rules → session grants
  *
- * The server policy holds only things shared by every surface: roles, members,
- * and the default role. How a surface maps its people to a role lives on the
+ * The server policy holds only what every surface shares: roles and the
+ * default role. How a surface maps its people to a role lives on the
  * connection record, and a conversation's rule overrides live on its binding.
  */
 
@@ -41,7 +41,7 @@ export const ERYN_ACTIONS = {
 	admin: "eryn.admin",
 } as const;
 
-// --- Roles, members -----------------------------------------------------------
+// --- Roles -------------------------------------------------------------------
 
 /** A named rule list. Roles are ordered: the first in the list has the highest priority. */
 export const RoleSchema = Schema.Struct({
@@ -54,22 +54,11 @@ export const RoleSchema = Schema.Struct({
 
 export type Role = typeof RoleSchema.Type;
 
-/** A console user who belongs to the server. Their linked identities speak with this role. */
-export const MemberSchema = Schema.Struct({
-	userId: Schema.String,
-	email: Schema.String,
-	roleId: RoleIdSchema,
-	addedAt: Schema.Finite,
-});
-
-export type Member = typeof MemberSchema.Type;
-
 export const AccessPolicySchema = Schema.Struct({
 	/** Ordered, highest priority first. */
 	roles: Schema.Array(RoleSchema),
-	/** The role for a speaker who is neither a member nor matched by a connection's own access rules. */
+	/** The role for a speaker whose connection sets no mapping or fallback of its own. */
 	defaultRoleId: RoleIdSchema,
-	members: Schema.Array(MemberSchema),
 	updatedAt: Schema.Finite,
 });
 
@@ -156,12 +145,11 @@ export function builtinRoles(): Role[] {
 	return [OWNER, MEMBER, GUEST, BLOCKED];
 }
 
-/** A server's first policy: the owner is a member with the owner role, everyone else is blocked. */
-export function defaultPolicy(owner?: { readonly userId: string; readonly email: string }): AccessPolicy {
+/** A server's first policy: the built-in roles, with everyone on Blocked until something says otherwise. */
+export function defaultPolicy(): AccessPolicy {
 	return {
 		roles: builtinRoles(),
 		defaultRoleId: BUILTIN_IDS.blocked,
-		members: owner ? [{ userId: owner.userId, email: owner.email, roleId: BUILTIN_IDS.owner, addedAt: Date.now() }] : [],
 		updatedAt: Date.now(),
 	};
 }
@@ -173,15 +161,6 @@ export function roleFor(policy: AccessPolicy, id: RoleId): Role {
 
 // --- Surface resolution -------------------------------------------------------
 
-/** The member's own role, before any surface role mapping. */
-function memberRole(policy: AccessPolicy, userId: string | undefined): Role | undefined {
-	if (!userId) return undefined;
-
-	const member = policy.members.find((entry) => entry.userId === userId);
-
-	return member ? roleFor(policy, member.roleId) : undefined;
-}
-
 /** The server default role. */
 export function defaultRole(policy: AccessPolicy): Role {
 	return roleFor(policy, policy.defaultRoleId);
@@ -190,11 +169,6 @@ export function defaultRole(policy: AccessPolicy): Role {
 /** A shared connection's fallback role, or the server default when it does not set one. */
 export function connectionFallbackRole(policy: AccessPolicy, fallbackRoleId?: RoleId): Role {
 	return fallbackRoleId ? roleFor(policy, fallbackRoleId) : defaultRole(policy);
-}
-
-/** A console user with no surface role mapping: membership wins, then the server default. */
-export function resolveMemberRole(policy: AccessPolicy, userId: string | undefined): Role {
-	return memberRole(policy, userId) ?? defaultRole(policy);
 }
 
 /** The access fields a Discord connection owns. The kind tag stops another surface's record being passed here. */
@@ -209,16 +183,12 @@ export type ImessageAccess = Pick<
 	"kind" | "fallbackRoleId"
 >;
 
-/** A shared Discord server: membership wins, then mapped Discord roles by role priority, then the connection fallback. */
+/** A shared Discord server: mapped Discord roles by role priority, then the connection fallback. */
 export function resolveDiscordRole(
 	policy: AccessPolicy,
 	access: DiscordAccess,
-	speaker: { readonly userId?: string; readonly discordRoleIds: readonly DiscordRoleId[] },
+	speaker: { readonly discordRoleIds: readonly DiscordRoleId[] },
 ): Role {
-	const member = memberRole(policy, speaker.userId);
-
-	if (member) return member;
-
 	const matched = new Set(
 		(access.roleMappings ?? [])
 			.filter((mapping) => speaker.discordRoleIds.includes(mapping.discordRoleId))
@@ -229,18 +199,9 @@ export function resolveDiscordRole(
 	return best ?? connectionFallbackRole(policy, access.fallbackRoleId);
 }
 
-/** A shared iMessage number: membership wins, then the connection fallback. */
-export function resolveImessageRole(
-	policy: AccessPolicy,
-	access: ImessageAccess,
-	speaker: { readonly userId?: string },
-): Role {
-	return memberRole(policy, speaker.userId) ?? connectionFallbackRole(policy, access.fallbackRoleId);
-}
-
-/** A personal connection belongs to one owner; their membership decides their role as everywhere else. */
-export function resolvePersonalRole(policy: AccessPolicy, speaker: { readonly userId?: string }): Role {
-	return resolveMemberRole(policy, speaker.userId);
+/** A shared iMessage number: the connection fallback, or the server default. */
+export function resolveImessageRole(policy: AccessPolicy, access: ImessageAccess): Role {
+	return connectionFallbackRole(policy, access.fallbackRoleId);
 }
 
 /** The rules a speaker carries in one conversation: their role, then the conversation's overrides. */

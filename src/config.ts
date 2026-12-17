@@ -92,7 +92,7 @@ export const KEYS = {
 	messagingConnection: "messaging:connection:",
 	/** Which channel an OpenCode session belongs to, so a tool can default. */
 	channelSession: "hub:session:",
-	/** The server's shared access policy (roles, members, default role), plain. */
+	/** The server's shared access policy (roles and default role), plain. */
 	policy: "access:policy",
 	/** The latest speaker and permissions for a conversation. */
 	principal: "hub:principal:",
@@ -118,7 +118,7 @@ export const KEYS = {
 	serverRef: "control:server:",
 	/** A server owner's index entry. */
 	ownerIndex: "control:owner:",
-	/** A server member's index entry: `<userId>:<serverId>`, so the console lists shared servers. */
+	/** The legacy membership index entry, read only by the old control-plane export. */
 	memberIndex: "control:member:",
 	/** A linked messaging identity: `<kind>:<externalId>`. One identity, one user. */
 	identity: "control:identity:",

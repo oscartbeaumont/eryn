@@ -3,9 +3,9 @@
  * identities, and the registry of Eryn servers.
  *
  * It is plain functions over D1, called from wherever the request already is:
- * the Worker for a page or a login, a server's object for an invitation or an
- * incoming message. It knows nothing about agents, files, or messaging, so a
- * login never wakes a server's OpenCode host.
+ * the Worker for a page or a login, a server's object for an incoming message
+ * or a linked identity. It knows nothing about agents, files, or messaging, so
+ * a login never wakes a server's OpenCode host.
  */
 
 import { capture, pseudonym } from "../analytics.ts";
@@ -234,12 +234,7 @@ export function control(env: Env, background: Background = (work) => void work.c
 
 	async function listServers(userId: string): Promise<ServerRef[]> {
 		const { results } = await (await db())
-			.prepare(
-				`SELECT * FROM server WHERE owner_id = ?1
-				 UNION
-				 SELECT server.* FROM server JOIN server_member ON server_member.server_id = server.id WHERE server_member.user_id = ?1
-				 ORDER BY created_at`,
-			)
+			.prepare("SELECT * FROM server WHERE owner_id = ?1 ORDER BY created_at")
 			.bind(userId)
 			.all<ServerRow>();
 
@@ -414,15 +409,6 @@ export function control(env: Env, background: Background = (work) => void work.c
 		/** A user by id. */
 		user: guard("user", user),
 
-		/** The user for an email, created (never logged in yet) when missing. Used for invitations. */
-		ensureUser: guard("ensureUser", async (address: string): Promise<User> => {
-			const email = normaliseEmail(address);
-
-			if (!EMAIL_PATTERN.test(email)) throw botError("Enter a valid email address.");
-
-			return (await userFor(email)).user;
-		}),
-
 		/** Link a proven identity. One identity belongs to one person. */
 		linkIdentity: guard("linkIdentity", linkIdentity),
 
@@ -514,22 +500,6 @@ export function control(env: Env, background: Background = (work) => void work.c
 			return await linkIdentity(userId, row.kind, row.external_id, row.label ?? undefined);
 		}),
 
-		/** Record that a user belongs to a server, so the console lists it for them. */
-		addMembership: guard("addMembership", async (userId: string, serverId: string): Promise<void> => {
-			await (await db())
-				.prepare("INSERT OR IGNORE INTO server_member (user_id, server_id) VALUES (?, ?)")
-				.bind(userId, serverId)
-				.run();
-		}),
-
-		/** Remove a user's membership of a server. */
-		removeMembership: guard("removeMembership", async (userId: string, serverId: string): Promise<void> => {
-			await (await db())
-				.prepare("DELETE FROM server_member WHERE user_id = ? AND server_id = ?")
-				.bind(userId, serverId)
-				.run();
-		}),
-
 		/** Create a server owned by a user. */
 		createServer: guard("createServer", async (userId: string, name: string): Promise<ServerRef> => {
 			const now = Date.now();
@@ -565,7 +535,7 @@ export function control(env: Env, background: Background = (work) => void work.c
 			]);
 		}),
 
-		/** Every server the user owns or is a member of. */
+		/** Every server the user owns. */
 		listServers: guard("listServers", listServers),
 
 		/** A server's registry entry, whether or not the caller belongs to it. */

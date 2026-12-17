@@ -85,7 +85,7 @@ export const STEPS: readonly Step[] = [
 	},
 	{
 		title: "Decide who may talk",
-		body: "Add members or map Discord roles. Everyone else starts on Blocked.",
+		body: "Map Discord roles or set a default role. Everyone else starts on Blocked.",
 	},
 ];
 

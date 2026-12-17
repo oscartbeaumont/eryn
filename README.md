@@ -281,10 +281,9 @@ workspace work; the shell and cross-channel actions ask first; admin is denied),
 **Blocked** (ignored). You can add roles of your own, each starting with
 whatever rules you give it.
 
-The server policy holds only what every surface shares: roles, members, and
-the default role. A server has members: console users with one role each. The
-default starts as Blocked, so only members and people a connection's own access
-rules cover can speak.
+The server policy holds only what every surface shares: roles and the default
+role. It starts with everyone on Blocked, so a speaker is ignored until a
+connection's own access rules allow them or the default is changed.
 
 Each connection owns what is specific to its surface. A shared Discord server
 maps Discord roles to Eryn roles and sets a fallback role for @everyone and
@@ -292,7 +291,7 @@ anyone matching no mapping. A shared iMessage number sets its own fallback role.
 The fallback falls back to the server default when it is unset. A personal
 connection only hears its owner's linked identities, and a trigger always speaks
 as the person who created it. The roles list is ordered, highest priority first,
-so the first matching mapped role wins after membership.
+so the first matching mapped role wins.
 
 A conversation binding can carry extra rules of its own. They are layered after
 the speaker's role, so they can tighten or loosen that role in one place, and
@@ -305,12 +304,12 @@ server config permissions → the speaker's role → the conversation's rules �
 ```
 
 Resolving a speaker happens in Hub when a message arrives. The sender's surface
-identity is looked up against linked console users. A member speaks with their
-membership role, everyone else with the highest-priority matching connection
-role mapping, then the connection's fallback or the server default, and the
-server owner's linked identities always get the Owner role. The resulting rules
-are frozen with the turn, so a later message in the channel cannot change the
-permissions of a turn already running.
+identity is looked up against linked console users so personal connections and
+personal MCP accounts know who is speaking. The server owner's linked identities
+always get the Owner role; everyone else speaks with the highest-priority
+matching connection role mapping, then the connection's fallback or the server
+default. The resulting rules are frozen with the turn, so a later message in the
+channel cannot change the permissions of a turn already running.
 
 When OpenCode asks for a tool, the rules are evaluated for that tool's action.
 If the tool input names a different `channel`, `eryn.cross_channel` is
@@ -322,15 +321,14 @@ options. `always` adds an allow rule for that action to the session's grants,
 which last until the session ends. The question and its answer go through the
 same chat surface on every provider.
 
-Console authorization is separate from message access: a member may open a
-server, and a user whose role passes `eryn.admin` may change its settings. The
-server owner is always an admin.
+Console authorization is separate from message access: a server's console is
+for its owner, who is always an admin.
 
-## Identity and membership
+## Identity
 
 Console users sign in by email. A six-digit code is sent, with no password. On
 the hosted deployment a first login creates the account; a self-hosted
-deployment is private and only admits `ADMIN_EMAIL` and existing accounts.
+deployment is private and only admits `ADMIN_EMAIL`.
 
 An account can link messaging identities. Linking always starts from the
 identity itself, because the surface has already proved who is speaking there:
@@ -352,19 +350,9 @@ takes effect at once. The console does not list or unlink identities.
 An identity belongs to one account. Linking one that is already someone else's
 is refused, so two people cannot speak as each other.
 
-A server has an owner and members. Creating a server adds you as a member with
-the Owner role. Inviting someone by email creates their account if they do not
-have one, and adds them to the server with the role you pick; on a self-hosted
-deployment this is also how they become allowed to sign in. D1 keeps an index
-of memberships, so the console lists every server a person owns or belongs to.
-Removing a member takes away that server's access without closing their
-account.
-
-Members who are not admins get a reduced console: an overview with their role
-and their own personal connections, the ability to add and manage their own
-connections, their own accounts for personal MCP servers, and their account page.
-Server settings, roles, plugins, config, and the shared connections need an
-admin.
+A server has one owner, the account that created it. The console lists the
+servers you own, and only you can open their console. There are no console
+invitations. Other people reach the agent through the server's connections.
 
 ## Shared and personal connections
 
@@ -374,16 +362,16 @@ Messaging connections and MCP servers each have a scope.
 policy decides who may use them. A shared MCP server has one sign-in used for
 everyone.
 
-**Personal** connections belong to the person who added them. A member can add a
-personal iMessage number; only that person's linked identities are heard on it,
-and its conversations run with their role. An admin can add a personal MCP
-server, which each member then connects their own account to.
+**Personal** connections belong to the person who added them. The owner can add
+a personal iMessage number; only that person's linked identities are heard on
+it, and its conversations run with their role. A personal MCP server can be
+added for the server, and each person connects their own account to it.
 
 A personal MCP server is different from a shared one: the link stores the server
 address, auth method, header or prefix, and OAuth client registration, but no
-secret. Each member connects their own account from the server's MCP page, and
-Eryn seals that credential under the member's user id. The agent uses the
-credential of the person whose turn is running.
+secret. Each person connects their own account, from the conversation when asked
+or from the console, and Eryn seals that credential under their user id. The
+agent uses the credential of the person whose turn is running.
 
 That works because MCP traffic goes through an in-process fetch
 (`src/mcp/host-fetch.ts`) rather than straight from the host. A shared link
@@ -617,8 +605,8 @@ Sign in with an email code; no password. A login creates a browser session in
 D1, signed by `SESSION_SECRET` (or a key derived from
 `ENCRYPTION_KEY`). Login codes are sent through Cloudflare Email Service.
 
-`/console` lists every server you own or belong to, with **New server** to
-create another. Opening one shows six tabs:
+`/console` lists every server you own, with **New server** to create another.
+Opening one shows six tabs:
 
 - **Overview** — whether the agent is working, a setup checklist, its
   conversations, and every automation with pause, resume, and delete.
@@ -627,31 +615,26 @@ create another. Opening one shows six tabs:
   each one. A connection owns its access settings: the Discord role mapping for
   its guild, and the rules for each conversation inside it. Attaching a Discord
   channel creates a conversation and an OpenCode project.
-- **People** — what applies to a person everywhere: members and their roles,
-  roles as editable rule tables, and the default role for everyone else.
-- **Model** — inference providers and the model that answers.
-- **Tools** — shared and personal remote MCP servers, and the config's plugins
+- **Access** — roles as editable rule tables and the default role for everyone
+  else.
+- **Inference** — inference providers and the model that answers.
+- **MCP** — shared and personal remote MCP servers, and the config's plugins
   with their resolved version and status, plus add, remove, and update.
 - **Settings** — the server name, its identifiers and agent status, the OpenCode
   config document with a reload button, and a workspace file reset.
 
 Older page URLs keep working: `/channels` (sub-pages included), `/messaging`,
 and `/triggers` open Connections; `/members`, `/roles`, and `/access` open
-People; `/mcp` and `/plugins` open Tools; `/automations` opens Overview;
-`/inference` opens Model; and `/configuration` opens Settings.
+Access; `/mcp` and `/plugins` open MCP; `/automations` opens Overview;
+`/inference` opens Inference; and `/configuration` opens Settings.
 
 `/console/account` is one page for the things that belong to you rather than a
 server: your email, linked Discord and iMessage identities, and machines. Its
 machines section, `/console/account#machines`, is where you allow servers, pair
 computers, rename or revoke them, and see recent jobs.
 
-A non-admin member sees Overview, Connections, People, and Tools. Their overview
-shows their own account and personal connections, Connections shows the rules
-for each connection and conversation read-only, People shows their role and the
-member list read-only, and they may add and manage their own connections and
-personal MCP accounts. The Model and Settings tabs stay reachable by URL with
-read-only views; changing members and roles, server settings, plugins, or the
-config is an admin action, and the forms refuse it.
+The console is the server owner's. Everyone else reaches the agent through the
+server's connections.
 
 ## Inference
 
@@ -682,9 +665,9 @@ client registration, PKCE, a browser callback, and token refresh. The API key
 form supports a custom header name and either a bearer or a raw header value.
 
 Choose **Shared** or **Personal** when adding one. A shared server is signed in
-once by an admin and used for everyone. A personal server has no shared secret:
-each member opens it and chooses **Connect my account**, and their own
-credential is used whenever they are the speaker.
+once by the owner and used for everyone. A personal server has no shared secret:
+each person connects their own account, and their own credential is used
+whenever they are the speaker.
 
 Connecting OpenCode Console also loads the remote MCP servers configured there.
 They appear in the same list labelled **From OpenCode Console**, with their live
@@ -719,11 +702,9 @@ does the same deploy without the guide: it forks the repository, creates the
 Worker, its five Durable Objects, the artifact bucket, and the Worker Loader,
 and publishes the result.
 
-A self-hosted deployment is private. Only `ADMIN_EMAIL` (the address set during
-deploy) and addresses that already have an account can sign in. Inviting someone
-by email from a server's Access page creates their account and lets them
-sign in; removing them from a server only takes away that server's access. The
-hosted deployment is open and creates the account on first login.
+A self-hosted deployment is private: only `ADMIN_EMAIL` (the address set during
+deploy) can sign in. There are no email invitations. The hosted deployment is
+open and creates the account on first login.
 
 A deployment learns its public URL from the requests it serves, so there is no
 origin to configure. Set `ERYN_DOMAIN=eryn.example.com` before deploying to
@@ -798,14 +779,14 @@ pnpm run deploy
 ```
 
 Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain, and
-`ADMIN_EMAIL=you@example.com` so you can sign in and invite others.
+`ADMIN_EMAIL=you@example.com` so you can sign in.
 
 ## Configuration
 
 | Variable             | Type    | Purpose                                                        |
 | -------------------- | ------- | -------------------------------------------------------------- |
 | `ENCRYPTION_KEY`     | secret  | Required. Seals stored inference keys, messaging and MCP credentials, and personal credentials |
-| `ADMIN_EMAIL`        | secret  | Self-hosted only. The address allowed to sign in and invite others; a fork sets it during deploy. Unused on the hosted deployment |
+| `ADMIN_EMAIL`        | secret  | Self-hosted only. The address allowed to sign in; a fork sets it during deploy. Unused on the hosted deployment |
 | `DISCORD_BOT_TOKEN`  | secret  | Required for Discord. An iMessage-only deployment can set a placeholder. |
 | `DISCORD_CLIENT_SECRET` | secret | Required to connect a Discord server and to link a Discord account |
 | `SESSION_SECRET`     | secret  | Optional. Signs browser sessions and MCP bearers; derived from `ENCRYPTION_KEY` |
@@ -849,10 +830,8 @@ pnpm dev
 pnpm run check
 ```
 
-Start the dev server with `ADMIN_EMAIL=you@example.com pnpm dev` (or sign in
-with an account that already exists in the local database): a fresh database
-has no accounts, and self-hosted login only admits `ADMIN_EMAIL` and existing
-accounts.
+Start the dev server with `ADMIN_EMAIL=you@example.com pnpm dev`: a fresh
+database has no accounts, and self-hosted login only admits `ADMIN_EMAIL`.
 
 `pnpm dev` builds the machine plugin in `packages/opencode-eryn` first, then
 runs the Worker with `cf dev`. `pnpm build` does the same before `cf build`,

@@ -3,7 +3,7 @@
 #   openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
 ENCRYPTION_KEY=
 
-# Self-hosted only. The email address allowed to sign in and invite others.
+# Self-hosted only. The email address allowed to sign in.
 # The Cloudflare deploy page reads this entry. For local development pass it
 # on the command line instead: ADMIN_EMAIL=you@example.com pnpm dev.
 # Leave blank on the hosted deployment.

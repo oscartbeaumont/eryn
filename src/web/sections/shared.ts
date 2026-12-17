@@ -48,7 +48,7 @@ export interface ServerPageData {
 	readonly mcpCatalogue?: string;
 	readonly mcpQuery?: string;
 	readonly policy: AccessPolicy;
-	/** Who is looking: their console user and what they may do here. Non-admins get a reduced console. */
+	/** Who is looking: their console user and what they may do here. Only the owner may open the console. */
 	readonly viewer: ServerAccess & { readonly userId: string };
 	/** The config's plugins with install and runtime state. */
 	readonly plugins: readonly PluginStatus[];
@@ -267,7 +267,7 @@ export interface ActionInput {
 	readonly env: Env;
 	readonly id: string;
 	readonly user: BrowserUser;
-	/** What the poster may do here; member-only actions must check ownership with it. */
+	/** What the poster may do here; the server's owner has admin access. */
 	readonly access: ServerAccess;
 	readonly origin: string;
 	readonly fields: Record<string, string>;

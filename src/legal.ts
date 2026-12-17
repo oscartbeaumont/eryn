@@ -20,8 +20,8 @@ import { publicShell } from "./web/pages.ts";
 
 const CONTACT = "oscar@otbeaumont.me";
 
-const UPDATED = "14 December 2026";
-const UPDATED_ISO = "2026-12-14";
+const UPDATED = "17 December 2026";
+const UPDATED_ISO = "2026-12-17";
 
 /**
  * A link inside the policy copy. External destinations are marked as such,
@@ -69,7 +69,7 @@ export function termsPage(): Response {
 <h2>Account terms</h2>
 <ul>
 <li>You are responsible for keeping access to your email account secure, since that is how you sign in to Eryn, and for the security of any computer you pair with Eryn. We cannot and will not be liable for any loss or damage from your failure to do so.</li>
-<li>You are responsible for everything that happens in an Eryn server you own or administer. That includes what its members and the people allowed to message it do, the roles and permissions you give them, and the accounts, providers, and tools you connect to it.</li>
+<li>You are responsible for everything that happens in an Eryn server you own or administer. That includes what the people allowed to message it do, the roles and permissions you give them, and the accounts, providers, and tools you connect to it.</li>
 <li>If you set Eryn up for a group, such as a Discord server or a team, you confirm that you are allowed to do that for the group, and that the group's members are told Eryn is there and what it can see.</li>
 <li>You must be at least 13 years old, and old enough in your country to agree to these Terms and to the processing described in the Privacy Policy. If you use Eryn through Discord, you must also meet Discord's minimum age.</li>
 <li>You must be a human. Accounts created by bots or other automated methods are not permitted. Connecting your own agents through the MCP endpoints Eryn provides is fine.</li>
@@ -92,7 +92,7 @@ export function termsPage(): Response {
 <p>Eryn uses language models, which can be wrong, incomplete, or unsafe. Its output is not professional advice. Check it before you rely on it. You are responsible for what you do with it.</p>
 
 <h2>Your computers</h2>
-<p>Pairing a computer lets Eryn send it work. The machine plugin runs OpenCode on that computer, so Eryn's requests can read and change files and run commands there, within the permissions that OpenCode is configured with. Pair only computers you are allowed to use this way, review OpenCode's permission settings, and revoke a machine from the console when you no longer want Eryn to reach it. We are not responsible for changes made to a paired computer, or data lost from it, as a result of work you or your server's members asked Eryn to do.</p>
+<p>Pairing a computer lets Eryn send it work. The machine plugin runs OpenCode on that computer, so Eryn's requests can read and change files and run commands there, within the permissions that OpenCode is configured with. Pair only computers you are allowed to use this way, review OpenCode's permission settings, and revoke a machine from the console when you no longer want Eryn to reach it. We are not responsible for changes made to a paired computer, or data lost from it, as a result of work you or people using your server asked Eryn to do.</p>
 
 <h2>Third-party services, plugins, and MCP servers</h2>
 <p>Eryn depends on Cloudflare, Discord, SendBlue, and the inference providers, MCP servers, and plugins each server chooses. Those services have their own terms and privacy practices. Eryn is not affiliated with Discord, SendBlue, Apple, OpenCode, or any model or MCP provider. Plugins are third-party code that Eryn downloads and runs for your server; install only plugins you trust. We are not responsible for the availability, behaviour, output, or charges of any third-party service, plugin, or integration.</p>
@@ -158,14 +158,14 @@ export function privacyPage(): Response {
 		"What Eryn collects and why, who it shares data with, and your rights.",
 		`<p>Your data is yours, not ours. This policy explains what Eryn collects and why, when it is shared or accessed, how long we keep it, and your rights. We do not sell your data, and we never will.</p>
 
-<p>Eryn is run by Oscar Beaumont, who is responsible for the data described here and can be reached at ${MAIL}. This policy covers the hosted Service at eryn.otbeaumont.me. It applies to people with an Eryn account, to people who join a server, to people who message a conversation Eryn takes part in (even if they have no account), and to people who visit the website.</p>
+<p>Eryn is run by Oscar Beaumont, who is responsible for the data described here and can be reached at ${MAIL}. This policy covers the hosted Service at eryn.otbeaumont.me. It applies to people with an Eryn account, to people who message a conversation Eryn takes part in (even if they have no account), and to people who visit the website.</p>
 
 <p>If someone added Eryn to a Discord server or connected a phone number you message, that person decided Eryn should be in the conversation and chose the provider and tools it uses. You can ask them about their setup, or contact us directly.</p>
 
 <h2>What we collect and why</h2>
 <p>Our rule is to collect only what Eryn needs to work.</p>
 
-<p><strong>Identity and access.</strong> When you sign in, we store your email address and send you a one-time code by email. Codes expire after 10 minutes and are then deleted. Once you sign in, we set one cookie, <code>eryn_session</code>, which keeps you signed in for up to 30 days, and we record your browser's user agent with that session so you can recognise it. If you link a Discord account, Discord gives us your Discord user ID and username; we don't request your Discord email address. We also store which servers you belong to and your role in each. Other members of a server can see the email addresses of its members.</p>
+<p><strong>Identity and access.</strong> When you sign in, we store your email address and send you a one-time code by email. Codes expire after 10 minutes and are then deleted. Once you sign in, we set one cookie, <code>eryn_session</code>, which keeps you signed in for up to 30 days, and we record your browser's user agent with that session so you can recognise it. If you link a Discord account, Discord gives us your Discord user ID and username; we don't request your Discord email address. We also store which servers you own and which messaging identities are linked to your account.</p>
 
 <p><strong>Conversations.</strong> In Discord, Eryn starts following a channel or thread when someone mentions it there. From then on, it receives every message in that conversation from people the server allows to use Eryn, not only messages that mention it. With each message we receive the author's Discord ID, username, nickname, and roles, the channel name, the people mentioned, and any attachments. With iMessage, we receive messages sent to the connected number, the sender's phone number, and attachments. Raw incoming messages are kept for 7 days so that a conversation can be replayed after a restart. The agent's conversation history, its replies and tool activity, and files saved to the server's workspace are kept until the server is deleted or you ask us to delete them, so that a conversation can continue. That history can outlive the Discord thread or message it came from.</p>
 
@@ -220,7 +220,7 @@ export function privacyPage(): Response {
 <li><strong>Right to withdraw consent.</strong> Where processing relies on consent, such as a connected account, you can withdraw it by removing the connection or by asking us.</li>
 <li><strong>Right to complain.</strong> You can complain to the data protection or privacy authority where you live.</li>
 </ul>
-<p>Server owners can remove provider credentials, MCP links, plugins, automations, members, and connections, or delete the whole server, from the ${link("/console", "console")}. Anyone can revoke a paired computer from their account page. For anything else, including deleting your account or data about you held in someone else's server, email ${MAIL}, with the Discord user ID, phone number, or email address involved. We may need to confirm that the data is yours before we act on a request.</p>
+<p>Server owners can remove provider credentials, MCP links, plugins, automations, and connections, or delete the whole server, from the ${link("/console", "console")}. Anyone can revoke a paired computer from their account page. For anything else, including deleting your account or data about you held in someone else's server, email ${MAIL}, with the Discord user ID, phone number, or email address involved. We may need to confirm that the data is yours before we act on a request.</p>
 
 <h2>How we secure your data</h2>
 <p>All traffic to Eryn is encrypted with TLS. Provider keys, OAuth tokens, SendBlue credentials, and MCP tokens are sealed with AES-GCM under a key held only by the deployment, and are never shown again after they are saved. Machine tokens are stored as hashes. Shared files are reached only through signed links that expire. Plugins run in separate sandboxed isolates. Data is stored in Cloudflare D1, Durable Objects, and R2, and only the person who runs Eryn can access it. No system is perfectly secure, so do not send Eryn secrets you would not want processed by the providers and tools you configured.</p>

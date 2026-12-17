@@ -105,7 +105,7 @@ export async function ownedServers(env: Env, userId: string): Promise<ServerSumm
 	return (await control(env).listServers(userId)).map((entry) => ({ id: entry.id, name: entry.name }));
 }
 
-/** Whether a user may open a server at all: owners and members both may. */
+/** Whether the user owns the server; only its owner may open it. */
 export async function belongsToServer(env: Env, userId: string, serverId: string): Promise<boolean> {
 	return (await ownedServers(env, userId)).some((entry) => entry.id === serverId);
 }
@@ -115,9 +115,9 @@ export type { ServerAccess };
 /**
  * A user's relationship to one server, asked of the server itself.
  *
- * The server holds the access policy and the owner id, so it is the only place
- * that can answer this. Callers use it for console authorization: viewing needs
- * `member`, a mutation needs `admin`.
+ * The server holds the owner id, so it is the only place that can answer this.
+ * Callers use it for console authorization: viewing needs `owner`, a mutation
+ * needs `admin`.
  */
 export async function serverAccess(env: Env, userId: string, serverId: string): Promise<ServerAccess> {
 	return await fromWorker(env).server(serverId).access(userId);

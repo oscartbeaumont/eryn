@@ -13,9 +13,9 @@ import { DEFAULT_MODEL, KEYS, log, optional } from "../config.ts";
 import { randomToken, sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
-import { builtinRoles, defaultPolicy, mayAdmin, roleFor } from "../core/policy.ts";
+import { builtinRoles, defaultPolicy } from "../core/policy.ts";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "../core/timezone.ts";
-import type { AccessPolicy, Member } from "../core/policy.ts";
+import type { AccessPolicy } from "../core/policy.ts";
 import {
 	McpLinkSchema,
 	PersonalCredentialSchema,
@@ -25,7 +25,6 @@ import {
 	asConversationId,
 	asDiscordRoleId,
 	asGuildId,
-	asRoleId,
 } from "../core/schema.ts";
 import type {
 	ConnectionId,
@@ -127,12 +126,10 @@ export interface ConnectionView {
 	readonly trigger?: PublicTrigger;
 }
 
-/** What a console user may do in one server. */
+/** What a console user may do in one server. Only its owner may open it. */
 export interface ServerAccess {
-	readonly member: boolean;
 	readonly admin: boolean;
 	readonly owner: boolean;
-	readonly roleId?: RoleId;
 }
 
 /** A server as the console's list shows it, without starting its host. */
@@ -732,15 +729,11 @@ export class Server extends RpcObject {
 
 	// --- Server --------------------------------------------------------------
 
-	/**
-	 * Create a server's state: settings, the owner's membership, and the access
-	 * policy whose only member is that owner.
-	 */
+	/** Create a server's state: its settings, owner, and initial access policy. */
 	async init(
 		id: string,
 		name: string,
 		ownerId: string,
-		ownerEmail: string,
 		timeZone?: string,
 	): Promise<ServerSettings> {
 		const now = Date.now();
@@ -759,9 +752,8 @@ export class Server extends RpcObject {
 		};
 
 		await this.store.putPlain(KEYS.server, ServerSettingsSchema, settings);
-		await this.hub().setPolicy(defaultPolicy({ userId: ownerId, email: ownerEmail }));
+		await this.hub().setPolicy(defaultPolicy());
 		await this.hub().setOwner(ownerId);
-		await control(this.env).addMembership(ownerId, this.serverId);
 		await seedServer(this.ctx.storage, this.serverId);
 		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
 
@@ -1378,7 +1370,7 @@ export class Server extends RpcObject {
 		const enabled = true;
 
 		// A personal link stores the server and the auth method, never a secret:
-		// every member connects with their own credential later.
+		// each person connects with their own credential later.
 		if (input.scope === "personal") {
 			const { probeServer } = await import("../mcp/probe.ts");
 			let probe: ProbeResult | undefined;
@@ -1592,7 +1584,7 @@ export class Server extends RpcObject {
 		if (input.enabled !== undefined) next.enabled = input.enabled;
 
 		// A personal link has no shared secret to replace: its credentials belong
-		// to each member and are connected from the detail page.
+		// to each person and are connected from their account or the conversation.
 		if (input.token !== undefined && link.scope !== "personal") {
 			const token = input.token.trim();
 
@@ -1631,7 +1623,7 @@ export class Server extends RpcObject {
 	}
 
 	/**
-	 * Connect one member's own account to a personal MCP server.
+	 * Connect one person's own account to a personal MCP server.
 	 *
 	 * A static token is probed before it is stored, so a wrong key fails here
 	 * rather than inside a turn. Without one, this starts the server's OAuth
@@ -1716,7 +1708,7 @@ export class Server extends RpcObject {
 		}
 	}
 
-	/** Forget one member's credential for a personal MCP server. */
+	/** Forget one person's credential for a personal MCP server. */
 	async disconnectPersonal(linkId: string, userId: string): Promise<void> {
 		await this.linkStore().removePersonal(linkId, userId);
 		this.track("eryn_mcp_personal_disconnected");
@@ -2742,8 +2734,8 @@ export class Server extends RpcObject {
 	/**
 	 * Every connection the viewer may see.
 	 *
-	 * A personal connection belongs to the member who added it, so it is listed
-	 * only for them and for an admin. Without a viewer, only shared rows show.
+	 * A personal connection belongs to the console user who added it, so it is
+	 * listed only for them and for an admin. Without a viewer, only shared rows show.
 	 */
 	async connectionViews(viewerUserId?: string): Promise<ConnectionView[]> {
 		const rows = await this.connectionRows();
@@ -3001,12 +2993,10 @@ export class Server extends RpcObject {
 	 * Replace the policy.
 	 *
 	 * The console sends a whole policy, so the rules that make it coherent are
-	 * checked here: every referenced role exists, the built-in roles survive,
-	 * and the server owner stays a member with the owner role. An invalid edit
-	 * is refused rather than stored.
+	 * checked here: every referenced role exists and the built-in roles survive.
+	 * An invalid edit is refused rather than stored.
 	 */
 	async setPolicy(policy: AccessPolicy): Promise<AccessPolicy> {
-		const settings = await this.settings();
 		const ids = new Set(policy.roles.map((role) => role.id));
 		const builtins = builtinRoles();
 
@@ -3021,10 +3011,6 @@ export class Server extends RpcObject {
 		}
 
 		if (!ids.has(policy.defaultRoleId)) throw botError(`The default role "${policy.defaultRoleId}" does not exist.`);
-
-		for (const member of policy.members) {
-			if (!ids.has(member.roleId)) throw botError(`The role "${member.roleId}" given to ${member.email} does not exist.`);
-		}
 		const connections = await this.hub().publicConnections();
 
 		for (const connection of connections) {
@@ -3038,12 +3024,6 @@ export class Server extends RpcObject {
 			}
 		}
 
-		const owner = policy.members.find((member) => member.userId === settings.ownerId);
-
-		if (!owner || (owner.roleId as string) !== "owner") {
-			throw botError("The server owner must stay a member with the owner role.");
-		}
-
 		const next: AccessPolicy = { ...policy, updatedAt: Date.now() };
 
 		await this.hub().setPolicy(next);
@@ -3051,70 +3031,12 @@ export class Server extends RpcObject {
 		return next;
 	}
 
-	/** What a console user may do here: open the server, configure it, or neither. */
+	/** What a console user may do here: only the server's owner may open or configure it. */
 	async access(userId: string): Promise<ServerAccess> {
-		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
+		const settings = await this.settings();
 		const owner = settings.ownerId !== "" && settings.ownerId === userId;
-		const member = policy.members.find((entry) => entry.userId === userId);
-		const roleId = member?.roleId ?? (owner ? asRoleId("owner") : undefined);
-		const role = roleId ? roleFor(policy, roleId) : undefined;
-		const admin = owner || (role !== undefined && mayAdmin(role.rules));
-		const access: Mutable<ServerAccess> = { member: owner || member !== undefined, admin, owner };
 
-		if (roleId) access.roleId = roleId;
-
-		return access;
-	}
-
-	/** The server's members, with the email each was invited by. */
-	async members(): Promise<Member[]> {
-		return [...(await this.policy()).members];
-	}
-
-	/** Invite an email to the server, creating the account if it is new. */
-	async addMember(email: string, roleId: RoleId): Promise<Member> {
-		const policy = await this.policy();
-
-		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
-		const user = await control(this.env).ensureUser(email);
-
-		await control(this.env).addMembership(user.id, this.serverId);
-		const member: Member = { userId: user.id, email: user.email, roleId, addedAt: Date.now() };
-		const members = policy.members.filter((entry) => entry.userId !== user.id);
-
-		await this.hub().setPolicy({ ...policy, members: [...members, member], updatedAt: Date.now() });
-
-		return member;
-	}
-
-	/** Change one member's role. The owner stays the owner. */
-	async setMemberRole(userId: string, roleId: RoleId): Promise<void> {
-		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
-
-		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
-		const member = policy.members.find((entry) => entry.userId === userId);
-
-		if (!member) throw botError("That person is not a member of this server.");
-		if (userId === settings.ownerId && roleId !== asRoleId("owner")) {
-			throw botError("The server owner must keep the owner role.");
-		}
-
-		const members = policy.members.map((entry) => (entry.userId === userId ? { ...entry, roleId } : entry));
-
-		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
-	}
-
-	/** Remove a member. The owner cannot be removed, because the server needs one. */
-	async removeMember(userId: string): Promise<void> {
-		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
-
-		if (userId === settings.ownerId) throw botError("The server owner cannot be removed.");
-
-		const members = policy.members.filter((entry) => entry.userId !== userId);
-
-		if (members.length === policy.members.length) return;
-		await this.hub().setPolicy({ ...policy, members, updatedAt: Date.now() });
-		await control(this.env).removeMembership(userId, this.serverId);
+		return { admin: owner, owner };
 	}
 }
 

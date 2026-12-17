@@ -1,13 +1,12 @@
 /** The overview section: the state of a server, what it is doing, and what it still needs. */
 
-import { alert, badge, emptyState } from "../components.ts";
+import { alert } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { serverHref } from "../pages.ts";
-import { publicId } from "../slug.ts";
 import { automationsCard } from "./automations.ts";
-import { conversationRows, masthead, panel, stat } from "./shared.ts";
+import { conversationRows, masthead, stat } from "./shared.ts";
 import type { SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
 interface ChecklistStep {
@@ -28,58 +27,12 @@ function checkItem(step: ChecklistStep, index: number, optional: boolean): Marku
 	return h`<a class="check-item row-link" href="${step.href}">${mark}${main}<span class="sr-only">${step.action}</span>${icon("arrow-right", "row-arrow")}</a>`;
 }
 
-/** A non-admin member's view: their role, their own connections, and their account. */
-function memberOverview(data: ServerPageData): Markup {
-	const role = data.viewer.roleId
-		? data.policy.roles.find((entry) => entry.id === data.viewer.roleId)
-		: undefined;
-	const roleName = role?.name ?? "Member";
-	const personal = data.connections.filter((connection) => connection.scope === "personal");
-	const connectionsHref = serverHref(data.id, "connections");
-
-	const rolePanel = panel({
-		title: "Your role",
-		description: "What you may do in this server.",
-		body: h`<div class="rows"><div class="row"><span class="mark">${icon("shield")}</span><div class="row-main"><div class="row-title"><span>${roleName}</span>${badge("Your role", "info")}</div><div class="row-sub">${role?.description ?? "An admin gave you this role. It decides what the agent may do when you talk to it."}</div></div></div></div>`,
-	});
-
-	const connectionRows = personal.length
-		? h`<div class="rows">${personal.map(
-				(connection) =>
-					h`<a class="row row-link" href="${connectionsHref}/${encodeURIComponent(publicId(connection.id))}"><span class="mark">${icon("link")}</span><div class="row-main"><div class="row-title"><span class="truncate">${connection.name}</span>${badge("Personal", "info")}</div><div class="row-sub">${connection.summary}</div></div>${icon("arrow-right", "row-arrow")}</a>`,
-			)}</div>`
-		: h`<div class="panel-body">${emptyState({
-				icon: "link",
-				title: "No personal connections",
-				description: "Add an iMessage number that only you can reach.",
-				action: h`<a class="btn btn-outline btn-sm" href="${connectionsHref}/new">${icon("plus")} Add personal connection</a>`,
-			})}</div>`;
-
-	const connectionsPanel = h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Your connections</h2><div class="panel-desc">Personal connections only answer your linked identities.</div></div><span class="badge">${personal.length}</span></div>${connectionRows}</section>`;
-
-	const accountPanel = panel({
-		title: "Your account",
-		description: "The identities and machines that belong to you, not to this server.",
-		flush: true,
-		body: h`<div class="rows"><a class="row row-link" href="/console/account"><span class="mark">${icon("users")}</span><span class="row-main"><span class="row-title">Profile</span><span class="row-sub">Your email. Link Discord with /eryn link, or text link to an Eryn number.</span></span>${icon("arrow-right", "row-arrow")}</a><a class="row row-link" href="/console/account#machines"><span class="mark">${icon("terminal")}</span><span class="row-main"><span class="row-title">Machines</span><span class="row-sub">Pair a computer the agent may use for its work.</span></span>${icon("arrow-right", "row-arrow")}</a></div>`,
-	});
-
-	return h`<div class="page-enter stack">${masthead({
-		title: "Overview",
-		description: "Your role, your connections, and your account on this server.",
-		meta: badge(roleName, "info"),
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${rolePanel}<div class="split">${connectionsPanel}${accountPanel}</div></div>`;
-}
-
 export function overview(data: ServerPageData): Markup {
-	if (!data.viewer.admin) return memberOverview(data);
-
 	const hasConnection = data.connections.some(
 		(connection) => connection.kind === "discord" || connection.kind === "imessage",
 	);
 	const accessChanged =
 		(data.policy.defaultRoleId as string) !== "blocked" ||
-		data.policy.members.length > 1 ||
 		data.connections.some(
 			(connection) =>
 				connection.fallbackRoleId !== undefined || (connection.discord?.roleMappings.length ?? 0) > 0,
@@ -102,7 +55,7 @@ export function overview(data: ServerPageData): Markup {
 		{
 			done: accessChanged,
 			title: "Decide who may talk",
-			description: "Add a member or map a role, instead of leaving everyone on the default Blocked role.",
+			description: "Map a Discord role or choose a default role, instead of leaving everyone on Blocked.",
 			href: serverHref(data.id, "access"),
 			action: "Review",
 		},

@@ -26,8 +26,8 @@ const DOMAIN =
 const experiments = SELF_HOSTED ? {} : { EXPERIMENT_ACCOUNTS: bindings.text("oscar@otbeaumont.me") };
 
 /**
- * The address allowed to sign in to a self-hosted deployment and invite
- * others. The hosted deployment is open and binds nothing.
+ * The address allowed to sign in to a self-hosted deployment. The hosted
+ * deployment is open and binds nothing.
  *
  * A fork built by the Deploy button gets a secret from the Cloudflare setup
  * page. A local dev server or manual deploy supplies it through the

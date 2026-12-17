@@ -4,14 +4,13 @@ import { test } from "node:test";
 import {
 	connectionFallbackRole,
 	defaultPolicy,
+	defaultRole,
 	evaluate,
 	grantRule,
 	mayAdmin,
 	mayInvoke,
 	resolveDiscordRole,
 	resolveImessageRole,
-	resolveMemberRole,
-	resolvePersonalRole,
 	roleFor,
 	speakerRules,
 	stricter,
@@ -19,11 +18,9 @@ import {
 import type { AccessPolicy, Role } from "./policy.ts";
 import { asDiscordRoleId, asRoleId } from "./schema.ts";
 
-/** A policy with the built-in roles and the given owner, so tests can layer on it. */
-function policyFor(ownerUserId?: string): AccessPolicy {
-	return ownerUserId === undefined
-		? defaultPolicy()
-		: defaultPolicy({ userId: ownerUserId, email: ownerUserId + "@example.com" });
+/** A policy with the built-in roles, before any server customization. */
+function policyFor(): AccessPolicy {
+	return defaultPolicy();
 }
 
 function builtin(policy: AccessPolicy, id: string): Role {
@@ -60,24 +57,16 @@ test("the built-in roles carry the effects the product describes", () => {
 	assert.equal(evaluate([blocked.rules], "eryn_send_message", ["c1"]), "deny");
 });
 
-test("a fresh policy only speaks for its owner", () => {
-	const policy = policyFor("u-owner");
+test("a fresh policy leaves everyone on the default role", () => {
+	const policy = policyFor();
 
 	assert.equal(policy.defaultRoleId, asRoleId("blocked"));
-	assert.equal(resolveMemberRole(policy, "u-owner").id, asRoleId("owner"));
-	assert.equal(resolveMemberRole(policy, "u-stranger").id, asRoleId("blocked"));
+	assert.equal(defaultRole(policy).id, asRoleId("blocked"));
 	assert.equal(connectionFallbackRole(policy).id, asRoleId("blocked"));
 });
 
-test("a member outranks a Discord role mapping, which outranks the connection fallback", () => {
-	const base = policyFor("u-owner");
-	const policy: AccessPolicy = {
-		...base,
-		members: [
-			...base.members,
-			{ userId: "u-member", email: "member@example.com", roleId: asRoleId("guest"), addedAt: Date.now() },
-		],
-	};
+test("mapped Discord roles follow role priority, then the connection fallback", () => {
+	const policy = policyFor();
 	const access = {
 		kind: "discord" as const,
 		fallbackRoleId: asRoleId("blocked"),
@@ -86,15 +75,6 @@ test("a member outranks a Discord role mapping, which outranks the connection fa
 			{ discordRoleId: asDiscordRoleId("r-guest"), roleId: asRoleId("guest") },
 		],
 	};
-
-	// Membership wins even though the speaker also matches a mapping.
-	assert.equal(
-		resolveDiscordRole(policy, access, {
-			userId: "u-member",
-			discordRoleIds: [asDiscordRoleId("r-member")],
-		}).id,
-		asRoleId("guest"),
-	);
 
 	// The highest-priority matching mapping wins: roles order is owner, member, guest, blocked.
 	assert.equal(
@@ -112,8 +92,7 @@ test("a member outranks a Discord role mapping, which outranks the connection fa
 });
 
 test("the connection fallback applies to @everyone and overrides the server default", () => {
-	const base = policyFor("u-owner");
-	const policy: AccessPolicy = { ...base, defaultRoleId: asRoleId("guest") };
+	const policy: AccessPolicy = { ...policyFor(), defaultRoleId: asRoleId("guest") };
 	const access = { kind: "discord" as const, fallbackRoleId: asRoleId("member"), roleMappings: [] };
 
 	assert.equal(resolveDiscordRole(policy, access, { discordRoleIds: [] }).id, asRoleId("member"));
@@ -122,30 +101,22 @@ test("the connection fallback applies to @everyone and overrides the server defa
 		asRoleId("member"),
 	);
 	assert.equal(
-		resolveImessageRole(policy, { kind: "imessage", fallbackRoleId: asRoleId("blocked") }, {}).id,
+		resolveImessageRole(policy, { kind: "imessage", fallbackRoleId: asRoleId("blocked") }).id,
 		asRoleId("blocked"),
 	);
-	assert.equal(resolveImessageRole(policy, { kind: "imessage" }, {}).id, asRoleId("guest"));
-	assert.equal(resolvePersonalRole(policy, { userId: "u-owner" }).id, asRoleId("owner"));
-	assert.equal(resolvePersonalRole(policy, { userId: "u-stranger" }).id, asRoleId("guest"));
+	assert.equal(resolveImessageRole(policy, { kind: "imessage" }).id, asRoleId("guest"));
 });
 
 test("an unknown role id grants nothing", () => {
-	const base = policyFor("u-owner");
-	const policy: AccessPolicy = {
-		...base,
-		members: [
-			...base.members,
-			{ userId: "u-ghost", email: "ghost@example.com", roleId: asRoleId("deleted-role"), addedAt: Date.now() },
-		],
-	};
+	const policy = policyFor();
+	const fallback = { kind: "discord" as const, fallbackRoleId: asRoleId("deleted-role"), roleMappings: [] };
 
-	assert.equal(resolveMemberRole(policy, "u-ghost").id, asRoleId("blocked"));
+	assert.equal(resolveDiscordRole(policy, fallback, { discordRoleIds: [] }).id, asRoleId("blocked"));
 	assert.equal(roleFor(policy, asRoleId("deleted-role")).id, asRoleId("blocked"));
 	assert.equal(mayInvoke(roleFor(policy, asRoleId("deleted-role")).rules, "c1"), false);
 });
 
-test("conversation rules layer after the member's role", () => {
+test("conversation rules layer after the speaker's role", () => {
 	const policy = policyFor();
 	const member = builtin(policy, "member");
 	const c1 = [{ action: "bash", resource: "*", effect: "deny" }] as const;

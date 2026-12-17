@@ -21,12 +21,11 @@ import {
 	ERYN_ACTIONS,
 	PrincipalSchema,
 	defaultPolicy,
+	defaultRole,
 	evaluate,
 	mayInvoke,
 	resolveDiscordRole,
 	resolveImessageRole,
-	resolveMemberRole,
-	resolvePersonalRole,
 	roleFor,
 	speakerRules,
 } from "../core/policy.ts";
@@ -368,8 +367,7 @@ export class Hub extends RpcObject {
 	/**
 	 * Remember the server owner's console user id.
 	 *
-	 * Their linked identities always speak with the owner role, even before
-	 * anyone gets round to adding them as a member of their own server.
+	 * Their linked identities always speak with the owner role.
 	 */
 	async setOwner(userId: string): Promise<void> {
 		await this.ctx.storage.put(OWNER_KEY, userId);
@@ -469,8 +467,7 @@ export class Hub extends RpcObject {
 			this.ownerId(),
 			this.binding(channel),
 		]);
-		const role =
-			userId !== undefined && userId === owner ? roleFor(policy, asRoleId("owner")) : resolveMemberRole(policy, userId);
+		const role = userId !== undefined && userId === owner ? roleFor(policy, asRoleId("owner")) : defaultRole(policy);
 		// The caller reads the answer from the tool result, so nothing may be
 		// posted back into a surface, and nothing may reach another conversation.
 		const rules: Rule[] = [
@@ -933,10 +930,10 @@ export class Hub extends RpcObject {
 	/**
 	 * Check and record one inbound message, without publishing it yet.
 	 *
-	 * Returns "ignored" when the message is not for the agent: the sender is not
-	 * linked to a console user, a personal connection does not belong to them,
-	 * the policy does not let them invoke the conversation, the conversation is
-	 * not open, or the message is a repeat.
+	 * Returns "ignored" when the message is not for the agent: a personal
+	 * connection's sender is not linked to its owner, the policy does not let
+	 * them invoke the conversation, the conversation is not open, or the message
+	 * is a repeat.
 	 *
 	 * An experiment may read the recent history, decide to withhold the message,
 	 * handle it with a fast tool, or publish it to the agent. Pass a history
@@ -962,13 +959,12 @@ export class Hub extends RpcObject {
 		const role = owner
 			? roleFor(policy, asRoleId("owner"))
 			: connection.scope === "personal"
-				? resolvePersonalRole(policy, { userId })
+				? defaultRole(policy)
 				: connection.kind === "discord"
 					? resolveDiscordRole(policy, connection, {
-							userId,
 							discordRoleIds: (received.author.roles ?? []).map(asDiscordRoleId),
 						})
-					: resolveImessageRole(policy, connection, { userId });
+					: resolveImessageRole(policy, connection);
 		let binding = await this.binding(received.channel);
 		const rules = speakerRules(role, binding?.rules);
 

@@ -116,7 +116,7 @@ export async function beginAuthorization(
 	const state = await sign({ serverId: input.serverId, attemptId }, secret);
 
 	// A personal link is created before anyone signs in, because it holds the
-	// server's address and one OAuth client registration shared by every member.
+	// server's address and one OAuth client registration shared by every person.
 	const personalLink = input.personal ? await input.store.getLink(input.personal.linkId) : undefined;
 
 	if (input.personal && !personalLink) throw new Error("That personal MCP server no longer exists.");
@@ -126,7 +126,7 @@ export async function beginAuthorization(
 	if (scope) initiation.scope = scope;
 
 	// Reuse the link's registration so "Connect my account" does not create a
-	// new OAuth client for every member who signs in.
+	// new OAuth client for every person who signs in.
 	if (personalLink?.oauth) {
 		initiation.client = { clientId: personalLink.oauth.clientId };
 
@@ -136,7 +136,7 @@ export async function beginAuthorization(
 	const started = await initiate(initiation);
 
 	// The first personal sign-in also records the client it registered, so the
-	// next member reuses it and a refresh can keep using it.
+	// next person reuses it and a refresh can keep using it.
 	if (personalLink && !personalLink.oauth) {
 		const registration: Mutable<NonNullable<McpLink["oauth"]>> = {
 			clientId: started.clientId,
@@ -287,7 +287,7 @@ async function finishPersonal(
 
 	let current = link;
 
-	// The first member to connect teaches the link what the server offers, so
+	// The first person to connect teaches the link what the server offers, so
 	// listing a personal server no longer needs a credential of its own.
 	if (!link.tools?.length) {
 		current = { ...link, tools: [...exchanged.probe.tools], checkedAt: Date.now() };

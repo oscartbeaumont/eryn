@@ -61,10 +61,10 @@ export type IdentityKind = typeof IdentityKindSchema.Type;
 /**
  * A messaging identity linked to a console user.
  *
- * Linking is how a chat speaker becomes a person Eryn knows: their role comes
- * from server membership, and personal connections use their credentials. An
- * identity belongs to at most one user. Discord is proven with Discord OAuth;
- * an iMessage number is proven by texting a code to an Eryn number.
+ * Linking is how a chat speaker becomes a person Eryn knows: personal
+ * connections and personal MCP servers use their credentials. An identity
+ * belongs to at most one user. Discord is proven with Discord OAuth; an
+ * iMessage number is proven by texting a code to an Eryn number.
  */
 export const IdentitySchema = Schema.Struct({
 	kind: IdentityKindSchema,
