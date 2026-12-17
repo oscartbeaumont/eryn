@@ -491,7 +491,22 @@ img { display: block; max-width: 100%; }
 .row-note { flex: none; font-size: 11px; color: var(--faint); white-space: nowrap; }
 .inline { display: inline-flex; align-items: center; gap: 6px; }
 .search-form { position: relative; display: inline-flex; align-items: center; }
-.search-form .input { width: 220px; padding-left: 30px; }
+.search-form .input { width: 220px; padding-left: 30px; padding-right: 34px; }
+.search-form input[type="search"]::-webkit-search-cancel-button,
+.search-form input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.search-clear {
+	position: absolute;
+	right: 6px;
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+	color: var(--muted);
+	transition: color 140ms ease-out, background-color 140ms ease-out;
+}
+.search-clear:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.search-clear svg { width: 14px; height: 14px; }
 .search-icon {
 	position: absolute;
 	left: 10px;

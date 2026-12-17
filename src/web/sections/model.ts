@@ -12,7 +12,7 @@ import type {
 	RawAnswer,
 } from "../../server/do.ts";
 import type { PendingOAuth } from "../../server/models.ts";
-import { alert, badge, card, combobox, emptyState } from "../components.ts";
+import { alert, badge, card, combobox, emptyState, searchForm } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
@@ -227,7 +227,7 @@ function providerPickerPage(data: ServerPageData): Markup {
 			? card({ body })
 			: card({
 					flush: true,
-					body: h`<div class="provider-picker-search"><form class="search-form search-form-wide" method="get" action="${connectHref(data)}" role="search"><span class="search-icon">${icon("search")}</span><input class="input" type="search" name="q" value="${query}" placeholder="Search providers" aria-label="Search providers"></form></div>${rows}`,
+					body: h`<div class="provider-picker-search">${searchForm({ action: connectHref(data), value: query, placeholder: "Search providers", wide: true })}</div>${rows}`,
 				}),
 	);
 }

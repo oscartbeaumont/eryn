@@ -6,7 +6,7 @@ import { MCP_CATALOGUE, catalogueEntry } from "../../mcp/catalogue.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
 import type { Mutable } from "../../mutable.ts";
 import type { LinkInput, LinkUpdate, McpStatusEntry } from "../../server/do.ts";
-import { alert, badge, card, emptyState } from "../components.ts";
+import { alert, badge, card, emptyState, searchForm } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
 import { h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
@@ -69,7 +69,7 @@ function mcpToolsLabel(link: PublicLink): string {
 }
 
 function mcpSearchForm(action: string, query: string | undefined, placeholder: string): Markup {
-	return h`<form class="search-form" method="get" action="${action}" role="search"><span class="search-icon">${icon("search")}</span><input class="input" type="search" name="q" value="${query ?? ""}" placeholder="${placeholder}" aria-label="${placeholder}"></form>`;
+	return searchForm({ action, value: query, placeholder });
 }
 
 function mcpToggle(data: ServerPageData, link: PublicLink): Markup {

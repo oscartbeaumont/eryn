@@ -355,6 +355,23 @@ export function card(input: {
 	return h`<section data-slot="card" class="${cls}"${input.id ? raw(' id="' + input.id + '"') : ""}>${head}${input.flush ? input.body : h`<div data-slot="card-content" class="card-content">${input.body}</div>`}${input.footer ? h`<div data-slot="card-footer" class="card-footer">${input.footer}</div>` : ""}</section>`;
 }
 
+/**
+ * A server-rendered search form. A real clear link returns to the unfiltered
+ * list, because the browser's native cancel button only clears the field.
+ */
+export function searchForm(input: {
+	readonly action: string;
+	readonly value?: string;
+	readonly placeholder: string;
+	readonly label?: string;
+	readonly wide?: boolean;
+}): Markup {
+	const value = input.value ?? "";
+	const cls = input.wide ? "search-form search-form-wide" : "search-form";
+
+	return h`<form class="${cls}" method="get" action="${input.action}" role="search"><span class="search-icon">${icon("search")}</span><input class="input" type="search" name="q" value="${value}" placeholder="${input.placeholder}" aria-label="${input.label ?? input.placeholder}">${value ? h`<a class="search-clear" href="${input.action}" aria-label="Clear search" title="Clear search">${icon("x")}</a>` : ""}</form>`;
+}
+
 export function statTile(input: { label: string; value: string | number; hint?: string }): Markup {
 	return h`<div data-slot="stat" class="stat"><h2 class="stat-label">${input.label}</h2><div data-numeric class="stat-value">${input.value}</div>${input.hint ? h`<div class="stat-hint truncate">${input.hint}</div>` : ""}</div>`;
 }
