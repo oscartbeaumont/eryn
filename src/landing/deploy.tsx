@@ -106,6 +106,12 @@ function openGuide(): void {
 
 function closeGuide(): void {
 	setOpen(false);
+	// Closing puts the secrets away again; the key and entered values stay in
+	// memory so an accidental close does not lose work.
+	setRevealed(false);
+	setCopied(undefined);
+	setCopyFailed(false);
+	setAdminError(false);
 
 	if (typeof window !== "undefined" && window.location.hash === "#deploy") {
 		history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -426,6 +432,7 @@ export function DeployGuide() {
 
 			const onHash = () => {
 				if (window.location.hash === "#deploy") openGuide();
+				else if (open()) closeGuide();
 			};
 
 			window.addEventListener("hashchange", onHash);
@@ -547,10 +554,15 @@ export function DeployGuide() {
 		},
 	);
 
+	// The layout utilities are scoped to `open:`: an unconditional `flex`
+	// would override the browser's hidden state for a closed dialog and leave
+	// the guide rendered in the page under the footer. The browser removes
+	// `open` itself on Escape, so this also hides it before the close event
+	// reaches our state.
 	return (
 		<dialog
 			aria-labelledby="deploy-guide-title"
-			class="m-auto flex max-h-[calc(100dvh-2rem)] w-[min(44rem,calc(100vw-2rem))] flex-col rounded-[16px] border border-line-strong bg-panel p-0 text-ink shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop:bg-black/70"
+			class="m-auto max-h-[calc(100dvh-2rem)] w-[min(44rem,calc(100vw-2rem))] open:flex open:flex-col rounded-[16px] border border-line-strong bg-panel p-0 text-ink shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop:bg-black/70"
 			onClick={(event) => {
 				if (event.target === event.currentTarget) closeGuide();
 			}}
