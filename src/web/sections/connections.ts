@@ -31,15 +31,16 @@ function connectionMark(kind: ConnectionView["kind"]): BrandName {
 }
 
 /** The Discord guild's logo when it has one, otherwise the kind's mark. */
-function connectionIcon(data: ServerPageData, connection: ConnectionView): Markup {
+function connectionIcon(data: ServerPageData, connection: ConnectionView, extraClass = ""): Markup {
 	const guildId = connection.discord?.guildId;
 	const iconHash = connection.discord?.guildIcon;
+	const extra = extraClass ? " " + extraClass : "";
 
 	if (guildId && iconHash) {
-		return h`<span class="mark mark-discord guild-mark" aria-hidden="true"><img class="guild-logo" src="https://cdn.discordapp.com/icons/${guildId}/${iconHash}.png?size=64" alt="" width="30" height="30" loading="lazy"></span>`;
+		return h`<span class="mark mark-discord guild-mark${extra}" aria-hidden="true"><img class="guild-logo" src="https://cdn.discordapp.com/icons/${guildId}/${iconHash}.png?size=64" alt="" width="30" height="30" loading="lazy"></span>`;
 	}
 
-	return h`<span class="mark mark-${connection.kind}">${brandIcon(connectionMark(connection.kind))}</span>`;
+	return h`<span class="mark mark-${connection.kind}${extra}">${brandIcon(connectionMark(connection.kind))}</span>`;
 }
 
 function connectionKindLabel(kind: ConnectionView["kind"]): string {
@@ -346,13 +347,6 @@ function conversationsCard(data: ServerPageData, connection: ConnectionView, ret
 	});
 }
 
-/** The note form for a Discord connection. The guild's name comes from Discord and is not editable. */
-function noteForm(data: ServerPageData, connection: ConnectionView, editable: boolean): Markup {
-	if (!editable) return h`<p class="hint">The owner, or an admin, can change this note.</p>`;
-
-	return h`<form method="post" action="${base(data)}/connections/note" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><input type="hidden" name="returnTo" value="${detailPath(data, connection)}"><div class="field field-narrow"><label class="label" for="connectionNote">Note</label><input class="input" id="connectionNote" name="note" value="${connection.discord?.note ?? ""}" placeholder="e.g. Engineering team" maxlength="120"></div><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Save note</button></div></form>`;
-}
-
 /** The name form for an iMessage connection. */
 function nameForm(data: ServerPageData, connection: ConnectionView, editable: boolean): Markup {
 	if (!editable) return h`<p class="hint">The owner, or an admin, can rename this connection.</p>`;
@@ -361,16 +355,20 @@ function nameForm(data: ServerPageData, connection: ConnectionView, editable: bo
 	return h`<form method="post" action="${base(data)}/connections/rename" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><div class="field field-narrow"><label class="label" for="connectionName">Name</label><input class="input" id="connectionName" name="name" value="${connection.name}" required maxlength="80"></div><div class="form-actions"><button class="btn btn-primary" type="submit">Save name</button></div></form>`;
 }
 
-/** A Discord connection's settings: its note, and the ways to refresh the guild. */
-function discordSettings(data: ServerPageData, connection: ConnectionView, editable: boolean, owner: string): Markup {
+/** The top of a Discord connection page: the guild, its note, and the actions that manage it, in one card. */
+function discordConnectionHeader(data: ServerPageData, connection: ConnectionView, editable: boolean, owner: string): Markup {
 	const guildId = connection.discord?.guildId ?? "";
+	const note = connection.discord?.note ?? "";
+	const title = connection.discord?.guildName ?? connection.name;
 	const admin = data.viewer.admin;
+	const noteControl = editable
+		? h`<form method="post" action="${base(data)}/connections/note" class="conn-note-form"><input type="hidden" name="id" value="${connection.id}"><input type="hidden" name="returnTo" value="${detailPath(data, connection)}"><label class="label" for="connectionNote">Note</label><input class="input" id="connectionNote" name="note" value="${note}" placeholder="Add a note, e.g. Engineering team" maxlength="120"><button class="btn btn-primary btn-sm" type="submit">Save note</button></form>`
+		: h`<div class="conn-note-static"><span class="label">Note</span><span class="${note ? "conn-note-value" : "faint"}">${note || "No note set"}</span><span class="hint">The owner, or an admin, can change this note.</span></div>`;
+	const tools = admin
+		? h`<div class="conn-hero-tools"><a class="btn btn-outline btn-sm" href="/install?guild=${guildId}">${icon("shield")} Grant permissions</a><form method="post" action="${base(data)}/connections/discord"><button class="btn btn-outline btn-sm" type="submit">${icon("refresh")} Reconnect Discord</button></form></div>`
+		: h`<div class="conn-hero-tools"><span class="hint">An admin can reconnect Discord and grant permissions.</span></div>`;
 
-	return panel({
-		title: "Settings",
-		description: "The connection's note and the Discord server behind it.",
-		body: h`<div class="stack-sm">${noteForm(data, connection, editable)}<p class="hint">Added by ${owner}.</p><div class="divider"></div><div class="form-actions">${admin ? h`<a class="btn btn-outline btn-sm" href="/install?guild=${guildId}">Grant permissions</a><form method="post" action="${base(data)}/connections/discord"><button class="btn btn-outline btn-sm" type="submit">Reconnect Discord</button></form>` : h`<p class="hint">An admin can reconnect Discord and grant permissions.</p>`}</div></div>`,
-	});
+	return h`<div class="conn-head"><a class="page-back" href="${serverHref(data.id, "connections")}">${icon("arrow-right", "flip")} Connections</a><section class="conn-hero"><div class="conn-hero-top">${connectionIcon(data, connection, "conn-hero-mark")}<div class="conn-hero-info"><div class="conn-hero-title"><h1>${title}</h1></div><div class="conn-hero-meta">${connectionKindBadge(connection.kind)}${scopeBadge(connection.scope)}${guildId ? h`<span class="code-chip">${guildId}</span>` : ""}<span class="conn-hero-owner">Added by ${owner}.</span></div></div><div class="conn-hero-actions">${guildId ? h`<a class="btn btn-outline btn-sm" href="https://discord.com/channels/${guildId}" target="_blank" rel="noreferrer">${icon("external")} Open Discord</a>` : ""}</div></div><div class="conn-hero-bar">${noteControl}${tools}</div></section></div>`;
 }
 
 /** iMessage settings: the name, the SendBlue credentials, and the receive URL. */
@@ -497,7 +495,7 @@ function connectionDetail(data: ServerPageData): Markup {
 				})
 		: accessCard(data, connection, owner);
 	const settings = connection.kind === "discord"
-		? discordSettings(data, connection, editable, owner)
+		? ""
 		: connection.kind === "imessage"
 			? imessageSettings(data, connection, editable)
 			: triggerSettings(data, connection, editable, owner);
@@ -509,8 +507,8 @@ function connectionDetail(data: ServerPageData): Markup {
 			title,
 			description,
 			meta,
-			actions: editable && connection.kind === "discord" && guildId
-				? h`<a class="btn btn-outline btn-sm" href="https://discord.com/channels/${guildId}" target="_blank" rel="noreferrer">${icon("external")} Open Discord</a>`
+			header: connection.kind === "discord"
+				? discordConnectionHeader(data, connection, editable, owner)
 				: undefined,
 		},
 		h`${access}${conversationsCard(data, connection, returnTo)}${settings}${connection.trigger ? triggerAccountsCard(data, connection, owner) : ""}${remove}`,

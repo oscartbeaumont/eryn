@@ -1024,6 +1024,53 @@ code { font-family: var(--font-mono); font-size: 11px; }
 .connection-row .row-title { font-size: 13px; font-weight: 600; }
 .connection-row .row-sub { font-size: 11.5px; }
 
+/* A connection's top card: identity, note, owner, and management actions in one place. */
+.conn-head { display: flex; flex-direction: column; gap: 8px; }
+.conn-hero {
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	background: var(--panel);
+	box-shadow: var(--shadow);
+	overflow: hidden;
+}
+.conn-hero-top {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 16px;
+}
+.conn-hero-mark { width: 42px; height: 42px; border-radius: 11px; }
+.conn-hero-mark svg { width: 21px; height: 21px; }
+.conn-hero-info { flex: 1; min-width: 0; }
+.conn-hero-title h1 {
+	font-size: 17px;
+	line-height: 1.25;
+	font-weight: 600;
+	letter-spacing: -0.025em;
+	overflow-wrap: anywhere;
+}
+.conn-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; font-size: 11.5px; color: var(--muted); }
+.conn-hero-owner { color: var(--muted); }
+.conn-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
+.conn-hero-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px 20px;
+	flex-wrap: wrap;
+	padding: 12px 16px;
+	border-top: 1px solid var(--line);
+	background: rgba(255, 255, 255, 0.012);
+}
+.conn-note-form { display: flex; align-items: center; gap: 8px; flex: 1 1 300px; max-width: 480px; min-width: 0; }
+.conn-note-form .label { flex: none; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.conn-note-form .input { flex: 1; min-width: 0; }
+.conn-note-static { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; }
+.conn-note-static .label { flex: none; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.conn-note-value { color: var(--ink); overflow-wrap: anywhere; }
+.conn-hero-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
+.conn-hero-tools .hint { margin: 0; }
+
 .type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .type-card {
 	display: flex;
@@ -1496,6 +1543,10 @@ code { font-family: var(--font-mono); font-size: 11px; }
 	.row { align-items: flex-start; }
 	.row-actions { flex-wrap: wrap; justify-content: flex-end; }
 	.row-link { align-items: center; }
+	.conn-hero-top { align-items: flex-start; flex-wrap: wrap; }
+	.conn-hero-actions { width: 100%; }
+	.conn-note-form { flex-wrap: wrap; max-width: none; }
+	.conn-note-form .input { flex: 1 1 180px; }
 	.stats-3 .stat { padding: 11px 12px; }
 	.stats-3 .stat-label { overflow: hidden; letter-spacing: 0.04em; text-overflow: ellipsis; white-space: nowrap; }
 	.mapping-top { flex-wrap: wrap; }

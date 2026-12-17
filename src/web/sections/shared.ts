@@ -96,6 +96,8 @@ export function detailShell(
 		readonly actions?: Markup;
 		/** Where the back button goes; the section home by default. */
 		readonly back?: { readonly label: string; readonly href: string };
+		/** Replaces the standard page header, for pages that put their controls in a custom top card. */
+		readonly header?: Markup;
 	},
 	body: Markup,
 ): Markup {
@@ -103,14 +105,15 @@ export function detailShell(
 		label: sectionLabel(options.section),
 		href: serverHref(data.id, options.section),
 	};
-
-	return h`<div class="page-enter stack">${pageHeader({
+	const header = options.header ?? pageHeader({
 		back: backLink(back.href, back.label),
 		title: options.title,
 		description: options.description,
 		meta: options.meta,
 		actions: options.actions,
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${body}</div>`;
+	});
+
+	return h`<div class="page-enter stack">${header}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${body}</div>`;
 }
 
 export function stat(label: string, value: string | number, hint?: string): Markup {
