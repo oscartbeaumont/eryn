@@ -7,10 +7,11 @@
  * asks for this endpoint instead: the bundled catalogue is used only when it is
  * told to, and it is told not to.
  *
- * The shape is the models.dev one, minus the model lists of providers the guild
- * has not connected. A provider entry stays (so the setup picker can still list
- * what can be connected), but its `models` object is empty, which is a few
- * hundred kilobytes for the whole catalogue rather than several megabytes.
+ * The shape is the models.dev one, with the model lists of providers the guild
+ * has not connected cut down to their first model. A provider entry stays (so
+ * the setup picker can still list what can be connected, and OpenCode registers
+ * its integration), which is a few hundred kilobytes for the whole catalogue
+ * rather than several megabytes.
  *
  * The rewrite is textual on purpose. Parsing nine megabytes of JSON into
  * objects, only to throw nearly all of it away again, is the same allocation
@@ -107,13 +108,49 @@ function endOfContainer(text: string, i: number): number {
 	throw new Error("unterminated object in the catalogue");
 }
 
+/** One chat model from a `models` object, falling back to the first, or `{}` when empty. */
+function firstModel(models: string): string {
+	if (models[0] !== "{") return "{}";
+	let fallback: string | undefined;
+	let i = 1;
+
+	while (i < models.length) {
+		while (i < models.length && /[\s,]/.test(models[i] ?? "")) i += 1;
+		if (i >= models.length || models[i] === "}") break;
+		if (models[i] !== '"') return fallback ? `{${fallback}}` : "{}";
+		const keyStart = i;
+		const valueStart = models.indexOf(":", endOfString(models, i)) + 1;
+		if (valueStart === 0) break;
+		i = valueStart;
+
+		while (i < models.length && /\s/.test(models[i] ?? "")) i += 1;
+		if (models[i] === "{" || models[i] === "[") {
+			i = endOfContainer(models, i);
+		} else if (models[i] === '"') {
+			i = endOfString(models, i);
+		} else {
+			while (i < models.length && models[i] !== "," && models[i] !== "}") i += 1;
+		}
+
+		const entry = models.slice(keyStart, i);
+		if (!fallback) fallback = entry;
+		if (/"type"\s*:\s*"chat"/.test(models.slice(valueStart, i))) return `{${entry}}`;
+	}
+
+	return fallback ? `{${fallback}}` : "{}";
+}
+
 /**
- * The same provider object with its `models` value replaced by `{}`.
+ * The same provider object with its `models` cut down to the first model.
+ *
+ * OpenCode drops a models.dev provider that has no usable models, which also
+ * hides its integration and sign-in methods. Keeping one model lets the
+ * setup picker list every provider without keeping their full model lists.
  *
  * Only a key at the top level of the provider object counts; a model may well
  * have its own `models` field nested below, and that must be left alone.
  */
-function withoutModels(provider: string): string {
+function firstModelOnly(provider: string): string {
 	let i = 0;
 
 	if (provider[i] !== "{") return provider;
@@ -137,7 +174,7 @@ function withoutModels(provider: string): string {
 			const valueEnd = endOfContainer(provider, i);
 
 			if (key === "models") {
-				return `${provider.slice(0, valueStart)}{}${provider.slice(valueEnd)}`;
+				return `${provider.slice(0, valueStart)}${firstModel(provider.slice(valueStart, valueEnd))}${provider.slice(valueEnd)}`;
 			}
 
 			i = valueEnd;
@@ -152,7 +189,7 @@ function withoutModels(provider: string): string {
 }
 
 /**
- * Rewrite a models.dev catalogue so only `keep` keeps its model list.
+ * Rewrite a models.dev catalogue so only `keep` keeps its full model list.
  *
  * Exported for tests; everything else goes through {@link catalogueResponse}.
  */
@@ -204,7 +241,7 @@ function catalogueEntry(text: string, start: number, kept: ReadonlySet<string>):
 	if (text[i] !== "{") throw new Error("expected a provider object in the catalogue");
 	const valueEnd = endOfContainer(text, i);
 	const provider = text.slice(valueStart, valueEnd);
-	const value = kept.has(key) ? provider : withoutModels(provider);
+	const value = kept.has(key) ? provider : firstModelOnly(provider);
 
 	return { entry: `${JSON.stringify(key)}:${value}`, end: valueEnd };
 }
