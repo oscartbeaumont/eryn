@@ -321,8 +321,9 @@ server owner is always an admin.
 
 ## Identity and membership
 
-Console users sign in by email. A six-digit code is sent, with no password. A
-first login creates the account.
+Console users sign in by email. A six-digit code is sent, with no password. On
+the hosted deployment a first login creates the account; a self-hosted
+deployment is private and only admits `ADMIN_EMAIL` and existing accounts.
 
 An account can link messaging identities. Linking always starts from the
 identity itself, because the surface has already proved who is speaking there:
@@ -346,9 +347,11 @@ is refused, so two people cannot speak as each other.
 
 A server has an owner and members. Creating a server adds you as a member with
 the Owner role. Inviting someone by email creates their account if they do not
-have one, and adds them to the server with the role you pick. D1 keeps an
-index of memberships, so the console lists every server a person owns or belongs
-to.
+have one, and adds them to the server with the role you pick; on a self-hosted
+deployment this is also how they become allowed to sign in. D1 keeps an index
+of memberships, so the console lists every server a person owns or belongs to.
+Removing a member takes away that server's access without closing their
+account.
 
 Members who are not admins get a reduced console: an overview with their role
 and their own personal connections, the ability to add and manage their own
@@ -605,8 +608,7 @@ restarts, deploys, and eviction.
 
 Sign in with an email code; no password. A login creates a browser session in
 D1, signed by `SESSION_SECRET` (or a key derived from
-`ENCRYPTION_KEY`). Login codes are sent through Cloudflare Email Service by
-default, with Resend as a fallback.
+`ENCRYPTION_KEY`). Login codes are sent through Cloudflare Email Service.
 
 `/console` lists every server you own or belong to, with **New server** to
 create another. Opening one shows six tabs:
@@ -702,12 +704,19 @@ installs.
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/oscartbeaumont/eryn)
 
 The **Deploy** button on [the website](https://eryn.otbeaumont.me/#deploy) opens
-a short guide: it generates `ENCRYPTION_KEY`, walks through creating the Discord
-bot, and hands you the values Cloudflare asks for. It then polls the new
-deployment's `/health` endpoint and, once the Worker answers, links straight to
-its `/login` page. The button above does the same deploy without the guide: it
-forks the repository, creates the Worker, its five Durable Objects, the artifact
-bucket, and the Worker Loader, and publishes the result.
+a short guide: it generates `ENCRYPTION_KEY`, asks for the email you will sign
+in with, walks through creating the Discord bot, and hands you the values
+Cloudflare asks for. It then polls the new deployment's `/health` endpoint and,
+once the Worker answers, links straight to its `/login` page. The button above
+does the same deploy without the guide: it forks the repository, creates the
+Worker, its five Durable Objects, the artifact bucket, and the Worker Loader,
+and publishes the result.
+
+A self-hosted deployment is private. Only `ADMIN_EMAIL` (the address set during
+deploy) and addresses that already have an account can sign in. Inviting someone
+by email from a server's Permissions page creates their account and lets them
+sign in; removing them from a server only takes away that server's access. The
+hosted deployment is open and creates the account on first login.
 
 A deployment learns its public URL from the requests it serves, so there is no
 origin to configure. Set `ERYN_DOMAIN=eryn.example.com` before deploying to
@@ -781,13 +790,15 @@ pnpm install
 pnpm run deploy
 ```
 
-Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
+Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain, and
+`ADMIN_EMAIL=you@example.com` so you can sign in and invite others.
 
 ## Configuration
 
 | Variable             | Type    | Purpose                                                        |
 | -------------------- | ------- | -------------------------------------------------------------- |
 | `ENCRYPTION_KEY`     | secret  | Required. Seals stored inference keys, messaging and MCP credentials, and personal credentials |
+| `ADMIN_EMAIL`        | secret  | Self-hosted only. The address allowed to sign in and invite others; a fork sets it during deploy. Unused on the hosted deployment |
 | `DISCORD_BOT_TOKEN`  | secret  | Required for Discord. An iMessage-only deployment can set a placeholder. |
 | `DISCORD_CLIENT_SECRET` | secret | Required to connect a Discord server and to link a Discord account |
 | `SESSION_SECRET`     | secret  | Optional. Signs browser sessions and MCP bearers; derived from `ENCRYPTION_KEY` |
@@ -830,6 +841,11 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 pnpm run check
 ```
+
+Start the dev server with `ADMIN_EMAIL=you@example.com pnpm dev` (or sign in
+with an account that already exists in the local database): a fresh database
+has no accounts, and self-hosted login only admits `ADMIN_EMAIL` and existing
+accounts.
 
 `pnpm dev` builds the machine plugin in `packages/opencode-eryn` first, then
 runs the Worker with `cf dev`. `pnpm build` does the same before `cf build`,

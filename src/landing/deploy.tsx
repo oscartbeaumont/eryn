@@ -24,6 +24,8 @@ const WORKERS_DASHBOARD = "https://dash.cloudflare.com/?to=/:account/workers-and
 
 const STEPS = ["Keys", "Discord", "Deploy", "Finish"] as const;
 
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 /** Public values, kept between visits so a returning deployment is one step away. */
 const PUBLIC_STATE_KEY = "eryn:deploy-guide";
 const PROBE_INTERVAL_MS = 3_000;
@@ -68,6 +70,8 @@ const restored = typeof window === "undefined" ? undefined : readPublicState();
 const [open, setOpen] = createSignal(false);
 const [step, setStep] = createSignal(1);
 const [encryptionKey, setEncryptionKey] = createSignal("");
+const [adminEmail, setAdminEmail] = createSignal("");
+const [adminError, setAdminError] = createSignal(false);
 const [botToken, setBotToken] = createSignal("");
 const [clientSecret, setClientSecret] = createSignal("");
 const [applicationId, setApplicationId] = createSignal(restored?.applicationId ?? "");
@@ -211,6 +215,25 @@ function onApplicationId(value: string): void {
 	setAutoApplicationId(false);
 }
 
+function onAdminEmail(value: string): void {
+	setAdminEmail(value);
+	if (adminError()) setAdminError(false);
+}
+
+function adminEmailValid(): boolean {
+	return EMAIL_PATTERN.test(adminEmail().trim());
+}
+
+function nextStep(): void {
+	if (step() === 1 && !adminEmailValid()) {
+		setAdminError(true);
+
+		return;
+	}
+
+	setStep((current) => Math.min(STEPS.length, current + 1));
+}
+
 function probeTitle(state: Probe): string {
 	switch (state.state) {
 		case "checking":
@@ -242,7 +265,7 @@ function probeDetail(state: Probe): string {
 }
 
 function devVars(): string {
-	const lines = [`ENCRYPTION_KEY=${encryptionKey()}`];
+	const lines = [`ENCRYPTION_KEY=${encryptionKey()}`, `ADMIN_EMAIL=${adminEmail().trim()}`];
 
 	if (botToken().trim()) lines.push(`DISCORD_BOT_TOKEN=${botToken().trim()}`);
 	if (clientSecret().trim()) lines.push(`DISCORD_CLIENT_SECRET=${clientSecret().trim()}`);
@@ -261,7 +284,7 @@ function Secret(props: { label: string; value: string; empty?: string; mask?: bo
 
 	return (
 		<div class="flex min-w-0 items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2.5">
-			<span class="w-[9.5rem] shrink-0 font-mono text-[10.5px] uppercase tracking-[0.1em] text-faint">
+			<span class="w-[11rem] shrink-0 font-mono text-[10.5px] uppercase tracking-[0.1em] text-faint">
 				{props.label}
 			</span>
 			<code class={`min-w-0 flex-1 truncate font-mono text-[12px] ${props.value ? "text-ink" : "text-faint"}`}>
@@ -290,6 +313,8 @@ function Field(props: {
 	placeholder?: string;
 	secret?: boolean;
 	optional?: boolean;
+	type?: "text" | "email";
+	autocomplete?: string;
 	onInput: (value: string) => void;
 }) {
 	return (
@@ -301,13 +326,13 @@ function Field(props: {
 				</Show>
 			</label>
 			<input
-				autocomplete="off"
+				autocomplete={props.autocomplete ?? "off"}
 				class="w-full rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[12px] text-ink outline-none transition-colors placeholder:font-sans placeholder:text-faint hover:border-line-strong focus:border-line-strong"
 				id={props.id}
 				onInput={(event) => props.onInput(event.currentTarget.value)}
 				placeholder={props.placeholder}
 				spellcheck={false}
-				type={props.secret && !revealed() ? "password" : "text"}
+				type={props.secret && !revealed() ? "password" : (props.type ?? "text")}
 				value={props.value}
 			/>
 			<Show when={props.hint}>
@@ -608,6 +633,30 @@ export function DeployGuide() {
 							This page never sends it anywhere. Without it, a new deployment cannot read credentials it saved
 							earlier, so treat it like a password.
 						</Note>
+
+						<div class="pt-1">
+							<StepTitle>Your email</StepTitle>
+							<p class="mt-1.5 text-[13px] leading-[1.6] text-muted">
+								A self-hosted deployment is private. Only this address can sign in at first; invite everyone
+								else from a server's Permissions page after you sign in.
+							</p>
+						</div>
+						<Field
+							autocomplete="email"
+							hint="Only this address can sign in until you invite people. It is also how you recover the deployment."
+							id="deploy-admin-email"
+							label="Your email"
+							onInput={onAdminEmail}
+							optional={false}
+							placeholder="you@example.com"
+							type="email"
+							value={adminEmail()}
+						/>
+						<Show when={adminError()}>
+							<p class="text-[11.5px] leading-[1.5] text-warning" role="alert">
+								Enter a valid email address so you can sign in.
+							</p>
+						</Show>
 						<p class="text-[12px] leading-[1.55] text-faint">
 							Cloudflare will also ask for the From address for login emails. Use an address on a domain you have
 							onboarded under <span class="text-muted">Email Service → Email Sending</span>; the last step links to
@@ -742,30 +791,45 @@ export function DeployGuide() {
 
 						<div class="grid gap-2">
 							<Secret label="ENCRYPTION_KEY" value={encryptionKey()} />
+							<Secret
+								empty="Required — enter it in step 1"
+								label="ADMIN_EMAIL"
+								mask={false}
+								value={adminEmail().trim()}
+							/>
 							<Secret empty="Skipped — iMessage only" label="DISCORD_BOT_TOKEN" value={botToken().trim()} />
 							<Secret empty="Skipped" label="DISCORD_CLIENT_SECRET" value={clientSecret().trim()} />
 						</div>
 
-						<div class="flex flex-wrap items-center gap-2">
-							<a
-								class={`${BUTTON.primary} ${BUTTON.md}`}
-								data-analytics="landing_deploy_clicked"
-								data-location="guide"
-								href={DEPLOY}
-								rel="noreferrer"
-								target="_blank"
-							>
-								Deploy to Cloudflare <Icon name="external" />
-							</a>
-							<button
-								class={`${BUTTON.outline} ${BUTTON.md}`}
-								onClick={() => void copy("dev-vars", devVars())}
-								type="button"
-							>
-								<Icon class="size-3.5" name={copied() === "dev-vars" ? "check" : "copy"} />
-								{copied() === "dev-vars" ? "Copied" : "Copy as .dev.vars"}
-							</button>
-						</div>
+						<Show
+							when={adminEmailValid()}
+							fallback={
+								<p class="text-[11.5px] leading-[1.5] text-warning" role="alert">
+									Go back to step 1 and enter the email you will sign in with before deploying.
+								</p>
+							}
+						>
+							<div class="flex flex-wrap items-center gap-2">
+								<a
+									class={`${BUTTON.primary} ${BUTTON.md}`}
+									data-analytics="landing_deploy_clicked"
+									data-location="guide"
+									href={DEPLOY}
+									rel="noreferrer"
+									target="_blank"
+								>
+									Deploy to Cloudflare <Icon name="external" />
+								</a>
+								<button
+									class={`${BUTTON.outline} ${BUTTON.md}`}
+									onClick={() => void copy("dev-vars", devVars())}
+									type="button"
+								>
+									<Icon class="size-3.5" name={copied() === "dev-vars" ? "check" : "copy"} />
+									{copied() === "dev-vars" ? "Copied" : "Copy as .dev.vars"}
+								</button>
+							</div>
+						</Show>
 
 						<Show when={copyFailed()}>
 							<p class="text-[11.5px] text-warning">
@@ -781,9 +845,10 @@ export function DeployGuide() {
 						<details class="rounded-lg border border-line bg-page px-3 py-2.5">
 							<summary class="cursor-pointer text-[12px] text-muted">Deploying from the command line instead</summary>
 							<p class="mt-2 text-[12px] leading-[1.6] text-faint">
-								Clone the repository, run <span class="font-mono text-[11px] text-muted">pnpm install</span> then{" "}
-								<span class="font-mono text-[11px] text-muted">pnpm deploy</span>, and paste the contents of the
-								copied file into <span class="font-mono text-[11px] text-muted">.dev.vars</span>. Set{" "}
+								Clone the repository, run <span class="font-mono text-[11px] text-muted">pnpm install</span>, and
+								deploy with <span class="font-mono text-[11px] text-muted">ADMIN_EMAIL=you@example.com pnpm deploy</span>.
+								Paste the contents of the copied file into{" "}
+								<span class="font-mono text-[11px] text-muted">.dev.vars</span>. Set{" "}
 								<span class="font-mono text-[11px] text-muted">ERYN_DOMAIN</span> to attach a domain, and{" "}
 								<span class="font-mono text-[11px] text-muted">EMAIL_FROM</span> to a sending address for login
 								codes.
@@ -955,7 +1020,7 @@ export function DeployGuide() {
 				>
 					<button
 						class={`${BUTTON.primary} ${BUTTON.md}`}
-						onClick={() => setStep((current) => Math.min(STEPS.length, current + 1))}
+						onClick={nextStep}
 						type="button"
 					>
 						{step() === 1 ? "Set up Discord" : step() === 2 ? "Deploy" : "I've deployed"}

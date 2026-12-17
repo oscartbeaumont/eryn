@@ -3,6 +3,12 @@
 #   openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
 ENCRYPTION_KEY=
 
+# Self-hosted only. The email address allowed to sign in and invite others.
+# The Cloudflare deploy page reads this entry. For local development pass it
+# on the command line instead: ADMIN_EMAIL=you@example.com pnpm dev.
+# Leave blank on the hosted deployment.
+ADMIN_EMAIL=
+
 # Optional. The Discord bot token. Without one, Discord is simply disabled and
 # iMessage still works. The Deploy guide walks you through creating the bot.
 DISCORD_BOT_TOKEN=

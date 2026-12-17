@@ -38,6 +38,9 @@
       "ENCRYPTION_KEY": {
         "description": "The key that seals everything Eryn stores. The [Deploy guide](https://eryn.otbeaumont.me/#deploy) generates one for you, or run `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`."
       },
+      "ADMIN_EMAIL": {
+        "description": "Self-hosted only. The email address allowed to sign in and claim this deployment. The [Deploy guide](https://eryn.otbeaumont.me/#deploy) asks for it; invite everyone else from a server's Permissions page. Not needed on the hosted deployment."
+      },
       "DISCORD_BOT_TOKEN": {
         "description": "Optional. The bot token from the Discord application you created. The [Deploy guide](https://eryn.otbeaumont.me/#deploy) walks through it. Leave blank for an iMessage-only deployment."
       },

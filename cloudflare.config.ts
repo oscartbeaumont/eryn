@@ -26,6 +26,21 @@ const DOMAIN =
 const experiments = SELF_HOSTED ? {} : { EXPERIMENT_ACCOUNTS: bindings.text("oscar@otbeaumont.me") };
 
 /**
+ * The address allowed to sign in to a self-hosted deployment and invite
+ * others. The hosted deployment is open and binds nothing.
+ *
+ * A fork built by the Deploy button gets a secret from the Cloudflare setup
+ * page. A local dev server or manual deploy supplies it through the
+ * environment, which is read here at build time.
+ */
+const localAdminEmail = process.env.ADMIN_EMAIL?.trim();
+const adminEmail = SELF_HOSTED
+	? { ADMIN_EMAIL: bindings.secret() }
+	: localAdminEmail
+		? { ADMIN_EMAIL: bindings.text(localAdminEmail) }
+		: {};
+
+/**
  * One Worker, one D1 database, and Durable Objects for what needs a single
  * live owner.
  *
@@ -90,6 +105,9 @@ export default defineConfig({
 			// Accounts that may see and enable the experimental settings. Clearing
 			// this also turns off settings a server saved earlier.
 			...experiments,
+
+			// The first address allowed to sign in to a self-hosted deployment.
+			...adminEmail,
 
 			// Transactional email for login codes. The sending domain must be
 			// onboarded under Email Service > Email Sending.
