@@ -17,7 +17,7 @@ import { icon } from "../icons.ts";
 import { h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { option, serverHref } from "../pages.ts";
-import { base, detailShell } from "./shared.ts";
+import { base, detailShell, masthead } from "./shared.ts";
 import type { ActionInput, ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
 /** Provider ids shown first when picking a provider to connect. */
@@ -327,13 +327,7 @@ function providersCard(data: ServerPageData): Markup {
 				action: data.viewer.admin ? h`<a class="btn btn-primary btn-sm" href="${connectHref(data)}">${icon("plus")} Add provider</a>` : undefined,
 			})}</div>`;
 
-	return card({
-		title: "Providers",
-		description: "AI providers the agent can use.",
-		action: data.viewer.admin && connections.length > 0 ? h`<a class="btn btn-primary btn-sm" href="${connectHref(data)}">${icon("plus")} Add provider</a>` : undefined,
-		flush: true,
-		body,
-	});
+	return card({ flush: true, body });
 }
 
 /** The dedicated page for one connected provider credential. */
@@ -389,7 +383,11 @@ export function model(data: ServerPageData): Markup {
 		return connectionPage(data, data.inferenceConnectionId);
 	}
 
-	return h`<div class="page-enter stack"><header data-slot="page-header" class="page-header"><div class="page-header-body"><h1 data-slot="page-title">Inference</h1><p data-slot="page-description" class="lede">Connect an AI provider and pick the model the agent replies with.</p></div>${data.viewer.admin ? h`<div data-slot="page-actions" class="page-actions"><a class="btn btn-primary" href="${connectHref(data)}">${icon("plus")} Add provider</a></div>` : ""}</header>${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${providersCard(data)}</div>`;
+	return h`<div class="page-enter stack">${masthead({
+		title: "Inference",
+		description: "Connect an AI provider and pick the model the agent replies with.",
+		actions: data.viewer.admin ? h`<a class="btn btn-primary" href="${connectHref(data)}">${icon("plus")} Add provider</a>` : undefined,
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${providersCard(data)}</div>`;
 }
 
 export async function load({ target, url, options }: SectionScope): Promise<SectionData> {
