@@ -170,13 +170,20 @@ function oauthStep(data: ServerPageData, oauth: PendingOAuth, providerName: stri
 	return h`<section class="panel connect-flow" data-oauth-poll data-oauth-check="${pollUrl}" data-oauth-done="${doneUrl}"><div class="panel-head"><div class="provider-head">${providerLogo(oauth.integrationID, "mark connect-mark")}<div><h2 class="provider-name">Sign in to ${providerName}</h2><div class="provider-meta">Open ${providerName}, sign in, and enter the code below.</div></div></div><span class="badge badge-warning" data-oauth-status><span class="dot dot-warning"></span>Waiting</span></div><div class="panel-body stack">${codeBlock}${instructions ? h`<p class="hint oauth-instructions-text">${instructions}</p>` : ""}<div class="connect-actions"><a class="btn btn-primary btn-lg" href="${oauth.url}" target="_blank" rel="noreferrer">${icon("external")} Open ${providerName}</a><a class="btn btn-outline btn-lg" href="${checkUrl}" data-oauth-recheck>${icon("refresh")} Check again</a></div><p class="hint" data-oauth-message>This page updates on its own once you've signed in.</p><details class="disclosure"><summary>${icon("chevron-right")} Did ${providerName} give you a code to paste here?</summary><div class="disclosure-body"><form method="post" action="${base(data)}/inference/oauth/complete" class="form-grid"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><div class="field"><label class="label" for="oauthCode">Code</label><input class="input" id="oauthCode" name="code" autocomplete="one-time-code"></div><div class="form-actions"><button class="btn btn-outline btn-sm" type="submit">Submit code</button></div></form></div></details><form method="post" action="${base(data)}/inference/oauth/cancel"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><button class="btn-link danger" type="submit">Cancel</button></form></div></section>${OAUTH_SCRIPT}`;
 }
 
-function connectionRow(connection: ProviderConnectionView, href: string): Markup {
+/** The control that makes a connection the one the agent replies with. */
+function activeChoice(data: ServerPageData, connection: ProviderConnectionView, returnTo?: string): Markup {
+	return h`<form method="post" action="${base(data)}/inference/active"><input type="hidden" name="connectionID" value="${connection.id}">${returnTo ? h`<input type="hidden" name="returnTo" value="${returnTo}">` : ""}<button class="active-choice${connection.active ? " is-active" : ""}" type="submit" aria-pressed="${connection.active ? "true" : "false"}"${connection.active ? raw(" disabled") : ""}><span class="active-box" aria-hidden="true">${connection.active ? icon("check") : ""}</span><span>${connection.active ? "Active" : "Make active"}</span></button></form>`;
+}
+
+function connectionRow(data: ServerPageData, connection: ProviderConnectionView, href: string): Markup {
 	const subtitle = [
 		connection.providerName,
 		connection.model ?? "No model chosen",
 	].join(" · ");
+	const makeActive =
+		data.viewer.admin && !connection.active ? activeChoice(data, connection, base(data) + "/inference") : "";
 
-	return h`<a class="row row-link provider-connection-row" href="${href}">${providerLogo(connection.integrationID)}<div class="row-main"><div class="row-title"><span class="truncate">${connection.label}</span>${connection.active ? badge("Active", "success", true) : badge("Connected")}</div><div class="row-sub">${subtitle}</div></div><div class="row-actions">${icon("arrow-right", "row-arrow")}</div></a>`;
+	return h`<div class="row row-link row-stretch provider-connection-row">${providerLogo(connection.integrationID)}<div class="row-main"><div class="row-title"><a class="row-stretch-link truncate" href="${href}">${connection.label}</a>${connection.active ? badge("Active", "success", true) : badge("Connected")}</div><div class="row-sub">${subtitle}</div></div>${makeActive ? h`<div class="row-actions">${makeActive}</div>` : ""}${icon("arrow-right", "row-arrow")}</div>`;
 }
 
 function providerPickerPage(data: ServerPageData): Markup {
@@ -319,7 +326,7 @@ function connectPage(data: ServerPageData, id: string): Markup {
 function providersCard(data: ServerPageData): Markup {
 	const connections = data.providerConnections;
 	const body = connections.length
-		? h`<div class="rows">${connections.map((connection) => connectionRow(connection, connectionHref(data, connection.id)))}</div><div class="panel-foot"><span class="hint">The agent replies using the active connection's model.</span></div>`
+		? h`<div class="rows">${connections.map((connection) => connectionRow(data, connection, connectionHref(data, connection.id)))}</div>`
 		: h`<div class="panel-body">${emptyState({
 				icon: "sparkles",
 				title: "No providers connected",
@@ -346,7 +353,7 @@ function connectionPage(data: ServerPageData, connectionId: string): Markup {
 	const methodLabel =
 		connection.method === "key" ? "API key" : connection.method === "oauth" ? "Signed in" : "Connected";
 	const activeControl = data.viewer.admin
-		? h`<form method="post" action="${base(data)}/inference/active"><input type="hidden" name="connectionID" value="${connection.id}"><button class="active-choice${connection.active ? " is-active" : ""}" type="submit" aria-pressed="${connection.active ? "true" : "false"}"${connection.active ? raw(" disabled") : ""}><span class="active-box" aria-hidden="true">${connection.active ? icon("check") : ""}</span><span>${connection.active ? "Active" : "Make active"}</span></button></form>`
+		? activeChoice(data, connection)
 		: connection.active
 			? badge("Active", "success", true)
 			: badge("Inactive");
