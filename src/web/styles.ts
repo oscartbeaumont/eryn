@@ -684,24 +684,6 @@ img { display: block; max-width: 100%; }
 .connect-actions .btn { flex: 1 1 180px; }
 .btn-lg { min-height: 42px; height: 42px; padding: 0 16px; border-radius: 8px; font-size: 13px; }
 .btn-lg svg { width: 16px; height: 16px; }
-.connect-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
-.connect-step { display: inline-flex; align-items: center; gap: 6px; }
-.connect-step-num {
-	display: grid;
-	place-items: center;
-	width: 18px;
-	height: 18px;
-	border: 1px solid var(--line-strong);
-	border-radius: 50%;
-	font-size: 10px;
-	font-weight: 600;
-	color: var(--muted);
-}
-.connect-step-num svg { width: 11px; height: 11px; }
-.connect-step.is-done .connect-step-num { border-color: rgba(79, 191, 143, 0.3); background: var(--success-bg); color: var(--success); }
-.connect-step.is-current { color: var(--ink); font-weight: 500; }
-.connect-step.is-current .connect-step-num { border-color: var(--brand-line); background: var(--brand-bg); color: var(--brand); }
-.connect-step-arrow { color: var(--line-strong); }
 .oauth-code {
 	display: grid;
 	gap: 10px;

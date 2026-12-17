@@ -550,8 +550,8 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 
 	if (!integrationID || !attemptID) {
 		return wantsJson
-			? jsonResponse({ status: "failed", message: "That sign-in is no longer available." })
-			: redirect(serverUrl(id, "inference", { error: "That sign-in is no longer available." }));
+			? jsonResponse({ status: "failed", message: "This sign-in has ended. Please start again." })
+			: redirect(serverUrl(id, "inference", { error: "This sign-in has ended. Please start again." }));
 	}
 
 	try {
@@ -566,8 +566,8 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 		if (status.status === "failed" || status.status === "expired") {
 			const message =
 				status.status === "expired"
-					? "That sign-in expired. Start again or try another method."
-					: (status.message ?? "The provider sign-in failed.");
+					? "Sign-in timed out. Please try again."
+					: (status.message ?? "Sign-in failed. Please try again.");
 
 			return wantsJson ? jsonResponse({ status: status.status, message }) : redirect(serverUrl(id, "inference", { error: message }));
 		}
