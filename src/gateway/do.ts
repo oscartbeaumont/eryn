@@ -41,6 +41,7 @@ const COMMANDS = [
 			{ type: 1, name: "compact", description: "Compact this conversation" },
 			{ type: 1, name: "connect", description: "Connect your accounts to this server's MCP servers" },
 			{ type: 1, name: "link", description: "Link your Discord account to your Eryn account" },
+			{ type: 1, name: "unlink", description: "Unlink your Discord account from your Eryn account" },
 			{
 				type: 1,
 				name: "command",

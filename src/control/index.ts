@@ -418,34 +418,25 @@ export function control(env: Env, background: Background = (work) => void work.c
 			return (await userFor(email)).user;
 		}),
 
-		/** Every identity linked to a user, as the account page lists them. */
-		identities: guard("identities", async (userId: string): Promise<Identity[]> => {
-			const { results } = await (await db())
-				.prepare("SELECT * FROM identity WHERE user_id = ? ORDER BY linked_at")
-				.bind(userId)
-				.all<IdentityRow>();
-
-			return results.map(toIdentity);
-		}),
-
 		/** Link a proven identity. One identity belongs to one person. */
 		linkIdentity: guard("linkIdentity", linkIdentity),
 
-		/** Remove one of a user's identities. */
-		unlinkIdentity: guard("unlinkIdentity", async (userId: string, kind: IdentityKind, externalId: string): Promise<void> => {
+		/**
+		 * Unlink a messaging identity from whichever account it belongs to.
+		 *
+		 * Only the identity itself asks for this, from Discord or iMessage, so the
+		 * surface has already proved it. Returns whether anything was linked.
+		 */
+		unlinkIdentity: guard("unlinkIdentity", async (kind: IdentityKind, externalId: string): Promise<boolean> => {
 			const normalised = normaliseIdentity(kind, externalId);
 
-			if (normalised === undefined) return;
-			const database = await db();
-			const removed = await database
-				.prepare("DELETE FROM identity WHERE kind = ? AND external_id = ? AND user_id = ? RETURNING kind")
-				.bind(kind, normalised, userId)
+			if (normalised === undefined) return false;
+			const removed = await (await db())
+				.prepare("DELETE FROM identity WHERE kind = ? AND external_id = ? RETURNING kind")
+				.bind(kind, normalised)
 				.first();
 
-			if (removed) return;
-			const owner = await userForIdentity(kind, normalised);
-
-			if (owner !== undefined) throw botError("That identity is not linked to your account.");
+			return removed !== null;
 		}),
 
 		/** The user a messaging identity speaks for, if anyone linked it. */

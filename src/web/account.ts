@@ -1,18 +1,15 @@
 /**
- * The account page: a console user's email, linked identities, and machines.
+ * The account page: a console user's email and machines.
  *
  * These belong to the person, not to a server, so they live outside the
- * server console under `/console/account`. Identities are linked from the
- * chat surface itself (`/eryn link` in Discord, "link" by iMessage), so this
- * page only lists and unlinks them. Everything is server-rendered, and every
- * form posts back to an action in this module.
+ * server console under `/console/account`. Discord accounts and numbers are
+ * linked and unlinked from the chat surface itself (`/eryn link` and
+ * `/eryn unlink` in Discord, "link" and "unlink" by iMessage), so they do not
+ * appear here. Everything is server-rendered, and every form posts back to an
+ * action in this module.
  */
 
-import { Schema } from "effect";
-
 import { createTracker } from "../analytics.ts";
-import { IdentityKindSchema } from "../core/schema.ts";
-import type { Identity } from "../core/schema.ts";
 import { control } from "../control/index.ts";
 import { botError, describeError } from "../errors.ts";
 import { createPairingCode, deviceApprove, deviceDeny } from "../machines/pairing.ts";
@@ -20,7 +17,7 @@ import type { JobView, MachineView } from "../machines/schema.ts";
 import { currentUser, field, formFields, fromWorker } from "../platform/clients.ts";
 import type { BrowserUser } from "../platform/clients.ts";
 import { alert, badge, emptyState, pageHeader } from "./components.ts";
-import { brandIcon, icon } from "./icons.ts";
+import { icon } from "./icons.ts";
 import { h, raw } from "./markup.ts";
 import type { Markup } from "./markup.ts";
 import { appShell } from "./pages.ts";
@@ -93,7 +90,7 @@ function unfinished(status: JobView["status"]): boolean {
 	return status === "queued" || status === "sent" || status === "running";
 }
 
-/** The account page, with the machines cards below the identities. */
+/** The account page, with the machines cards below the email. */
 function accountPath(query = ""): string {
 	return ACCOUNT_PATH + (query ? "?" + query : "");
 }
@@ -154,17 +151,6 @@ async function post(
 
 	try {
 		switch (route) {
-			case ACCOUNT_PATH + "/unlink": {
-				const fields = await formFields(request);
-				const kind = field(fields, "kind");
-				const externalId = field(fields, "externalId").trim();
-
-				if (!Schema.is(IdentityKindSchema)(kind) || !externalId) throw botError("Pick an account to unlink.");
-				await control(env).unlinkIdentity(user.id, kind, externalId);
-				track("eryn_identity_unlinked", { kind });
-
-				return redirect(ACCOUNT_PATH + "?ok=" + encodeURIComponent((kind === "discord" ? "Discord" : "Number") + " unlinked."));
-			}
 			case MACHINES_PATH + "/servers": {
 				const fields = await formFields(request);
 				const allowedServers = Object.entries(fields)
@@ -250,27 +236,6 @@ function emailPanel(email: string): Markup {
 	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Email</h2><div class="panel-desc">Where sign-in codes go. There is no password.</div></div></div><div class="rows"><div class="row"><span class="mark">${icon("mail")}</span><div class="row-main"><div class="row-title"><span class="truncate">${email}</span></div><div class="row-sub">Used to sign in and to accept invitations to servers.</div></div></div></div></section>`;
 }
 
-/**
- * The messaging identities that speak as this person.
- *
- * Linking starts where the identity lives, so the surface proves it: the page
- * says how, and only offers to unlink.
- */
-function identitiesPanel(identities: readonly Identity[]): Markup {
-	const rows = identities.map((identity) => {
-		const name = identity.label ?? identity.externalId;
-		const discord = identity.kind === "discord";
-
-		return h`<div class="row"><span class="mark mark-${identity.kind}">${brandIcon(identity.kind)}</span><div class="row-main"><div class="row-title"><span class="truncate">${name}</span>${discord ? badge("Discord", "discord") : badge("iMessage", "success")}</div><div class="row-sub">Linked ${ago(identity.linkedAt)}</div></div><div class="row-actions"><form method="post" action="${ACCOUNT_PATH}/unlink"><input type="hidden" name="kind" value="${identity.kind}"><input type="hidden" name="externalId" value="${identity.externalId}"><button class="btn-link danger" type="submit" aria-label="Unlink ${name}">Unlink</button></form></div></div>`;
-	});
-	const how = h`<p class="hint">To link another, run <code>/eryn link</code> in a Discord server with Eryn, or text <code>link</code> to any Eryn iMessage number. Eryn answers with a link that finishes here.</p>`;
-	const body = identities.length
-		? h`<div class="rows">${rows}</div><div class="panel-body">${how}</div>`
-		: h`<div class="panel-body">${emptyState({ icon: "link", title: "Nothing linked yet", description: "Run /eryn link in Discord, or text link to an Eryn iMessage number. Eryn answers with a link that finishes here." })}</div>`;
-
-	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Linked accounts</h2><div class="panel-desc">Messages from these speak as you: your role in each server, your personal connections, and your machines.</div></div><span class="badge">${identities.length}</span></div>${body}</section>`;
-}
-
 async function accountPage(input: {
 	readonly env: Env;
 	readonly user: BrowserUser;
@@ -278,8 +243,7 @@ async function accountPage(input: {
 }): Promise<Response> {
 	const { env, user, url } = input;
 	const client = fromWorker(env, url.origin).machines(user.id);
-	const [identities, machines, settings, servers] = await Promise.all([
-		control(env).identities(user.id).catch(() => []),
+	const [machines, settings, servers] = await Promise.all([
 		client.machines().catch(() => []),
 		client.settings().catch(() => ({ allowedServers: [] })),
 		control(env).listServers(user.id).catch(() => []),
@@ -307,8 +271,8 @@ async function accountPage(input: {
 
 	const content = h`<div class="page-enter stack">${pageHeader({
 		title: "Account",
-		description: "How Eryn recognises you on Discord and iMessage, and the computers it may use for you.",
-	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${emailPanel(user.email)}${identitiesPanel(identities)}<section id="machines" class="stack" aria-labelledby="machines-title"><div><h2 class="card-title" id="machines-title">Machines</h2><div class="card-desc">Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.</div></div>${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</section></div>`;
+		description: "Your email and the computers Eryn may use for you.",
+	})}${error ? alert("destructive", error) : ""}${ok ? alert("success", ok) : ""}${emailPanel(user.email)}<section id="machines" class="stack" aria-labelledby="machines-title"><div><h2 class="card-title" id="machines-title">Machines</h2><div class="card-desc">Your own computers can run OpenCode for Eryn, so work happens on hardware you control. A machine that is offline keeps its queued work and picks it up when it reconnects.</div></div>${deviceCode ? devicePanel(deviceCode) : ""}${connectedSince && pending && !expired ? alert("success", "A machine connected. It is listed below.") : ""}${allowPanel(servers, settings.allowedServers)}${addPanel(url.origin, pair, expiresAt, pairingVisible, expired, refresh !== undefined)}${listPanel(machines, jobsByMachine, now)}</section></div>`;
 
 	return appShell({
 		title: "Account",

@@ -335,8 +335,11 @@ identity itself, because the surface has already proved who is speaking there:
 The link (`/link/<token>`) works once and expires after fifteen minutes; only
 its hash is stored. Opening it while signed in to the console asks you to
 confirm whose account the identity joins. If you are not signed in, you sign in
-first and come back to it. The account page lists linked identities and can
-unlink them, but nothing is linked from there.
+first and come back to it.
+
+Unlinking also happens where the identity lives: `/eryn unlink` in Discord, or
+text `unlink` to an Eryn number. The surface has proved who is asking, so it
+takes effect at once. The console does not list or unlink identities.
 
 An identity belongs to one account. Linking one that is already someone else's
 is refused, so two people cannot speak as each other.

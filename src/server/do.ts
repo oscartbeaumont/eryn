@@ -525,6 +525,9 @@ function jobResultText(result: unknown): string {
 /** The message an iMessage sender uses to attach their number to their account. */
 const IMESSAGE_LINK = /^\s*link\s*[.!]?\s*$/i;
 
+/** Texting just "unlink" unlinks the number that sent it. */
+const IMESSAGE_UNLINK = /^\s*unlink\s*[.!]?\s*$/i;
+
 /** What a link holds for one viewer: a shared secret, or that viewer's own. */
 function credentialKind(credential: PersonalCredential | undefined): NonNullable<PublicLink["credential"]> {
 	if (!credential) return "none";
@@ -2375,6 +2378,12 @@ export class Server extends RpcObject {
 			return "consumed";
 		}
 
+		if (message.provider === "imessage" && IMESSAGE_UNLINK.test(message.text)) {
+			await this.answerUnlinkRequest(message);
+
+			return "consumed";
+		}
+
 		if (message.text && (await this.agent.consumeText(message.channel, message.text, message.author.id))) {
 			return "consumed";
 		}
@@ -2430,7 +2439,7 @@ export class Server extends RpcObject {
 
 			text =
 				claim.status === "linked"
-					? "This number is already linked to an Eryn account. Unlink it from that account first to move it."
+					? "This number is already linked to an Eryn account. Text unlink first to move it to another one."
 					: "Open this link to link this number to your Eryn account: " +
 						this.publicOrigin() +
 						IDENTITY_LINK_PATH +
@@ -2447,6 +2456,28 @@ export class Server extends RpcObject {
 		await this.hub()
 			.sendDirect(connectionId, message.author.id, text)
 			.catch((error: unknown) => log("server", "could not answer an iMessage link: " + describeError(error)));
+	}
+
+	/** Answer "unlink" from an iMessage number: SendBlue proved the number, so it is unlinked at once. */
+	private async answerUnlinkRequest(message: InboundMessage): Promise<void> {
+		let text: string;
+
+		try {
+			const removed = await control(this.env).unlinkIdentity("imessage", message.author.id);
+
+			text = removed
+				? "Unlinked. Messages from this number no longer speak as your Eryn account."
+				: "This number is not linked to an Eryn account.";
+			if (removed) this.track("eryn_identity_unlinked", { kind: "imessage" });
+		} catch (error) {
+			log("server", "could not unlink an iMessage number: " + describeError(error));
+			text = "Eryn could not unlink this number. Try again in a minute.";
+		}
+
+		if (!message.connectionId) return;
+		await this.hub()
+			.sendDirect(message.connectionId, message.author.id, text)
+			.catch((error: unknown) => log("server", "could not answer an iMessage unlink: " + describeError(error)));
 	}
 
 	/** A SendBlue `receive` webhook, already routed to this server by the Worker. */

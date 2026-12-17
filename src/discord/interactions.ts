@@ -89,6 +89,7 @@ class Interactions {
 
 		// Linking is about the person, not this guild, so it works anywhere.
 		if (sub === "link") return await this.link(interaction);
+		if (sub === "unlink") return await this.unlink(interaction);
 		if (!guildId) return;
 		const serverId = await this.serverFor(guildId);
 		const origin = this.context.origin;
@@ -241,7 +242,7 @@ class Interactions {
 		if (claim.status === "linked") {
 			return await this.reply(
 				interaction,
-				"Your Discord account is already linked to an Eryn account. Unlink it from that account's page first to move it.",
+				"Your Discord account is already linked to an Eryn account. Run /eryn unlink first to move it to another one.",
 			);
 		}
 
@@ -250,6 +251,26 @@ class Interactions {
 			interaction.token,
 			"Open this link to link your Discord account to your Eryn account. It is only for you, works once, and expires in 15 minutes.",
 			{ components: [buttonRow([linkButton("Link my account", origin + IDENTITY_LINK_PATH + claim.token)])] },
+		);
+	}
+
+/** `/eryn unlink`: Discord has proved who ran it, so the link is removed at once. */
+	private async unlink(interaction: DiscordInteraction): Promise<void> {
+		const person = interaction.member?.user ?? interaction.user;
+
+		if (!person?.id) return await this.reply(interaction, "Eryn could not tell who ran that.");
+
+		const removed = await control(this.env)
+			.unlinkIdentity("discord", person.id)
+			.catch(() => undefined);
+
+		if (removed === undefined) return await this.reply(interaction, "Eryn could not unlink right now. Try again in a minute.");
+
+		await this.reply(
+			interaction,
+			removed
+				? "Unlinked. Your messages no longer speak as your Eryn account."
+				: "Your Discord account is not linked to an Eryn account.",
 		);
 	}
 
