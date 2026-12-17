@@ -26,6 +26,10 @@ const PATHS = {
 	"chevron-down": '<path d="m6 9 6 6 6-6"/>',
 	external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/>',
 	check: '<path d="m5 12 4.5 4.5L19 7"/>',
+	copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+	eye: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/>',
+	"eye-off":
+		'<path d="M4 4l16 16M10.6 6.2A9.7 9.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.5M6.7 7.7A16 16 0 0 0 2.5 12s3.5 6 9.5 6a9.4 9.4 0 0 0 3.3-.6"/>',
 	alert:
 		'<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17.2v.1"/>',
 	info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.1"/>',

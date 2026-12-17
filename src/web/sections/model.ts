@@ -2,18 +2,20 @@
 
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import { alert, badge, card, codeChip, emptyState } from "../components.ts";
-import { brandIcon, icon } from "../icons.ts";
-import { h } from "../markup.ts";
+import { providerLogoPath } from "../../provider-logos.ts";
+import type { ModelView, ProviderFormFieldView, ProviderMethodView, ProviderView, RawAnswer } from "../../server/do.ts";
+import { alert, badge, card, emptyState } from "../components.ts";
+import { icon } from "../icons.ts";
+import { h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
+import { option } from "../pages.ts";
 import { base, detailShell, masthead } from "./shared.ts";
-import type { ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
+import type { ActionInput, ActionMap, SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
 function oauthCard(data: ServerPageData): Markup {
 	if (!data.oauth) return h``;
 
 	const oauth = data.oauth;
-	const opencode = oauth.integrationID === "opencode";
 	const checkUrl =
 		base(data) +
 		"/inference/oauth/check?integrationID=" +
@@ -21,116 +23,229 @@ function oauthCard(data: ServerPageData): Markup {
 		"&attemptID=" +
 		encodeURIComponent(oauth.attemptID);
 
-	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">${opencode ? "Connect OpenCode Console" : "Finish provider sign-in"}</h2><div class="panel-desc">${oauth.instructions}</div></div>${badge("Waiting", "warning", true)}</div><div class="panel-body"><div class="stack-sm"><div class="form-actions"><a class="btn btn-primary" href="${oauth.url}" target="_blank" rel="noreferrer">${icon("external")} ${opencode ? "Open OpenCode Console" : "Open sign-in page"}</a><a class="btn btn-outline" href="${checkUrl}">Check now</a></div>${oauth.mode === "auto" ? h`<p class="hint">This page checks automatically.</p>` : ""}<details class="disclosure"><summary>${icon("chevron-right")} Have a code?</summary><div class="disclosure-body"><form method="post" action="${base(data)}/inference/oauth/complete" class="form-grid"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><div class="field"><label class="label" for="oauthCode">Code</label><input class="input" id="oauthCode" name="code" autocomplete="one-time-code"></div><button class="btn btn-outline btn-sm" type="submit">Finish sign-in</button></form></div></details><form method="post" action="${base(data)}/inference/oauth/cancel"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><button class="btn-link danger" type="submit">Cancel sign-in</button></form></div></div></section>`;
+	return h`<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Finish provider sign-in</h2><div class="panel-desc">${oauth.instructions}</div></div>${badge("Waiting", "warning", true)}</div><div class="panel-body"><div class="stack-sm"><div class="form-actions"><a class="btn btn-primary" href="${oauth.url}" target="_blank" rel="noreferrer">${icon("external")} Open sign-in page</a><a class="btn btn-outline" href="${checkUrl}">Check now</a></div>${oauth.mode === "auto" ? h`<p class="hint">This page checks automatically.</p>` : ""}<details class="disclosure"><summary>${icon("chevron-right")} Have a code?</summary><div class="disclosure-body"><form method="post" action="${base(data)}/inference/oauth/complete" class="form-grid"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><div class="field"><label class="label" for="oauthCode">Code</label><input class="input" id="oauthCode" name="code" autocomplete="one-time-code"></div><button class="btn btn-outline btn-sm" type="submit">Finish sign-in</button></form></div></details><form method="post" action="${base(data)}/inference/oauth/cancel"><input type="hidden" name="integrationID" value="${oauth.integrationID}"><input type="hidden" name="attemptID" value="${oauth.attemptID}"><button class="btn-link danger" type="submit">Cancel sign-in</button></form></div></div></section>`;
 }
 
-/** Providers shown first, before the search for any other. */
-const FEATURED = [
-	{ id: "opencode", name: "OpenCode Console", description: "One sign-in for many models, plus your remote MCP servers." },
-	{ id: "openrouter", name: "OpenRouter", description: "One API key for hundreds of models from every major lab." },
-] as const;
+/** Provider ids shown as quick picks before the rest of the instance's list. */
+const SUGGESTED_IDS = ["opencode", "openrouter"] as const;
 
-function providerName(data: ServerPageData, id: string): string {
-	return FEATURED.find((entry) => entry.id === id)?.name ?? data.providerCatalogue.find((entry) => entry.id === id)?.name ?? id;
+/**
+ * A device-code (or headless) sign-in shows a code and polls, so it finishes
+ * from the console. A browser redirect lands on the host's localhost, which
+ * the console cannot receive.
+ */
+function isDeviceSignIn(method: ProviderMethodView): boolean {
+	return method.type === "oauth" && /device|headless/i.test((method.id ?? "") + " " + method.label);
 }
 
-/** Whether a provider has a credential, from the host or from Eryn's own record. */
-function isConnected(data: ServerPageData, id: string): boolean {
-	return data.providers.some((provider) => provider.integrationID === id) || data.providerCatalogue.some((provider) => provider.id === id && provider.connected);
+function methodNeedsForm(method: ProviderMethodView): boolean {
+	return (method.fields ?? []).some((field) => !field.hidden);
+}
+
+function hasUsableSignIn(provider: ProviderView): boolean {
+	return provider.methods.some((method) => method.type === "key" || isDeviceSignIn(method));
+}
+
+/** A short description of how a provider signs in. */
+function methodSummary(provider: ProviderView): string {
+	const parts = provider.methods.flatMap((method) => {
+		if (isDeviceSignIn(method)) return [method.label];
+		if (method.type === "key") return [method.label || "API key"];
+		if (method.type === "oauth") return [method.label + " (browser only)"];
+
+		return [];
+	});
+	const unique = [...new Set(parts)];
+
+	if (unique.length === 0) return provider.connected ? "Connected provider." : "No sign-in available.";
+
+	return unique.join(" · ");
 }
 
 function connectHref(data: ServerPageData, id: string): string {
 	return base(data) + "/inference?provider=" + encodeURIComponent(id);
 }
 
-/** The right-hand side of a provider row: its state and the one action that fits. */
-function providerAction(data: ServerPageData, id: string): Markup {
-	if (isConnected(data, id)) {
-		const stored = data.providers.some((provider) => provider.integrationID === id);
-		const disconnect = data.viewer.admin && stored
-			? h`<form method="post" action="${base(data)}/inference/disconnect"><input type="hidden" name="integrationID" value="${id}"><button class="btn-link danger" type="submit" aria-label="Disconnect ${providerName(data, id)}">Disconnect</button></form>`
-			: "";
-
-		return h`${badge("Connected", "success", true)}${disconnect}`;
-	}
-
-	if (!data.viewer.admin) return badge("Not connected");
-	if (id === "opencode") {
-		return h`<form method="post" action="${base(data)}/inference/oauth/start"><input type="hidden" name="integrationID" value="opencode"><input type="hidden" name="methodID" value="device"><button class="btn btn-primary btn-sm" type="submit" aria-label="Connect ${providerName(data, id)}">Connect</button></form>`;
-	}
-
-	return h`<a class="btn btn-outline btn-sm" href="${connectHref(data, id)}" aria-label="Connect ${providerName(data, id)}">Connect</a>`;
+function providerLogo(id: string): Markup {
+	return h`<span class="mark" aria-hidden="true"><span class="provider-logo" style="--provider-logo:url('${providerLogoPath(id)}')"></span></span>`;
 }
 
-function providerRow(data: ServerPageData, id: string, name: string, description: string, featured: boolean): Markup {
-	const mark = featured ? h`<span class="mark">${brandIcon(id === "opencode" ? "opencode" : "openrouter")}</span>` : h`<span class="mark">${icon("key")}</span>`;
-	const href = data.viewer.admin && !isConnected(data, id) ? connectHref(data, id) : undefined;
-	const title = href
-		? h`<a class="row-stretch-link truncate" href="${href}">${name}</a>`
-		: h`<span class="truncate">${name}</span>`;
+function fieldDefault(field: ProviderFormFieldView): string {
+	if (field.default === undefined) return "";
+	if (Array.isArray(field.default)) return field.default.join(",");
 
-	return h`<div class="row${href ? " row-link row-stretch" : ""}">${mark}<div class="row-main"><div class="row-title">${title}</div><div class="row-sub">${description}</div></div><div class="row-actions">${providerAction(data, id)}</div></div>`;
+	return String(field.default);
+}
+
+function hiddenFieldInputs(fields: readonly ProviderFormFieldView[] | undefined): Markup {
+	return h`${(fields ?? [])
+		.filter((entry) => entry.hidden && entry.default !== undefined)
+		.map((entry) => h`<input type="hidden" name="answer.${entry.key}" value="${fieldDefault(entry)}">`)}`;
+}
+
+function renderFormField(field: ProviderFormFieldView, idPrefix: string): Markup {
+	const name = "answer." + field.key;
+	const id = idPrefix + "-" + field.key.replaceAll(/[^A-Za-z0-9_-]/g, "-");
+	const title = field.title ?? field.key;
+	const hint = field.description ? h`<p class="hint">${field.description}</p>` : "";
+	const required = field.required === true && field.conditional !== true;
+
+	if (field.hidden) {
+		return field.default === undefined ? h`` : h`<input type="hidden" name="${name}" value="${fieldDefault(field)}">`;
+	}
+
+	if (field.type === "boolean") {
+		return h`<div class="field"><label class="check" for="${id}"><input type="hidden" name="${name}" value="false"><input type="checkbox" id="${id}" name="${name}" value="true"${field.default === true ? raw(" checked") : ""}> ${title}</label>${hint}</div>`;
+	}
+
+	if (field.type === "external") {
+		return h`<div class="field"><label class="check" for="${id}"><input type="hidden" name="${name}" value="false"><input type="checkbox" id="${id}" name="${name}" value="true"${required ? raw(" required") : ""}> ${title}</label>${field.url ? h`<p class="hint"><a class="btn-link" href="${field.url}" target="_blank" rel="noreferrer">Open ${icon("external")}</a></p>` : ""}${hint}</div>`;
+	}
+
+	if (field.type === "multiselect") {
+		const selected = new Set(Array.isArray(field.default) ? field.default : []);
+
+		return h`<div class="field"><label class="label" for="${id}">${title}</label><select class="select select-multi" id="${id}" name="${name}" multiple${required ? raw(" required") : ""}>${(field.options ?? []).map((entry) => option(entry.value, entry.label, selected.has(entry.value)))}</select>${hint}</div>`;
+	}
+
+	if (field.options && field.custom !== true) {
+		const current = field.default === undefined ? "" : String(field.default);
+
+		return h`<div class="field"><label class="label" for="${id}">${title}</label><select class="select" id="${id}" name="${name}"${required ? raw(" required") : ""}>${field.options.map((entry) => option(entry.value, entry.label, current === entry.value))}</select>${hint}</div>`;
+	}
+
+	const type = field.type === "number" || field.type === "integer" ? "number" : "text";
+
+	return h`<div class="field"><label class="label" for="${id}">${title}</label><input class="input" id="${id}" name="${name}" type="${type}" value="${fieldDefault(field)}"${field.placeholder ? h` placeholder="${field.placeholder}"` : ""}${required ? raw(" required") : ""}${field.type === "integer" ? raw(' step="1"') : ""} autocomplete="off"></div>${hint}`;
+}
+
+function providerAction(data: ServerPageData, provider: ProviderView): Markup {
+	if (!data.viewer.admin) return badge("Not connected");
+
+	const inline = provider.methods.find((method) => isDeviceSignIn(method) && !methodNeedsForm(method));
+
+	if (inline) {
+		return h`<form method="post" action="${base(data)}/inference/oauth/start"><input type="hidden" name="integrationID" value="${provider.id}"><input type="hidden" name="methodID" value="${inline.id ?? "device"}">${hiddenFieldInputs(inline.fields)}<button class="btn btn-primary btn-sm" type="submit" aria-label="Connect ${provider.name}">Connect</button></form>`;
+	}
+
+	if (hasUsableSignIn(provider)) {
+		return h`<a class="btn btn-outline btn-sm" href="${connectHref(data, provider.id)}" aria-label="Connect ${provider.name}">Connect</a>`;
+	}
+
+	return badge("Unavailable");
+}
+
+function providerRow(data: ServerPageData, provider: ProviderView): Markup {
+	const href = data.viewer.admin && hasUsableSignIn(provider) ? connectHref(data, provider.id) : undefined;
+	const title = href
+		? h`<a class="row-stretch-link truncate" href="${href}">${provider.name}</a>`
+		: h`<span class="truncate">${provider.name}</span>`;
+
+	return h`<div class="row${href ? " row-link row-stretch" : ""}">${providerLogo(provider.id)}<div class="row-main"><div class="row-title">${title}</div><div class="row-sub">${methodSummary(provider)}</div></div><div class="row-actions">${providerAction(data, provider)}</div></div>`;
+}
+
+function connectedProvider(data: ServerPageData, provider: ProviderView, models: readonly ModelView[]): Markup {
+	const domId = "provider-" + provider.id.replaceAll(/[^A-Za-z0-9_-]/g, "-");
+	const active = provider.active === true;
+	const connection = data.providers.find((entry) => entry.integrationID === provider.id);
+	const connectionLabel =
+		connection?.method === "key"
+			? "Connected with an API key."
+			: connection?.method === "oauth"
+				? "Signed in with an OAuth flow."
+				: "Connected provider.";
+	const activeControl = data.viewer.admin
+		? h`<form method="post" action="${base(data)}/inference/active"><input type="hidden" name="integrationID" value="${provider.id}"><button class="active-choice${active ? " is-active" : ""}" type="submit" aria-pressed="${active ? "true" : "false"}"${active ? raw(" disabled") : ""}><span class="active-box" aria-hidden="true">${active ? icon("check") : ""}</span><span>${active ? "Active" : "Set active"}</span></button></form>`
+		: active
+			? badge("Active", "success", true)
+			: badge("Inactive");
+	const disconnect = data.viewer.admin
+		? h`<form method="post" action="${base(data)}/inference/disconnect"><input type="hidden" name="integrationID" value="${provider.id}"><button class="btn-link danger" type="submit" aria-label="Disconnect ${provider.name}">Disconnect</button></form>`
+		: "";
+	const hasModels = models.length > 0;
+	const modelControl = data.viewer.admin
+		? h`<form class="provider-model-form" method="post" action="${base(data)}/inference/model"><input type="hidden" name="integrationID" value="${provider.id}"><div class="field"><label class="label" for="${domId}-model">Model</label><div class="provider-model-row"><input class="input mono" id="${domId}-model" name="model" list="${domId}-models" value="${provider.model ?? ""}" placeholder="${hasModels ? `Search ${models.length} models` : "No chat models available"}" required autocomplete="off" spellcheck="false"${hasModels ? "" : raw(" disabled")}><datalist id="${domId}-models">${models.map((model) => h`<option value="${model.id}">${model.name}</option>`)}</datalist><button class="btn btn-outline btn-sm" type="submit"${hasModels ? "" : raw(" disabled")}>Save model</button></div>${active ? h`<p class="hint">This model answers in the agent's conversations.</p>` : ""}</div></form>`
+		: h`<div class="provider-model-readonly"><span class="label">Model</span><span class="mono">${provider.model || "No model chosen"}</span></div>`;
+
+	return h`<section class="provider-connection"><div class="row">${providerLogo(provider.id)}<div class="row-main"><div class="row-title"><span class="truncate">${provider.name}</span>${badge("Connected", "success", true)}</div><div class="row-sub">${connectionLabel}</div></div><div class="row-actions">${activeControl}${disconnect}</div></div><div class="provider-model">${modelControl}</div></section>`;
 }
 
 function providersCard(data: ServerPageData): Markup {
-	const featured = new Set<string>(FEATURED.map((entry) => entry.id));
-	const others = [
-		...new Set([
-			...data.providers.map((provider) => provider.integrationID),
-			...data.providerCatalogue.filter((provider) => provider.connected).map((provider) => provider.id),
-		]),
-	].filter((id) => !featured.has(id));
-	const rows = h`${FEATURED.map((entry) => providerRow(data, entry.id, entry.name, entry.description, true))}${others.map((id) => providerRow(data, id, providerName(data, id), "Connected provider.", false))}`;
-	const search = data.viewer.admin
-		? h`<div class="panel-foot"><form method="get" action="${base(data)}/inference" class="inline-form"><label class="sr-only" for="providerSearch">Another provider</label><input class="input" id="providerSearch" name="provider" list="provider-options" placeholder="Search for another provider" autocomplete="off" required><datalist id="provider-options">${data.providerCatalogue.filter((provider) => !featured.has(provider.id) && !provider.connected).map((provider) => h`<option value="${provider.id}">${provider.name}</option>`)}</datalist><button class="btn btn-outline" type="submit">Continue</button></form></div>`
+	const catalogue = data.providerCatalogue;
+	const connected = catalogue.filter((provider) => provider.connected);
+	const unconnected = catalogue.filter((provider) => !provider.connected);
+	const query = (data.providerQuery ?? "").trim();
+	const lower = query.toLowerCase();
+	const matches = (provider: ProviderView): boolean =>
+		!lower || [provider.id, provider.name, methodSummary(provider)].some((value) => value.toLowerCase().includes(lower));
+	const modelsByIntegration = new Map<string, ModelView[]>();
+
+	for (const model of data.models) {
+		const list = modelsByIntegration.get(model.integrationID);
+
+		if (list) list.push(model);
+		else modelsByIntegration.set(model.integrationID, [model]);
+	}
+
+	const suggestedIds = new Set<string>(SUGGESTED_IDS);
+	const suggested = SUGGESTED_IDS.flatMap((id) => {
+		const provider = unconnected.find((entry) => entry.id === id);
+
+		return provider ? [provider] : [];
+	});
+	const suggestedRows = query
+		? ""
+		: h`${suggested.map((provider) => providerRow(data, provider))}`;
+	const others = query ? unconnected : unconnected.filter((provider) => !suggestedIds.has(provider.id));
+	const visible = others.filter(matches);
+	const browser = others.length
+		? h`<details class="provider-browser"${query ? raw(" open") : ""}><summary>${icon("chevron-right")}<span>${query ? "Search results" : "Browse other providers"}</span><span class="provider-browser-count">${others.length}</span></summary><div class="provider-browser-body"><form class="provider-browser-search" method="get" action="${base(data)}/inference" role="search"><span class="search-icon">${icon("search")}</span><input class="input" type="search" name="q" value="${query}" placeholder="Search providers" aria-label="Search providers"></form>${
+				visible.length
+					? h`<div class="rows">${visible.map((provider) => providerRow(data, provider))}</div>`
+					: h`<div class="panel-body">${emptyState({ icon: "search", title: "No providers match", description: `Nothing matches "${query}". Try another name or id.` })}</div>`
+			}</div></details>`
 		: "";
+	const connectedBody = connected.length
+		? h`<div class="provider-connections">${connected.map((provider) => connectedProvider(data, provider, modelsByIntegration.get(provider.id) ?? []))}</div>`
+		: "";
+	const hasAddOptions = suggestedRows !== "" || browser !== "";
+	const subhead = connected.length > 0 && hasAddOptions ? h`<div class="provider-subhead">Add a provider</div>` : "";
+	const addRows = suggestedRows !== "" ? h`<div class="rows">${suggestedRows}</div>` : "";
+	const empty =
+		catalogue.length === 0
+			? emptyState({
+					icon: "key",
+					title: "No providers reported",
+					description: "The agent has not reported its inference providers yet. Check that it is running, then try again.",
+				})
+			: h`${connectedBody}${subhead}${addRows}${browser}${unconnected.length === 0 ? h`<div class="panel-foot"><span class="hint">All providers reported by the agent are connected.</span></div>` : ""}`;
 
 	return card({
 		title: "Providers",
-		description: "Where the agent's models come from.",
+		description: "Where the agent's models come from. The active provider's model answers in its conversations.",
 		flush: true,
-		body: h`<div class="rows">${rows}</div>${search}`,
+		body: catalogue.length === 0 ? h`<div class="panel-body">${empty}</div>` : empty,
 	});
 }
 
-/** The model picker: a text field with the connected providers' models as suggestions. */
-function modelCard(data: ServerPageData): Markup {
-	const current = data.model ? codeChip(data.model) : badge("Not chosen", "warning");
+function oauthMethodForm(data: ServerPageData, providerID: string, method: ProviderMethodView, primary: boolean): Markup {
+	const prefix = "oauth-" + (method.id ?? "method").replaceAll(/[^A-Za-z0-9_-]/g, "-");
 
-	if (!data.viewer.admin) {
-		return card({ title: "Model", description: "What answers in this server's conversations.", action: current, body: h`<p class="hint">An admin chooses the model.</p>` });
-	}
+	return h`<form method="post" action="${base(data)}/inference/oauth/start" class="form-grid"><input type="hidden" name="integrationID" value="${providerID}"><input type="hidden" name="methodID" value="${method.id ?? ""}">${(method.fields ?? []).map((entry) => renderFormField(entry, prefix))}<div class="form-actions"><button class="btn ${primary ? "btn-primary" : "btn-outline"}" type="submit">${method.label}</button></div></form>`;
+}
 
-	if (data.models.length === 0) {
-		return card({
-			title: "Model",
-			description: "What answers in this server's conversations.",
-			action: current,
-			body: h`<p class="hint">Connect a provider above, then pick one of its models here.</p>`,
-		});
-	}
+function keyMethodForm(data: ServerPageData, providerID: string, method: ProviderMethodView, primary: boolean): Markup {
+	const id = "key-" + providerID.replaceAll(/[^A-Za-z0-9_-]/g, "-");
 
-	const options = data.models.map((model) => h`<option value="${model.id}">${model.name} · ${model.providerName}</option>`);
-
-	return card({
-		title: "Model",
-		description: "What answers in this server's conversations. Type to search the connected providers' models.",
-		action: current,
-		body: h`<form id="model-form" method="post" action="${base(data)}/inference/model" class="form-grid"><div class="field"><label class="label" for="model">Model</label><input class="input mono" id="model" name="model" list="model-options" value="${data.model}" placeholder="Search ${data.models.length} models" required autocomplete="off" spellcheck="false"><datalist id="model-options">${options}</datalist></div></form>`,
-		footer: h`<button class="btn btn-primary" type="submit" form="model-form">Save model</button>`,
-	});
+	return h`<form method="post" action="${base(data)}/inference/connect" class="form-grid"><input type="hidden" name="integrationID" value="${providerID}"><div class="field"><label class="label" for="${id}">${method.label}</label><input class="input" id="${id}" name="key" type="password" required autocomplete="off"></div>${(method.fields ?? []).map((entry) => renderFormField(entry, id))}<div class="form-actions"><button class="btn ${primary ? "btn-primary" : "btn-outline"}" type="submit">Connect with a key</button></div></form>`;
 }
 
 /** The page for one provider's sign-in methods. */
 function connectPage(data: ServerPageData, id: string): Markup {
 	const provider = data.providerCatalogue.find((entry) => entry.id === id);
-	const name = providerName(data, id);
-	const methods = provider?.methods ?? (id === "openrouter" ? [{ type: "key" as const, label: "API key" }] : []);
-	// Device-code sign-ins finish here; a browser redirect would land on localhost.
-	const oauth = methods
-		.filter((method) => method.type === "oauth")
-		.sort((left, right) => Number(/device|headless|code/i.test(right.label)) - Number(/device|headless|code/i.test(left.label)));
-	const key = methods.find((method) => method.type === "key");
+	const name = provider?.name ?? id;
+	const methods = provider?.methods ?? [];
+
 	if (!data.viewer.admin) {
 		return detailShell(
 			data,
@@ -139,15 +254,33 @@ function connectPage(data: ServerPageData, id: string): Markup {
 		);
 	}
 
-	const oauthBody = oauth.length
-		? h`<div class="stack-sm">${oauth.map((method) => h`<form method="post" action="${base(data)}/inference/oauth/start"><input type="hidden" name="integrationID" value="${id}"><input type="hidden" name="methodID" value="${method.id ?? ""}"><button class="btn btn-primary" type="submit">${method.label}</button></form>`)}<p class="hint">You get a link and a code to approve on the provider's site, then this page picks up the sign-in. If the provider shows you a code instead, paste it back here.</p></div>`
+	const device = methods.filter(isDeviceSignIn);
+	const browser = methods.filter((method) => method.type === "oauth" && !isDeviceSignIn(method));
+	const key = methods.find((method) => method.type === "key");
+	const blocks: Markup[] = [];
+
+	for (const method of device) {
+		blocks.push(
+			h`<div class="stack-sm">${oauthMethodForm(data, id, method, blocks.length === 0)}<p class="hint">You get a link and a code to approve on the provider's site, then this page picks up the sign-in. If the provider shows you a code instead, paste it back here.</p></div>`,
+		);
+	}
+
+	if (key) blocks.push(h`<div class="stack-sm">${keyMethodForm(data, id, key, blocks.length === 0)}</div>`);
+
+	const usable = blocks.reduce<Markup>((combined, block, index) => (index === 0 ? block : h`${combined}<div class="divider"></div>${block}`), h``);
+	const browserNote = browser.length
+		? h`<p class="hint">${browser.map((method) => method.label).join(", ")} opens a browser sign-in that redirects to localhost, which a hosted agent cannot receive, so it is not offered here.</p>`
 		: "";
-	const keyBody = key
-		? h`<form method="post" action="${base(data)}/inference/connect" class="form-grid"><input type="hidden" name="integrationID" value="${id}"><div class="field"><label class="label" for="key">${key.label}</label><input class="input" id="key" name="key" type="password" required autocomplete="off"></div><div class="form-actions"><button class="btn ${oauth.length ? "btn-outline" : "btn-primary"}" type="submit">Connect with a key</button></div></form>`
-		: "";
-	const body = oauthBody || keyBody
-		? h`${oauthBody}${oauthBody && keyBody ? h`<div class="divider"></div>` : ""}${keyBody}`
-		: emptyState({ icon: "key", title: "No sign-in available", description: "This provider only connects through a local command or an environment variable, which a hosted agent cannot use." });
+	const body = blocks.length > 0
+		? h`${usable}${browserNote ? h`<div class="divider"></div>${browserNote}` : ""}`
+		: emptyState({
+				icon: "key",
+				title: browser.length > 0 ? "Sign-in needs a local browser" : "No sign-in available",
+				description:
+					browser.length > 0
+						? "This provider only offers a browser sign-in that redirects to localhost, which a hosted agent cannot receive. Use an API key if it offers one."
+						: "This provider only connects through a local command or an environment variable, which a hosted agent cannot use.",
+			});
 
 	return detailShell(
 		data,
@@ -167,8 +300,8 @@ export function model(data: ServerPageData): Markup {
 
 	return h`<div class="page-enter stack">${masthead({
 		title: "Inference",
-		description: "The provider the agent signs in to, and the model it answers with.",
-	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${oauthCard(data)}${providersCard(data)}${modelCard(data)}</div>`;
+		description: "The providers the agent can use, and the model each one answers with.",
+	})}${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}${oauthCard(data)}${providersCard(data)}</div>`;
 }
 
 export async function load({ target, url }: SectionScope): Promise<SectionData> {
@@ -178,9 +311,25 @@ export async function load({ target, url }: SectionScope): Promise<SectionData> 
 	return { models: inference.models, providerCatalogue: inference.providers, inferenceProvider: provider };
 }
 
+function answersOf(input: Pick<ActionInput, "fields" | "multiple">): RawAnswer {
+	const raw: RawAnswer = {};
+
+	for (const [name, value] of Object.entries(input.fields)) {
+		if (name.startsWith("answer.")) raw[name.slice("answer.".length)] = value;
+	}
+
+	for (const [name, values] of Object.entries(input.multiple)) {
+		if (name.startsWith("answer.") && values.length > 1) raw[name.slice("answer.".length)] = values;
+	}
+
+	return raw;
+}
+
 export const actions: ActionMap = {
-	"inference/connect": async ({ env, id, origin, fields }) => {
-		await fromWorker(env, origin).server(id).connectProvider(field(fields, "integrationID"), field(fields, "key"));
+	"inference/connect": async ({ env, id, origin, fields, multiple }) => {
+		await fromWorker(env, origin)
+			.server(id)
+			.connectProvider(field(fields, "integrationID"), field(fields, "key"), answersOf({ fields, multiple }));
 
 		return { ok: "Provider connected." };
 	},
@@ -190,17 +339,24 @@ export const actions: ActionMap = {
 		return { ok: "Provider removed." };
 	},
 	"inference/model": async ({ env, id, origin, fields, track }) => {
+		const integrationID = field(fields, "integrationID");
 		const model = field(fields, "model");
-		const slash = model.indexOf("/");
 
-		await fromWorker(env, origin).server(id).setModel(model);
-		track("eryn_model_selected", { provider: slash > 0 ? model.slice(0, slash) : undefined, model });
+		await fromWorker(env, origin).server(id).setProviderModel(integrationID, model);
+		track("eryn_model_selected", { provider: integrationID, model });
 
 		return { ok: "Model saved." };
 	},
-	"inference/oauth/start": async ({ env, id, origin, fields, track }) => {
+	"inference/active": async ({ env, id, origin, fields }) => {
+		await fromWorker(env, origin).server(id).setActiveProvider(field(fields, "integrationID"));
+
+		return { ok: "Active provider updated." };
+	},
+	"inference/oauth/start": async ({ env, id, origin, fields, multiple, track }) => {
 		const integrationID = field(fields, "integrationID");
-		const attempt = await fromWorker(env, origin).server(id).oauthStart(integrationID, field(fields, "methodID") || undefined);
+		const attempt = await fromWorker(env, origin)
+			.server(id)
+			.oauthStart(integrationID, field(fields, "methodID") || undefined, answersOf({ fields, multiple }));
 
 		track("eryn_provider_oauth_started", { provider: integrationID });
 

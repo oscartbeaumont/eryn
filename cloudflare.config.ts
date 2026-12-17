@@ -19,8 +19,11 @@ const DOMAIN =
 			? undefined
 			: "eryn.otbeaumont.me";
 
-/** The origin binding, present only when this deployment serves a domain. */
-const publicOrigin = DOMAIN ? { PUBLIC_ORIGIN: bindings.text(`https://${DOMAIN}`) } : {};
+/**
+ * The experimental settings are a hosted-only experiment. A fork omits the
+ * allowlist, which leaves the experiment off everywhere.
+ */
+const experiments = SELF_HOSTED ? {} : { EXPERIMENT_ACCOUNTS: bindings.text("oscar@otbeaumont.me") };
 
 /**
  * One Worker, one D1 database, and Durable Objects for what needs a single
@@ -86,9 +89,9 @@ export default defineConfig({
 
 			// Accounts that may see and enable the experimental settings. Clearing
 			// this also turns off settings a server saved earlier.
-			EXPERIMENT_ACCOUNTS: bindings.text("oscar@otbeaumont.me"),
+			...experiments,
 
-			// Transactional email for login codes. The EMAIL_FROM domain must be
+			// Transactional email for login codes. The sending domain must be
 			// onboarded under Email Service > Email Sending.
 			EMAIL: bindings.sendEmail(),
 
@@ -102,11 +105,9 @@ export default defineConfig({
 			// Base64url 32-byte key protecting every stored credential at rest.
 			ENCRYPTION_KEY: bindings.secret(),
 
-			// Transactional email for login codes. Resend is the default adapter;
-			// without a key a development deployment logs the code instead.
-			EMAIL_FROM: bindings.text("Eryn <login@eryn.otbeaumont.me>"),
-
-			...publicOrigin,
+			// EMAIL_FROM is read from the environment when set and is deliberately
+			// not declared, so a value in the dashboard survives a `cf deploy`.
+			// Without one the code falls back to the hosted address.
 
 			CF_VERSION: bindings.versionMetadata(),
 		},

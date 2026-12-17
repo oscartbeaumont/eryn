@@ -9,7 +9,7 @@
  * where they are needed, not here.
  */
 
-import { configuredOrigin, KEYS, log, optional } from "../config.ts";
+import { KEYS, log, optional } from "../config.ts";
 import { InboundMessageSchema } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
 import { discordRest } from "../discord/api.ts";
@@ -299,6 +299,6 @@ export class Gateway extends RpcObject {
 	}
 
 	private server(serverId: string) {
-		return fromObject(this.env, configuredOrigin(this.env) ?? this.origin).server(serverId);
+		return fromObject(this.env, this.origin).server(serverId);
 	}
 }

@@ -14,7 +14,7 @@
 import type { Plugin } from "@opencode/plugin";
 
 import { CATALOGUE_PATH } from "../catalogue.ts";
-import { configuredOrigin, log } from "../config.ts";
+import { log } from "../config.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
 import type { Rule } from "../core/policy.ts";
 import type { McpLink, ProviderConnection } from "../core/schema.ts";
@@ -258,9 +258,4 @@ async function connectInternalMcp(host: HostInterface): Promise<void> {
 /** Re-read the workspace signature. */
 export async function hostSignature(storage: DurableObjectStorage): Promise<string> {
 	return await workspaceSignature(storage);
-}
-
-/** The public origin, learned from a request when the deployment has none. */
-export function originOf(env: Env, served: string | undefined): string | undefined {
-	return configuredOrigin(env) ?? served?.replace(/\/$/, "");
 }

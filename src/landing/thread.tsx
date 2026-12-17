@@ -1,7 +1,8 @@
 import type { JSX } from "@solidjs/web";
 
 import { BRAND } from "../public";
-import { CONSOLE, DEPLOY, REPOSITORY } from "./content";
+import { CONSOLE, REPOSITORY } from "./content";
+import { DeployButton } from "./deploy";
 import { BrandIcon, Icon } from "./icons";
 import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
 
@@ -23,8 +24,6 @@ import { Action, Brand, BUTTON, Footer, SkipLink } from "./parts";
  * Plain language leads; technical names appear only as small mono tags. The
  * `brand` token is the only accent.
  */
-
-const SELF_HOSTING = `${REPOSITORY}/blob/main/SELF_HOSTING.md`;
 
 const LEDE =
 	"Connect Eryn to the tools and services you already use. Send it a message, and let it get to work.";
@@ -777,22 +776,22 @@ export function ThreadLanding() {
 									Run it on your own Cloudflare account
 								</h3>
 								<p class="mt-2 max-w-[46ch] text-[0.875rem] leading-[1.65] text-muted">
-									Deploy it into your own Cloudflare account. Requires more setup but gives you completely control over
-									your own data.
+									A guided deploy into your own Cloudflare account. Your data, your keys, and no one else in the
+									middle.
 								</p>
 							</div>
 							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
-								<Action analytics="landing_deploy_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={DEPLOY} location="cta">
+								<DeployButton class={`${BUTTON.outline} ${BUTTON.md}`} location="cta">
 									Deploy to Cloudflare <Icon name="external" />
-								</Action>
-								<Action
-									analytics="landing_self_hosting_clicked"
-									class={`${BUTTON.ghost} ${BUTTON.md}`}
-									href={SELF_HOSTING}
-									location="cta"
+								</DeployButton>
+								<a
+									class={`tap action-tap ${BUTTON.ghost} ${BUTTON.md}`}
+									data-analytics="landing_self_hosting_clicked"
+									data-location="cta-guide"
+									href="#deploy"
 								>
-									Self-hosting guide <Icon name="arrow-right" />
-								</Action>
+									What you need <Icon name="arrow-right" />
+								</a>
 							</div>
 						</div>
 					</div>

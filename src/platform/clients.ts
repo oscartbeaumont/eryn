@@ -123,18 +123,36 @@ export async function serverAccess(env: Env, userId: string, serverId: string): 
 	return await fromWorker(env).server(serverId).access(userId);
 }
 
-/** Form fields, with an empty string for anything missing. */
-export async function formFields(request: Request): Promise<Record<string, string>> {
+/** A posted form as last-value fields and every value per key. */
+export interface FormInput {
+	readonly fields: Record<string, string>;
+	readonly multiple: Record<string, string[]>;
+}
+
+/** Read a posted form once, keeping repeated keys such as multiselect values. */
+export async function formInput(request: Request): Promise<FormInput> {
 	const form = await request.formData().catch(() => undefined);
 
-	if (!form) return {};
+	if (!form) return { fields: {}, multiple: {} };
 	const fields: Record<string, string> = {};
+	const multiple: Record<string, string[]> = {};
 
 	for (const [key, value] of form.entries()) {
-		if (typeof value === "string") fields[key] = value;
+		if (typeof value !== "string") continue;
+		fields[key] = value;
+
+		const values = multiple[key];
+
+		if (values) values.push(value);
+		else multiple[key] = [value];
 	}
 
-	return fields;
+	return { fields, multiple };
+}
+
+/** Form fields, with an empty string for anything missing. */
+export async function formFields(request: Request): Promise<Record<string, string>> {
+	return (await formInput(request)).fields;
 }
 
 export function field(fields: Record<string, string>, name: string): string {

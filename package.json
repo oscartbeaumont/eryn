@@ -19,7 +19,7 @@
     "eval:decisions": "node --experimental-strip-types scripts/evals/run.ts",
     "eval:generate": "node --experimental-strip-types scripts/evals/generate.ts",
     "eval:generated": "node --experimental-strip-types scripts/evals/generated.ts",
-    "test": "node --experimental-strip-types --test src/analytics.test.ts src/auth/*.test.ts src/core/*.test.ts src/control/*.test.ts src/experiments/*.test.ts src/server/*.test.ts src/plugins/*.test.ts src/plugins/remote/*.test.ts src/plugins/machines/*.test.ts src/machines/*.test.ts src/providers/*.test.ts src/mcp/*.test.ts src/platform/*.test.ts packages/opencode-eryn/src/*.test.ts"
+    "test": "node --experimental-strip-types --test src/analytics.test.ts src/provider-logos.test.ts src/auth/*.test.ts src/core/*.test.ts src/control/*.test.ts src/experiments/*.test.ts src/server/*.test.ts src/plugins/*.test.ts src/plugins/remote/*.test.ts src/plugins/machines/*.test.ts src/machines/*.test.ts src/providers/*.test.ts src/mcp/*.test.ts src/platform/*.test.ts packages/opencode-eryn/src/*.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
@@ -32,6 +32,22 @@
     "effect": "4.1.0",
     "jsonc-parser": "3.3.1",
     "just-bash": "3.6.2"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ENCRYPTION_KEY": {
+        "description": "The key that seals everything Eryn stores. The [Deploy guide](https://eryn.otbeaumont.me/#deploy) generates one for you, or run `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`."
+      },
+      "DISCORD_BOT_TOKEN": {
+        "description": "Optional. The bot token from the Discord application you created. The [Deploy guide](https://eryn.otbeaumont.me/#deploy) walks through it. Leave blank for an iMessage-only deployment."
+      },
+      "DISCORD_CLIENT_SECRET": {
+        "description": "Optional. The OAuth2 client secret from that same Discord application, used to connect a server and link an account."
+      },
+      "EMAIL_FROM": {
+        "description": "Optional. The From address for login codes. Its domain must be onboarded under Email Service > Email Sending first."
+      }
+    }
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.2.0",

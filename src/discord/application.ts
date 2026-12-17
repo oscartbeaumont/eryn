@@ -10,7 +10,7 @@
 
 import { Option, Schema } from "effect";
 
-import { configuredOrigin, INTERACTIONS_PATH, log, optional } from "../config";
+import { INTERACTIONS_PATH, log, optional } from "../config";
 import { stringField } from "../json.ts";
 import type { Mutable } from '../mutable.ts';
 import { CLIENT_ID } from "../public";
@@ -85,28 +85,6 @@ async function fetchApplication(token: string): Promise<Application | undefined>
 /** The id an install link is built for. */
 export async function applicationId(env: Env): Promise<string> {
 	return (await application(env))?.id ?? CLIENT_ID;
-}
-
-/**
- * The public origin of this deployment.
- *
- * A deployment that sets `PUBLIC_ORIGIN` knows it. Everyone else learns it from
- * Discord: `ensureEndpoint` points the application's interactions endpoint at
- * the origin serving its requests, and this reads that back.
- */
-export async function resolveOrigin(env: Env): Promise<string | undefined> {
-	const configured = configuredOrigin(env);
-
-	if (configured) return configured;
-	const endpoint = (await application(env))?.endpoint;
-
-	if (!endpoint) return undefined;
-
-	try {
-		return new URL(endpoint).origin;
-	} catch {
-		return undefined;
-	}
 }
 
 /** Endpoints this isolate has already pointed Discord at. */

@@ -1,11 +1,11 @@
 import { HydrationScript } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 
-import { BRAND, DEFAULT_PUBLIC_ORIGIN } from "../public";
+import { BRAND, HOSTED_ORIGIN } from "../public";
 import { analyticsScript } from "./analytics";
 import { motionHeadScript, motionScript } from "./motion";
 
-const ORIGIN = DEFAULT_PUBLIC_ORIGIN.replace(/\/$/, "");
+const ORIGIN = HOSTED_ORIGIN.replace(/\/$/, "");
 
 export default function Document(props: { children: JSX.Element }) {
 	return (

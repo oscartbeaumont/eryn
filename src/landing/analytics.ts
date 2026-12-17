@@ -84,7 +84,7 @@ if (location.hostname === "eryn.otbeaumont.me") {
 }
 document.addEventListener("click", function (event) {
   var link = event.target && event.target.closest ? event.target.closest("a[data-analytics]") : null;
-  if (!link) return;
+  if (!link || !window.posthog || typeof window.posthog.capture !== "function") return;
   var properties = {};
   if (link.dataset && link.dataset.location) properties.location = link.dataset.location;
   window.posthog.capture(link.dataset.analytics, properties);

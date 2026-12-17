@@ -61,6 +61,7 @@ export interface AnalyticsPropertiesMap {
 	eryn_provider_disconnected: { provider: string };
 	eryn_provider_oauth_started: { provider: string };
 	eryn_provider_oauth_cancelled: { provider: string };
+	eryn_provider_activated: { provider: string };
 
 	// --- MCP servers ---------------------------------------------------------
 	eryn_mcp_server_added: { scope: "shared" | "personal"; auth: string; source?: string };

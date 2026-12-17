@@ -5,9 +5,11 @@
  * takes on its way to the agent.
  */
 
+import { Option, Schema } from "effect";
+
 import { capture } from "../analytics.ts";
 import type { AnalyticsEvent, AnalyticsProperties } from "../analytics.ts";
-import { DEFAULT_MODEL, KEYS, configuredOrigin, log, optional } from "../config.ts";
+import { DEFAULT_MODEL, KEYS, log, optional } from "../config.ts";
 import { randomToken, sameSecret } from "../crypto.ts";
 import { newId } from "../core/ids.ts";
 import { SERVER_ROOT } from "../core/paths.ts";
@@ -25,6 +27,7 @@ import type {
 	InboundMessage,
 	McpLink,
 	PersonalCredential,
+	ProviderConnection,
 	ProviderKind,
 	PublicLink,
 	ServerSettings,
@@ -54,8 +57,11 @@ import type { ChannelRef } from "../providers/types.ts";
 import { experimentSettingsFor, experimentState, saveExperimentSettings } from "../experiments/config.ts";
 import type { ExperimentInput, ExperimentSettings } from "../experiments/config.ts";
 import { inboundWithExperiments } from "../experiments/ingress.ts";
+import type { HostInterface } from "../agent/host.ts";
 import { ServerAgent } from "./agent.ts";
 import type { ApprovalField } from "./approvals.ts";
+import { reconcileConnections, sortModels } from "./inference.ts";
+import type { InferenceModel } from "./inference.ts";
 import {
 	addConfigurationPlugin as addPluginSource,
 	readConfiguration,
@@ -127,12 +133,37 @@ export interface ServerBrief {
 	readonly webhook: number;
 }
 
+/** One option on a provider sign-in form field. */
+export interface ProviderFormOptionView {
+	readonly value: string;
+	readonly label: string;
+	readonly description?: string;
+}
+
+/** One field a provider sign-in method asks for before it can start. */
+export interface ProviderFormFieldView {
+	readonly key: string;
+	readonly type: "string" | "number" | "integer" | "boolean" | "multiselect" | "external";
+	readonly title?: string;
+	readonly description?: string;
+	readonly required?: boolean;
+	readonly hidden?: boolean;
+	/** Whether the field only applies when another field has a particular value. */
+	readonly conditional?: boolean;
+	readonly placeholder?: string;
+	readonly default?: string | number | boolean | readonly string[];
+	readonly options?: readonly ProviderFormOptionView[];
+	readonly custom?: boolean;
+	readonly url?: string;
+}
+
 /** A sign-in method a provider publishes that the console can run. */
 export interface ProviderMethodView {
 	readonly type: "oauth" | "key";
 	/** The OAuth method id; key sign-in has none. */
 	readonly id?: string;
 	readonly label: string;
+	readonly fields?: readonly ProviderFormFieldView[];
 }
 
 /** An inference provider the host knows, and whether it has a credential. */
@@ -141,6 +172,10 @@ export interface ProviderView {
 	readonly name: string;
 	readonly connected: boolean;
 	readonly methods: readonly ProviderMethodView[];
+	/** The chat model selected for this provider, once connected. */
+	readonly model?: string;
+	/** Whether this provider is the active inference provider. */
+	readonly active?: boolean;
 }
 
 /** A chat model offered by a connected provider. */
@@ -148,9 +183,159 @@ export interface ModelView {
 	readonly id: string;
 	readonly name: string;
 	readonly providerName: string;
+	readonly providerID: string;
+	readonly integrationID: string;
 }
 
-/** One server the embedded host reports. */
+type HostIntegration = Awaited<ReturnType<HostInterface["integration"]["list"]>>["data"][number];
+type HostProvider = Awaited<ReturnType<HostInterface["provider"]["list"]>>["data"][number];
+type HostModel = Awaited<ReturnType<HostInterface["model"]["list"]>>["data"][number];
+export type RawAnswer = Record<string, string | readonly string[]>;
+type FormAnswer = Record<string, string | number | boolean | string[]>;
+
+const ProviderFormOptionInput = Schema.Struct({
+	value: Schema.String,
+	label: Schema.String,
+	description: Schema.optional(Schema.String),
+});
+
+const ProviderFormFieldInput = Schema.Struct({
+	key: Schema.String,
+	type: Schema.Literals(["string", "number", "integer", "boolean", "multiselect", "external"]),
+	title: Schema.optional(Schema.String),
+	description: Schema.optional(Schema.String),
+	required: Schema.optional(Schema.Boolean),
+	hidden: Schema.optional(Schema.Boolean),
+	placeholder: Schema.optional(Schema.String),
+	custom: Schema.optional(Schema.Boolean),
+	url: Schema.optional(Schema.String),
+	when: Schema.optional(Schema.Array(Schema.Unknown)),
+	options: Schema.optional(Schema.Array(ProviderFormOptionInput)),
+	default: Schema.optional(Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Array(Schema.String)])),
+});
+
+type ProviderFormFieldInputType = typeof ProviderFormFieldInput.Type;
+
+function optionViews(options: readonly (typeof ProviderFormOptionInput.Type)[] | undefined): ProviderFormOptionView[] | undefined {
+	if (!options || options.length === 0) return undefined;
+
+	return options.map((entry) => ({
+		value: entry.value,
+		label: entry.label,
+		description: entry.description,
+	}));
+}
+
+function formFieldView(entry: ProviderFormFieldInputType): ProviderFormFieldView {
+	let defaultValue: ProviderFormFieldView["default"];
+
+	if (entry.type === "string" && typeof entry.default === "string") defaultValue = entry.default;
+	else if ((entry.type === "number" || entry.type === "integer") && typeof entry.default === "number") defaultValue = entry.default;
+	else if (entry.type === "boolean" && typeof entry.default === "boolean") defaultValue = entry.default;
+	else if (entry.type === "multiselect" && Array.isArray(entry.default)) defaultValue = entry.default;
+
+	return {
+		key: entry.key,
+		type: entry.type,
+		title: entry.title,
+		description: entry.description,
+		required: entry.required,
+		hidden: entry.hidden,
+		conditional: (entry.when?.length ?? 0) > 0 ? true : undefined,
+		placeholder: entry.placeholder,
+		default: defaultValue,
+		options: optionViews(entry.options),
+		custom: entry.custom,
+		url: entry.url,
+	};
+}
+
+function formFieldViews(form: unknown): ProviderFormFieldView[] | undefined {
+	const decoded = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.Array(ProviderFormFieldInput))(form));
+
+	if (!decoded || decoded.length === 0) return undefined;
+
+	return decoded.map(formFieldView);
+}
+
+function providerMethodViews(integration: HostIntegration): ProviderMethodView[] {
+	return integration.methods.flatMap((method): ProviderMethodView[] => {
+		if (method.type === "oauth") {
+			return [{ type: "oauth", id: method.id, label: method.label, fields: formFieldViews(method.form) }];
+		}
+
+		if (method.type === "key") {
+			return [{ type: "key", label: method.label ?? "API key", fields: formFieldViews(method.form) }];
+		}
+
+		return [];
+	});
+}
+
+function rawStrings(value: string | readonly string[] | undefined): string[] {
+	if (value === undefined) return [];
+	if (typeof value === "string") return [value];
+
+	return [...value];
+}
+
+/** Turn flat form fields into the typed answers OpenCode's form schema expects. */
+function normalizeAnswers(raw: RawAnswer | undefined, fields: readonly ProviderFormFieldView[] | undefined): FormAnswer | undefined {
+	if (!fields || !raw) return undefined;
+	const answer: FormAnswer = {};
+
+	for (const field of fields) {
+		const rawValue = raw[field.key];
+
+		if (rawValue === undefined) {
+			const fallback = field.default;
+
+			if (field.hidden && fallback !== undefined) {
+				if (typeof fallback === "string" || typeof fallback === "number" || typeof fallback === "boolean") {
+					answer[field.key] = fallback;
+				} else {
+					answer[field.key] = [...fallback];
+				}
+			}
+
+			continue;
+		}
+
+		const values = rawStrings(rawValue);
+		const last = values.at(-1);
+
+		if (field.type === "boolean") {
+			answer[field.key] = last === "true" || last === "on" || last === "1";
+			continue;
+		}
+
+		if (field.type === "multiselect") {
+			const selected = values.filter((value) => value !== "");
+
+			if (selected.length > 0) answer[field.key] = selected;
+			continue;
+		}
+
+		if (last === undefined || last === "") continue;
+
+		if (field.type === "number" || field.type === "integer") {
+			const number = Number(last);
+
+			if (Number.isFinite(number)) answer[field.key] = number;
+			continue;
+		}
+
+		if (field.type === "external") {
+			if (last === "true" || last === "on") answer[field.key] = true;
+			continue;
+		}
+
+		answer[field.key] = last;
+	}
+
+	return Object.keys(answer).length > 0 ? answer : undefined;
+}
+
 export interface McpStatusEntry {
 	readonly name: string;
 	readonly title?: string;
@@ -343,6 +528,25 @@ function publicLink(link: McpLink, personal?: PersonalCredential): PublicLink {
 	};
 }
 
+/** The chat models the host reports, tagged with their integration. */
+function hostModelViews(providers: readonly HostProvider[], models: readonly HostModel[]): InferenceModel[] {
+	const providerByID = new Map(providers.map((provider) => [provider.id, provider]));
+
+	return sortModels(
+		models.map((model) => {
+			const provider = providerByID.get(model.providerID);
+
+			return {
+				id: model.providerID + "/" + model.modelID,
+				name: model.name,
+				providerID: model.providerID,
+				providerName: provider?.name ?? model.providerID,
+				integrationID: String(provider?.integrationID ?? model.providerID),
+			};
+		}),
+	);
+}
+
 export class Server extends RpcObject {
 	private readonly serverId: string;
 	private readonly store: RecordStore;
@@ -470,11 +674,9 @@ export class Server extends RpcObject {
 	}
 
 	private publicOrigin(): string {
-		const origin = this.origin ?? configuredOrigin(this.env);
+		if (!this.origin) throw botError("Eryn does not know its public URL yet. Open the site once.");
 
-		if (!origin) throw botError("Eryn does not know its public URL yet. Open the site once.");
-
-		return origin;
+		return this.origin;
 	}
 
 	// --- Server --------------------------------------------------------------
@@ -632,13 +834,6 @@ export class Server extends RpcObject {
 		await this.ctx.storage.deleteAll();
 	}
 
-	async setModel(model: string): Promise<void> {
-		const settings = await this.settings();
-
-		await this.store.putPlain(KEYS.server, ServerSettingsSchema, { ...settings, model, updatedAt: Date.now() });
-		await this.agent.refreshModels().catch(() => undefined);
-	}
-
 	/** The experimental settings the console may show, when the account is allowed. */
 	async experimentSettings(email: string): Promise<ExperimentSettings | undefined> {
 		return await experimentSettingsFor(this.env, this.store, email);
@@ -668,68 +863,161 @@ export class Server extends RpcObject {
 		return listed.data.map((model) => ({ id: model.providerID + "/" + model.modelID, name: model.name }));
 	}
 
+	private async loadInferenceSnapshot(): Promise<{
+		readonly integrations: readonly HostIntegration[];
+		readonly providers: readonly HostProvider[];
+		readonly models: readonly HostModel[];
+		readonly connections: readonly ProviderConnection[];
+	}> {
+		const host = await this.agent.ensureHost();
+		const location = { directory: SERVER_ROOT };
+		const [integrations, providers, models, connections] = await Promise.all([
+			host.integration.list({ location }),
+			host.provider.list({ location }),
+			host.model.list({ location, types: ["chat"] }),
+			this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
+		]);
+
+		return {
+			integrations: integrations.data,
+			providers: providers.data,
+			models: models.data,
+			connections,
+		};
+	}
+
+	/**
+	 * Default each provider to its first model and keep exactly one active, then
+	 * mirror the active provider's model onto the server setting the agent reads.
+	 */
+	private async syncInference(snapshot: {
+		readonly providers: readonly HostProvider[];
+		readonly models: readonly HostModel[];
+		readonly connections: readonly ProviderConnection[];
+	}): Promise<{ readonly connections: readonly ProviderConnection[]; readonly models: readonly InferenceModel[] }> {
+		const models = hostModelViews(snapshot.providers, snapshot.models);
+		const settings = await this.settings();
+		const reconciled = reconcileConnections(snapshot.connections, models, settings.model);
+
+		for (const [index, connection] of reconciled.connections.entries()) {
+			const previous = snapshot.connections[index];
+
+			if (previous && previous.model === connection.model && previous.active === connection.active) continue;
+
+			await this.store.putSealed(KEYS.provider + connection.integrationID, ProviderConnectionSchema, connection);
+		}
+
+		if (settings.model !== reconciled.model) {
+			await this.store.putPlain(KEYS.server, ServerSettingsSchema, {
+				...settings,
+				model: reconciled.model,
+				updatedAt: Date.now(),
+			});
+		}
+
+		return { connections: reconciled.connections, models };
+	}
+
+	private async reconcileProviders(): Promise<void> {
+		const snapshot = await this.loadInferenceSnapshot();
+
+		await this.syncInference(snapshot);
+	}
+
 	/**
 	 * The providers the host can connect, and the chat models of the ones that
 	 * are connected. Only OAuth and key methods are listed: the console cannot
 	 * run a local command, and an environment variable is set on the deploy.
 	 */
 	async inference(): Promise<{ readonly providers: ProviderView[]; readonly models: ModelView[] }> {
-		const host = await this.agent.ensureHost();
-		const location = { directory: SERVER_ROOT };
-		const [integrations, providers, models] = await Promise.all([
-			host.integration.list({ location }),
-			host.provider.list({ location }),
-			host.model.list({ location, types: ["chat"] }),
-		]);
+		const snapshot = await this.loadInferenceSnapshot();
+		const { connections, models } = await this.syncInference(snapshot);
+		const stored = new Map(connections.map((connection) => [connection.integrationID, connection]));
 		const connected = new Set(
-			integrations.data.filter((integration) => integration.connections.length > 0).map((integration) => integration.id),
+			snapshot.integrations.filter((integration) => integration.connections.length > 0).map((integration) => integration.id),
 		);
-		const providerById = new Map(providers.data.map((provider) => [provider.id, provider]));
-		const views: ProviderView[] = integrations.data
-			.map((integration) => ({
+		const known = new Set<string>();
+		const views: ProviderView[] = snapshot.integrations.map((integration): ProviderView => {
+			known.add(integration.id);
+			const record = stored.get(integration.id);
+
+			return {
 				id: integration.id,
 				name: integration.name,
-				connected: connected.has(integration.id),
-				methods: integration.methods.flatMap((method): ProviderMethodView[] => {
-					if (method.type === "oauth") return [{ type: "oauth", id: method.id, label: method.label }];
-					if (method.type === "key") return [{ type: "key", label: method.label ?? "API key" }];
-
-					return [];
-				}),
-			}))
-			.filter((provider) => provider.methods.length > 0 || provider.connected)
-			.sort((left, right) => left.name.localeCompare(right.name));
-		const usable = models.data.filter((model) => {
-			const provider = providerById.get(model.providerID);
-
-			return connected.has(provider?.integrationID ?? model.providerID);
+				connected: connected.has(integration.id) || record !== undefined,
+				methods: providerMethodViews(integration),
+				model: record?.model,
+				active: record?.active === true,
+			};
 		});
 
-		return {
-			providers: views,
-			models: usable
-				.map((model) => ({
-					id: model.providerID + "/" + model.modelID,
+		for (const record of connections) {
+			if (known.has(record.integrationID)) continue;
+
+			views.push({
+				id: record.integrationID,
+				name: record.integrationID,
+				connected: true,
+				methods: [],
+				model: record.model,
+				active: record.active === true,
+			});
+		}
+
+		const usable = models
+			.filter((model) => connected.has(model.integrationID))
+			.map(
+				(model): ModelView => ({
+					id: model.id,
 					name: model.name,
-					providerName: providerById.get(model.providerID)?.name ?? model.providerID,
-				}))
-				.sort((left, right) => left.providerName.localeCompare(right.providerName) || left.name.localeCompare(right.name)),
+					providerName: model.providerName,
+					providerID: model.providerID,
+					integrationID: model.integrationID,
+				}),
+			);
+
+		return {
+			providers: views
+				.filter((provider) => provider.methods.length > 0 || provider.connected)
+				.sort((left, right) => left.name.localeCompare(right.name)),
+			models: usable,
 		};
 	}
 
-	async connectProvider(integrationID: string, key: string): Promise<void> {
+	async connectProvider(integrationID: string, key: string, rawAnswers?: RawAnswer): Promise<void> {
 		const host = await this.agent.ensureHost();
 
 		try {
-			await host.integration.connect.key({ integrationID, key, location: { directory: SERVER_ROOT } });
+			const integration = (await host.integration.get({ integrationID, location: { directory: SERVER_ROOT } })).data;
+			const method = providerMethodViews(integration).find((entry) => entry.type === "key");
+			const answer = normalizeAnswers(rawAnswers, method?.fields);
+
+			await host.integration.connect.key({
+				integrationID,
+				key,
+				answer,
+				location: { directory: SERVER_ROOT },
+			});
 		} catch (error) {
 			throw botError("That key was not accepted: " + describeError(error));
 		}
 
-		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { integrationID, method: "key", key });
-		// Console brings its remote MCP servers with the credential. Rebuild so
-		// they appear now, not on the next unrelated reload.
-		if (integrationID === "opencode") await this.reloadHost("Console connected");
+		const existing = await this.store.sealed(KEYS.provider + integrationID, ProviderConnectionSchema);
+
+		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, {
+			integrationID,
+			method: "key",
+			key,
+			model: existing?.model,
+			active: existing?.active,
+		});
+		// The host's model catalogue keeps models only for connected providers, so
+		// rebuild for every new provider rather than only Console.
+		await this.reloadHost("Provider connected");
+		await this.reconcileProviders().catch((error: unknown) => {
+			log("server", "could not reconcile providers: " + describeError(error));
+		});
+		await this.agent.refreshModels().catch(() => undefined);
 		this.track("eryn_provider_connected", { provider: integrationID, method: "key" });
 	}
 
@@ -740,8 +1028,57 @@ export class Server extends RpcObject {
 		await this.agent.forgetCredential(integrationID).catch((error: unknown) => {
 			log("server", "could not forget the credential: " + describeError(error));
 		});
-		if (integrationID === "opencode") await this.reloadHost("Console disconnected");
+		await this.reloadHost("Provider disconnected");
+		await this.reconcileProviders().catch((error: unknown) => {
+			log("server", "could not reconcile providers: " + describeError(error));
+		});
+		await this.agent.refreshModels().catch(() => undefined);
 		this.track("eryn_provider_disconnected", { provider: integrationID });
+	}
+
+	/** Choose the model one connected provider uses. */
+	async setProviderModel(integrationID: string, model: string): Promise<void> {
+		const connection = await this.store.sealed(KEYS.provider + integrationID, ProviderConnectionSchema);
+
+		if (!connection) throw botError("Connect that provider first.");
+		const host = await this.agent.ensureHost();
+		const location = { directory: SERVER_ROOT };
+		const [providers, models] = await Promise.all([
+			host.provider.list({ location }),
+			host.model.list({ location, types: ["chat"] }),
+		]);
+		const providerByID = new Map(providers.data.map((provider) => [provider.id, provider]));
+		const offered = models.data.some(
+			(model_) =>
+				model_.providerID + "/" + model_.modelID === model &&
+				(providerByID.get(model_.providerID)?.integrationID ?? model_.providerID) === integrationID,
+		);
+
+		if (!offered) throw botError("That model is not offered by this provider.");
+
+		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { ...connection, model });
+		await this.reconcileProviders();
+		await this.agent.refreshModels().catch(() => undefined);
+	}
+
+	/** Make one connected provider the one the agent answers with. */
+	async setActiveProvider(integrationID: string): Promise<void> {
+		const connections = await this.store.listSealed(KEYS.provider, ProviderConnectionSchema);
+
+		if (!connections.some((connection) => connection.integrationID === integrationID)) {
+			throw botError("Connect that provider first.");
+		}
+
+		for (const connection of connections) {
+			await this.store.putSealed(KEYS.provider + connection.integrationID, ProviderConnectionSchema, {
+				...connection,
+				active: connection.integrationID === integrationID,
+			});
+		}
+
+		await this.reconcileProviders();
+		await this.agent.refreshModels().catch(() => undefined);
+		this.track("eryn_provider_activated", { provider: integrationID });
 	}
 
 	async oauthAttempt(attemptID: string): Promise<PendingOAuth | undefined> {
@@ -750,13 +1087,20 @@ export class Server extends RpcObject {
 		return pending?.attemptID === attemptID ? pending : undefined;
 	}
 
-	async oauthStart(integrationID: string, methodID?: string): Promise<PendingOAuth> {
+	async oauthStart(integrationID: string, methodID?: string, rawAnswers?: RawAnswer): Promise<PendingOAuth> {
 		const host = await this.agent.ensureHost();
 
 		try {
+			const integration = (await host.integration.get({ integrationID, location: { directory: SERVER_ROOT } })).data;
+			const methods = providerMethodViews(integration);
+			const method = methodID
+				? methods.find((entry) => entry.type === "oauth" && entry.id === methodID)
+				: methods.find((entry) => entry.type === "oauth");
+			const answer = normalizeAnswers(rawAnswers, method?.fields);
 			const attempt = await host.integration.oauth.connect({
 				integrationID,
-				methodID: methodID ?? "oauth",
+				methodID: methodID ?? method?.id ?? "oauth",
+				answer,
 				location: { directory: SERVER_ROOT },
 			});
 			const pending = {
@@ -810,9 +1154,21 @@ export class Server extends RpcObject {
 	}
 
 	private async finishOAuth(integrationID: string): Promise<void> {
-		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { integrationID, method: "oauth", key: "" });
+		const existing = await this.store.sealed(KEYS.provider + integrationID, ProviderConnectionSchema);
+
+		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, {
+			integrationID,
+			method: "oauth",
+			key: "",
+			model: existing?.model,
+			active: existing?.active,
+		});
 		await this.store.remove(KEYS.pendingOAuth);
-		if (integrationID === "opencode") await this.reloadHost("Console sign-in finished");
+		await this.reloadHost("Provider sign-in finished");
+		await this.reconcileProviders().catch((error: unknown) => {
+			log("server", "could not reconcile providers: " + describeError(error));
+		});
+		await this.agent.refreshModels().catch(() => undefined);
 		this.track("eryn_provider_connected", { provider: integrationID, method: "oauth" });
 	}
 
@@ -864,7 +1220,8 @@ export class Server extends RpcObject {
 
 		const name = await this.linkName(input, url);
 		const title = input.title?.trim() || displayName(name);
-		const enabled = input.enabled ?? true;
+		// New servers always start enabled; they can be disabled from the detail page.
+		const enabled = true;
 
 		// A personal link stores the server and the auth method, never a secret:
 		// every member connects with their own credential later.
@@ -1901,7 +2258,7 @@ export class Server extends RpcObject {
 			this.hub().publicConnections(),
 			this.triggers(),
 		]);
-		const origin = this.origin ?? configuredOrigin(this.env);
+		const { origin } = this;
 		const messaging: ConnectionView[] = connections.map((connection) => {
 			const common = {
 				id: connection.id,

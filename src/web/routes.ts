@@ -12,6 +12,7 @@ import {
 	currentUser,
 	field,
 	formFields,
+	formInput,
 	fromWorker,
 	ownedServers,
 	serverAccess,
@@ -245,7 +246,7 @@ async function sendCode(request: Request, env: Env, ctx: ExecutionContext): Prom
 	const email = field(await formFields(request), "email");
 
 	try {
-		const result = await control(env, (work) => ctx.waitUntil(work)).requestCode(email);
+		const result = await control(env, (work) => ctx.waitUntil(work)).requestCode(email, new URL(request.url).origin);
 
 		if (result.cooldown) {
 			// A code is already on its way. A second submit (double click, refresh,
@@ -442,6 +443,7 @@ async function serverSettings(
 		discordDirectories: sectionData.discordDirectories ?? {},
 		models: sectionData.models ?? [],
 		providerCatalogue: sectionData.providerCatalogue ?? [],
+		providerQuery: url.searchParams.get("q") ?? undefined,
 		inferenceProvider: sectionData.inferenceProvider,
 		automations: sectionData.automations ?? [],
 		configuration: sectionData.configuration ?? { raw: "", plugins: [] },
@@ -539,7 +541,7 @@ async function oauthCheck(request: Request, env: Env, id: string): Promise<Respo
 		if (status.status === "complete") {
 			return redirect(
 				serverUrl(id, "inference", {
-					ok: integrationID === "opencode" ? "OpenCode Console connected." : "Provider connected.",
+					ok: "Provider connected.",
 				}),
 			);
 		}
@@ -620,7 +622,7 @@ async function serverAction(
 
 	if (!run) return new Response("Not found", { status: 404 });
 
-	const fields = await formFields(request);
+	const { fields, multiple } = await formInput(request);
 	// A form on another page, such as a connection's detail page, can ask to
 	// come back there with the result instead of landing on the section home.
 	const back = returnPath(id, field(fields, "returnTo"));
@@ -633,6 +635,7 @@ async function serverAction(
 			access,
 			origin: new URL(request.url).origin,
 			fields,
+			multiple,
 			track: createTracker(ctx, env, { userId: user.id, serverId: id }),
 		});
 

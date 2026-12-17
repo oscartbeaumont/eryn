@@ -83,7 +83,7 @@ export function overview(data: ServerPageData): Markup {
 		{
 			done: data.providers.length > 0 && data.model !== "",
 			title: "Connect inference",
-			description: "Sign in to a provider such as OpenCode Console or OpenRouter, then choose the model the agent answers with.",
+			description: "Connect one or more inference providers, then mark the active one and choose its model.",
 			href: serverHref(data.id, "inference"),
 			action: "Connect",
 		},

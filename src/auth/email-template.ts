@@ -13,7 +13,7 @@
  * bulletproof styles for every client, so the email stays light on purpose.
  */
 
-import { BRAND, DEFAULT_PUBLIC_ORIGIN } from "../public.ts";
+import { BRAND, HOSTED_ORIGIN } from "../public.ts";
 
 export interface LoginEmail {
 	readonly subject: string;
@@ -43,7 +43,7 @@ const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monos
 
 /** Build the login code email, with the sender-independent Eryn branding. */
 export function loginEmail(input: LoginEmailInput): LoginEmail {
-	const origin = (input.origin ?? DEFAULT_PUBLIC_ORIGIN).replace(/\/$/, "");
+	const origin = (input.origin ?? HOSTED_ORIGIN).replace(/\/$/, "");
 	const host = origin.replace(/^https?:\/\//, "");
 	const logo = origin + BRAND.emailLogo;
 	const code = escapeHtml(input.code);

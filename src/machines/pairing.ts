@@ -11,7 +11,6 @@
 import { Option, Schema } from "effect";
 
 import type { Credential, DeviceStart, DeviceTokenResponse } from "../../packages/opencode-eryn/src/protocol.ts";
-import { configuredOrigin } from "../config.ts";
 import { randomToken } from "../crypto.ts";
 import { database } from "../db/index.ts";
 import { botError } from "../errors.ts";
@@ -85,9 +84,9 @@ export async function pair(env: Env, code: string, machine: MachineInfoInput, or
 
 /** Start a device flow. The person opens the URL and approves the code. */
 export async function deviceStart(env: Env, machine: MachineInfoInput, requestOrigin?: string): Promise<DeviceStart> {
-	const origin = configuredOrigin(env) ?? requestOrigin;
+	if (!requestOrigin) throw botError("This deployment does not know its public address, so it cannot show a device link.");
 
-	if (!origin) throw botError("This deployment does not know its public address, so it cannot show a device link.");
+	const origin = requestOrigin;
 	const db = await database(env);
 	const now = Date.now();
 	const expiresAt = now + DEVICE_TTL_MS;

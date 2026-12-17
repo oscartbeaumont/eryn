@@ -108,7 +108,10 @@ interface RpcRequest {
  * links in-process. Everything else passes through untouched.
  */
 export function createHostFetch(options: HostFetchOptions): typeof fetch {
-	const passThrough = options.fetch ?? globalThis.fetch;
+	const base = options.fetch ?? globalThis.fetch;
+	// workerd's fetch rejects a receiver other than globalThis, and calling it
+	// through `context.passThrough` would bind it to the context object.
+	const passThrough: typeof fetch = (input, init) => base(input, init);
 	let cachedAt = 0;
 	let cached: readonly McpLink[] | undefined;
 	const context: HostContext = {

@@ -5,12 +5,8 @@
  * every object and every provider agrees on.
  */
 
-import { DEFAULT_PUBLIC_ORIGIN } from "./public.ts";
-
 /** The default model when a server does not choose one. */
 export const DEFAULT_MODEL = "opencode-go/deepseek-v4.1-flash";
-
-export { DEFAULT_PUBLIC_ORIGIN };
 
 /** Prefix on every log line this package emits. */
 export const LOG_PREFIX = "eryn";
@@ -35,9 +31,15 @@ function isText<Binding>(value: Binding): value is Binding & string {
 	return typeof value === "string";
 }
 
-/** The public origin this deployment sets, normalised without a trailing slash. */
-export function configuredOrigin(env: Env): string | undefined {
-	return optional(env, "PUBLIC_ORIGIN")?.replace(/\/$/, "");
+/**
+ * Whether this is the hosted deployment rather than a self-hosted copy.
+ *
+ * The hosted deployment sets `ERYN_CLOUD=true`; a fork leaves it unset. The
+ * landing page exists only on the hosted one: a self-hosted deployment sends
+ * its root straight to the login page instead.
+ */
+export function isCloud(env: Env): boolean {
+	return optional(env, "ERYN_CLOUD") === "true";
 }
 
 /**

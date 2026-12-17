@@ -169,11 +169,11 @@ create the watch. That is the bootstrap path, not the steady state.
 
 ## Experimental decision models
 
-This is an experiment, not a core feature. It is behind the
-`EXPERIMENT_ACCOUNTS` allowlist (the hosted deployment starts with
-`oscar@otbeaumont.me`), has two independent toggles under **Settings →
-Experimental**, and is tracked for keep-or-remove in issue #14. When both
-toggles are off, the normal message path is unchanged.
+This is an experiment, not a core feature. It is behind an account allowlist
+that only the hosted deployment sets (a fork runs with it off), has two
+independent toggles under **Settings → Experimental**, and is tracked for
+keep-or-remove in issue #14. When both toggles are off, the normal message path
+is unchanged.
 
 Not every message needs the full agent. Two small Workers AI models can run in
 front of it: Clef, a decision model that returns typed answers, and Clairic, an
@@ -661,23 +661,28 @@ installs.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/oscartbeaumont/eryn)
 
-For a step-by-step walkthrough, see [SELF_HOSTING.md](SELF_HOSTING.md).
+The **Deploy** button on [the website](https://eryn.otbeaumont.me/#deploy) opens
+a short guide: it generates `ENCRYPTION_KEY`, walks through creating the Discord
+bot, and hands you the values Cloudflare asks for. It then polls the new
+deployment's `/health` endpoint and, once the Worker answers, links straight to
+its `/login` page. The button above does the same deploy without the guide: it
+forks the repository, creates the Worker, its five Durable Objects, the artifact
+bucket, and the Worker Loader, and publishes the result.
 
-The deploy button forks the repository, creates the Worker, its five Durable
-Objects, the artifact bucket, and the Worker Loader, and publishes the result.
+A deployment learns its public URL from the requests it serves, so there is no
+origin to configure. Set `ERYN_DOMAIN=eryn.example.com` before deploying to
+attach a custom domain; otherwise it publishes on `workers.dev`.
 
-These secrets are enough to start:
+Login emails are sent through Cloudflare Email Service by the `EMAIL` binding,
+so the deployment needs a domain in the same Cloudflare account. Onboard a
+sending domain under **Compute & AI** > **Email Service** > **Email Sending**,
+add its DNS records, and set `EMAIL_FROM` to an address on it. On the Workers
+Free plan, add each person's address as a verified destination. Without a
+sending domain, no login email is sent.
 
-| Secret           | Value                                                   |
-| ---------------- | ------------------------------------------------------- |
-| `ENCRYPTION_KEY` | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='` |
-| `DISCORD_BOT_TOKEN` | The bot token from the Discord portal. Set a placeholder for iMessage-only. |
-| `DISCORD_CLIENT_SECRET` | The OAuth2 client secret from the Discord portal, for **Connect Discord** and account linking. |
-
-For login emails, onboard the `EMAIL_FROM` domain under **Compute & AI** >
-**Email Service** > **Email Sending** and add its DNS records. The Worker uses
-the `EMAIL` binding, so no API key is needed. A fork can instead set
-`RESEND_API_KEY` to use Resend. Without either, no login email is sent.
+The hosted deployment sets `ERYN_CLOUD=true`; a self-hosted deployment leaves it
+unset. That is what sends `/` straight to `/login` instead of serving the
+product site.
 
 ### Login email branding
 
@@ -705,7 +710,7 @@ Mailboxes cache a fetched logo, and `/brand/*` is served immutable, so change
 the `l=` URL (for example `bimi.svg?v=2`) whenever the artwork changes.
 
 The HTML lives in `src/auth/email-template.ts` and loads
-`/brand/icon-128.png` from `PUBLIC_ORIGIN`, so a fork should set that variable.
+`/brand/icon-128.png` from the origin serving the login request.
 
 ### Discord
 
@@ -747,16 +752,13 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain.
 | `DISCORD_CLIENT_SECRET` | secret | Required to connect a Discord server and to link a Discord account |
 | `SESSION_SECRET`     | secret  | Optional. Signs browser sessions and MCP bearers; derived from `ENCRYPTION_KEY` |
 | `EMAIL`              | binding | Sends login codes through Cloudflare Email Service           |
-| `RESEND_API_KEY`     | secret  | Optional. Resend fallback when the `EMAIL` binding is absent  |
 | `EMAIL_FROM`         | var     | From address for login emails; must be on an onboarded sending domain |
-| `POSTHOG_KEY`        | secret  | Optional. Coarse product analytics; unset disables them        |
-| `PUBLIC_ORIGIN`      | var     | Origin for links and the MCP endpoint; learned from requests when unset |
+| `ERYN_CLOUD`         | secret  | Hosted only. Set to `true` to serve the landing page at `/`; a fork leaves it unset so `/` redirects to `/login` |
 | `ERYN_DOMAIN`        | build   | Custom domain attached by `cf deploy`                           |
 | `CONTROL`/`SERVER`/`HUB`/`GATEWAY`/`MACHINES` | binding | The five Durable Object namespaces |
 | `ARTIFACTS`          | binding | The R2 bucket for shared files and installed plugin bundles    |
 | `LOADER`             | binding | The Worker Loader that runs each plugin in its own isolate     |
 | `AI`                 | binding | Workers AI, for the experimental Clef decisions and Clairic extraction |
-| `EXPERIMENT_ACCOUNTS` | var    | Comma-separated accounts that may see and enable the experiments. Clearing it turns them off. |
 | `ERYN_CLEF_MODEL`    | var     | Optional. Overrides the decision model, default `@cf/cloudflare/clef` |
 | `ERYN_CLAIRIC_MODEL` | var     | Optional. Overrides the extraction model, default `@cf/cloudflare/clairic` |
 

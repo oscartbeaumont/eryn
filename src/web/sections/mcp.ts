@@ -174,7 +174,7 @@ function mcpConnectRow(data: ServerPageData, entry: (typeof MCP_CATALOGUE)[numbe
 	const action = hosted
 		? ""
 		: entry.auth === "oauth" && !linked
-			? h`<form method="post" action="${base(data)}/mcp/add"><input type="hidden" name="catalogueId" value="${entry.id}"><input type="hidden" name="authentication" value="oauth"><input type="hidden" name="enabled" value="on"><button class="btn btn-outline btn-sm" type="submit" aria-label="Sign in to ${entry.name}">Sign in</button></form>`
+			? h`<form method="post" action="${base(data)}/mcp/add"><input type="hidden" name="catalogueId" value="${entry.id}"><input type="hidden" name="authentication" value="oauth"><button class="btn btn-outline btn-sm" type="submit" aria-label="Sign in to ${entry.name}">Sign in</button></form>`
 			: href
 				? icon("arrow-right", "row-arrow")
 				: "";
@@ -218,8 +218,15 @@ function mcpConnect(data: ServerPageData): Markup {
 	);
 }
 
+function mcpAuthValue(selected: string | undefined): "automatic" | "none" | "api" | "oauth" {
+	if (selected === "token" || selected === "api") return "api";
+	if (selected === "none" || selected === "oauth") return selected;
+
+	return "automatic";
+}
+
 function mcpAuthOptions(selected: string | undefined): Markup {
-	const value = selected === "token" || selected === "api" ? "api" : (selected ?? "automatic");
+	const value = mcpAuthValue(selected);
 	const options = [
 		["automatic", "Automatic"],
 		["none", "None"],
@@ -230,12 +237,15 @@ function mcpAuthOptions(selected: string | undefined): Markup {
 	return h`${options.map(([key, label]) => option(key, label, value === key))}`;
 }
 
+const MCP_AUTH_SCRIPT = raw(
+	'<script>(function(){var select=document.getElementById("mcpAuth");if(!select)return;var panels=document.querySelectorAll("[data-auth-panel]");var token=document.getElementById("mcpToken");function sync(){var value=select.value;Array.prototype.forEach.call(panels,function(panel){panel.hidden=panel.getAttribute("data-auth-panel")!==value;});if(token)token.required=value==="api";}select.addEventListener("change",sync);sync();})();</script>',
+);
+
 function mcpCustom(data: ServerPageData): Markup {
 	const entry = catalogueEntry(data.mcpCatalogue);
 	const auth = entry?.auth;
 	const title = entry ? "Add " + entry.name : "Add a custom server";
-	const keyOpen = auth === "token";
-
+	const selectedAuth = mcpAuthValue(auth);
 	const back = { label: "Connect a server", href: base(data) + "/mcp/connect" };
 
 	if (!data.viewer.admin) {
@@ -251,6 +261,25 @@ function mcpCustom(data: ServerPageData): Markup {
 		);
 	}
 
+	const panel = (name: "automatic" | "none" | "api" | "oauth", content: Markup): Markup =>
+		h`<div class="mcp-auth-panel stack-sm" data-auth-panel="${name}"${name === selectedAuth ? "" : raw(" hidden")}>${content}</div>`;
+	const apiPanel = panel(
+		"api",
+		h`<div class="field"><label class="label" for="mcpToken">API key</label><input class="input" id="mcpToken" name="token" type="password" autocomplete="off" placeholder="Paste the key" aria-describedby="mcpToken-hint"${selectedAuth === "api" ? raw(" required") : ""}></div><p class="hint" id="mcpToken-hint">For a personal server this key only checks that the server answers; each member connects their own later.</p><div class="form-grid two"><div class="field"><label class="label" for="mcpHeader">Header name</label><input class="input" id="mcpHeader" name="header" value="Authorization" autocomplete="off"></div><div class="field"><label class="label" for="mcpSendAs">Send key as</label><select class="select" id="mcpSendAs" name="sendAs"><option value="bearer">Bearer token</option><option value="raw">Raw header value</option></select></div></div>`,
+	);
+	const oauthPanel = panel(
+		"oauth",
+		h`<div class="field"><label class="label" for="mcpOauthScope">OAuth scopes <span class="muted">Optional</span></label><input class="input" id="mcpOauthScope" name="oauthScope" placeholder="Server default" value="${entry?.scope ?? ""}" aria-describedby="mcpOauthScope-hint"><p class="hint" id="mcpOauthScope-hint">Leave empty to request the server's default scopes.</p></div>`,
+	);
+	const automaticPanel = panel(
+		"automatic",
+		h`<p class="hint">Eryn checks the server first. If it asks for a sign-in, OAuth starts; otherwise it connects without credentials.</p>`,
+	);
+	const nonePanel = panel(
+		"none",
+		h`<p class="hint">No credentials are sent. Use this only for a server that needs no sign-in.</p>`,
+	);
+
 	return detailShell(
 		data,
 		{
@@ -259,7 +288,7 @@ function mcpCustom(data: ServerPageData): Markup {
 			description: entry?.description ?? "Point the agent at any remote MCP endpoint.",
 			back,
 		},
-		h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark ${entry ? "mark-tone tone-" + entry.tone : "mark-mcp"}">${entry ? entry.name.charAt(0).toUpperCase() : brandIcon("mcp")}</span><div><h2 class="provider-name">${entry?.name ?? "Custom server"}</h2><div class="provider-meta">${entry?.url ?? "A remote MCP endpoint"}</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/add" class="form-grid">${entry ? h`<input type="hidden" name="catalogueId" value="${entry.id}"><input type="hidden" name="description" value="${entry.description}">` : ""}<div class="field"><label class="label" for="mcpUrl">URL</label><input class="input" id="mcpUrl" name="url" type="url" placeholder="https://mcp.example.com/mcp" value="${entry?.url ?? ""}" required${entry ? raw(" readonly") : ""}></div><div class="form-grid two"><div class="field"><label class="label" for="mcpName">Name <span class="muted">Optional</span></label><input class="input" id="mcpName" name="name" placeholder="Docs search" value="${entry?.name ?? ""}" autocomplete="off"></div><div class="field"><label class="label" for="mcpSlug">Slug <span class="muted">Optional</span></label><input class="input" id="mcpSlug" name="slug" placeholder="docs_search" value="${entry?.id ?? ""}" autocomplete="off" aria-describedby="mcpSlug-hint"><p class="hint" id="mcpSlug-hint">The prefix on this server's tools.</p></div></div><fieldset class="field"><legend class="label">Who is this for?</legend><label class="check"><input type="radio" name="linkScope" value="shared" checked><span><strong>Shared</strong> — one sign-in is used for everyone. Access rules like <span class="mono">linear_*</span> decide who may use it.</span></label><label class="check"><input type="radio" name="linkScope" value="personal"><span><strong>Personal</strong> — each member connects their own account, and the agent uses the account of the person who asked. A server that needs no sign-in is better shared.</span></label></fieldset><div class="field field-narrow"><label class="label" for="mcpAuth">Authentication</label><select class="select" id="mcpAuth" name="authentication">${mcpAuthOptions(auth)}</select></div><details class="disclosure"${keyOpen ? raw(" open") : ""}><summary>${icon("chevron-right")} API key</summary><div class="disclosure-body"><div class="field"><label class="label" for="mcpToken">API key</label><input class="input" id="mcpToken" name="token" type="password" autocomplete="off" placeholder="Paste the key" aria-describedby="mcpToken-hint"></div><p class="hint" id="mcpToken-hint">For a personal server this key only checks that the server answers; each member connects their own later.</p><div class="form-grid two"><div class="field"><label class="label" for="mcpHeader">Header name</label><input class="input" id="mcpHeader" name="header" value="Authorization" autocomplete="off"></div><div class="field"><label class="label" for="mcpSendAs">Send key as</label><select class="select" id="mcpSendAs" name="sendAs"><option value="bearer">Bearer token</option><option value="raw">Raw header value</option></select></div></div></div></details><details class="disclosure"><summary>${icon("chevron-right")} OAuth</summary><div class="disclosure-body"><div class="field"><label class="label" for="mcpOauthScope">OAuth scopes <span class="muted">Optional</span></label><input class="input" id="mcpOauthScope" name="oauthScope" placeholder="Server default" value="${entry?.scope ?? ""}" aria-describedby="mcpOauthScope-hint"><p class="hint" id="mcpOauthScope-hint">Leave empty to request the server's default scopes.</p></div></div></details><div class="field field-narrow"><label class="label" for="mcpElicitation">Approvals</label><select class="select" id="mcpElicitation" name="elicitation"><option value="chat">In this chat</option><option value="browser">Browser</option><option value="agent">Agent</option><option value="off">Off</option></select></div><label class="check"><input type="hidden" name="enabled" value="off"><input type="checkbox" name="enabled" value="on" checked> Enabled for the agent</label><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add server</button><a class="btn btn-ghost" href="${base(data)}/mcp/connect">Cancel</a></div></form></div></section>`,
+		h`<section class="panel"><div class="panel-head"><div class="provider-head"><span class="mark ${entry ? "mark-tone tone-" + entry.tone : "mark-mcp"}">${entry ? entry.name.charAt(0).toUpperCase() : brandIcon("mcp")}</span><div><h2 class="provider-name">${entry?.name ?? "Custom server"}</h2><div class="provider-meta">${entry?.url ?? "A remote MCP endpoint"}</div></div></div></div><div class="panel-body"><form method="post" action="${base(data)}/mcp/add" class="form-grid">${entry ? h`<input type="hidden" name="catalogueId" value="${entry.id}"><input type="hidden" name="description" value="${entry.description}">` : ""}<div class="field"><label class="label" for="mcpUrl">URL</label><input class="input" id="mcpUrl" name="url" type="url" placeholder="https://mcp.example.com/mcp" value="${entry?.url ?? ""}" required${entry ? raw(" readonly") : ""}></div><div class="form-grid two"><div class="field"><label class="label" for="mcpName">Name <span class="muted">Optional</span></label><input class="input" id="mcpName" name="name" placeholder="Docs search" value="${entry?.name ?? ""}" autocomplete="off"></div><div class="field"><label class="label" for="mcpSlug">Slug <span class="muted">Optional</span></label><input class="input" id="mcpSlug" name="slug" placeholder="docs_search" value="${entry?.id ?? ""}" autocomplete="off" aria-describedby="mcpSlug-hint"><p class="hint" id="mcpSlug-hint">The prefix on this server's tools.</p></div></div><fieldset class="field"><legend class="label">Who is this for?</legend><label class="check"><input type="radio" name="linkScope" value="shared" checked><span><strong>Shared</strong> — one sign-in is used for everyone. Access rules like <span class="mono">linear_*</span> decide who may use it.</span></label><label class="check"><input type="radio" name="linkScope" value="personal"><span><strong>Personal</strong> — each member connects their own account, and the agent uses the account of the person who asked. A server that needs no sign-in is better shared.</span></label></fieldset><div class="field field-narrow"><label class="label" for="mcpAuth">Authentication</label><select class="select" id="mcpAuth" name="authentication">${mcpAuthOptions(auth)}</select></div>${automaticPanel}${nonePanel}${apiPanel}${oauthPanel}<div class="field field-narrow"><label class="label" for="mcpElicitation">Approvals</label><select class="select" id="mcpElicitation" name="elicitation"><option value="chat">In this chat</option><option value="browser">Browser</option><option value="agent">Agent</option><option value="off">Off</option></select></div><div class="form-actions"><button class="btn btn-primary" type="submit">${icon("plus")} Add server</button><a class="btn btn-ghost" href="${base(data)}/mcp/connect">Cancel</a></div></form></div></section>${MCP_AUTH_SCRIPT}`,
 	);
 }
 
@@ -469,7 +498,7 @@ async function addMcpLink({ env, id, origin, user, fields }: ActionInput): Promi
 		header: field(fields, "header").trim() || undefined,
 		prefix: token ? (sendAs === "raw" ? "" : "Bearer ") : undefined,
 		oauthScope: field(fields, "oauthScope").trim() || entry?.scope,
-		enabled: "enabled" in fields ? checked(fields, "enabled") : true,
+		enabled: true,
 		catalogueId: entry?.id,
 		source: entry ? "catalogue" : "manual",
 		elicitation: elicitationOf(field(fields, "elicitation")),

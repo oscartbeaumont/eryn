@@ -8,8 +8,14 @@
 /** Eryn's public Discord application id (equal to the bot user id). */
 export const CLIENT_ID = "1561290858668494959";
 
-/** The public origin used in absolute links when no binding overrides it. */
-export const DEFAULT_PUBLIC_ORIGIN = "https://eryn.otbeaumont.me";
+/**
+ * The hosted deployment's origin.
+ *
+ * A self-hosted deployment never needs it: every URL it builds comes from the
+ * request being served. It is only the canonical address of this site, and the
+ * last-resort asset origin for an email sent with no request behind it.
+ */
+export const HOSTED_ORIGIN = "https://eryn.otbeaumont.me";
 
 /**
  * The website's PostHog project. A project token is write-only and safe to

@@ -57,6 +57,8 @@ export interface ServerPageData {
 	readonly models: readonly ModelView[];
 	/** Every provider the host can connect, for the Inference page. */
 	readonly providerCatalogue: readonly ProviderView[];
+	/** The provider search on the Inference page. */
+	readonly providerQuery?: string;
 	/** The provider whose connect page is open. */
 	readonly inferenceProvider?: string;
 	readonly automations: readonly Automation[];
@@ -257,6 +259,8 @@ export interface ActionInput {
 	readonly fields: Record<string, string>;
 	/** Record what the action did for this account and server. Never blocks. */
 	readonly track: Track;
+	/** Every value of each key, so multiselect answers survive the form post. */
+	readonly multiple: Readonly<Record<string, readonly string[]>>;
 }
 
 export type ActionHandler = (input: ActionInput) => Promise<Done>;

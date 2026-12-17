@@ -12,7 +12,8 @@ import { Hex } from "effect/encoding";
 
 import { brandAsset, isBrandAsset } from "./brand.ts";
 import { catalogueResponse, isCatalogueRequest } from "./catalogue.ts";
-import { configuredOrigin, INTERACTIONS_PATH, log, sessionSecret } from "./config.ts";
+import { isProviderLogoRequest, providerLogoResponse } from "./provider-logos.ts";
+import { INTERACTIONS_PATH, isCloud, log, optional, sessionSecret } from "./config.ts";
 import { Control } from "./control/legacy.ts";
 import { verify } from "./crypto.ts";
 import { sweep } from "./db/index.ts";
@@ -34,7 +35,7 @@ import { handleTriggerMcp } from "./mcp/trigger.ts";
 import { fromWorker } from "./platform/clients.ts";
 import { describeError } from "./errors.ts";
 import { readMcpToken, readTriggerToken } from "./mcp/token.ts";
-import { BOT_PERMISSIONS, installUrl } from "./public.ts";
+import { BOT_PERMISSIONS, HOSTED_ORIGIN, installUrl } from "./public.ts";
 import { Machines } from "./machines/do.ts";
 import { Server } from "./server/do.ts";
 import { handleWeb } from "./web/routes.ts";
@@ -44,6 +45,48 @@ export { Control, Server, Hub, Gateway, Machines };
 const ED25519 = { name: "Ed25519" } as const;
 
 const MAX_SIGNATURE_AGE_MS = 5 * 60_000;
+
+/** A dev server's hostnames, where the landing page is served regardless. */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Origins allowed to read `/health` from a browser.
+ *
+ * The hosted site polls the endpoint once a deployment is created; its script
+ * runs on a different origin from the Worker it is checking. Loopback is the
+ * same allowance the dev server gets elsewhere. The endpoint is public, so the
+ * allowlist is about keeping the surface explicit rather than hiding data.
+ */
+function healthOriginAllowed(origin: string): boolean {
+	if (origin === HOSTED_ORIGIN) return true;
+
+	try {
+		const url = new URL(origin);
+
+		return url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
+	} catch {
+		return false;
+	}
+}
+
+function healthHeaders(request: Request): Headers {
+	const headers = new Headers({
+		"cache-control": "no-store",
+		"access-control-allow-methods": "GET, HEAD, OPTIONS",
+		"access-control-allow-headers": "accept",
+		"access-control-max-age": "86400",
+	});
+
+	// The response depends on Origin whether or not this one is allowed, so a
+	// cache must not reuse it for another origin.
+	headers.set("vary", "origin");
+
+	const origin = request.headers.get("origin");
+
+	if (origin && healthOriginAllowed(origin)) headers.set("access-control-allow-origin", origin);
+
+	return headers;
+}
 
 function isRead(request: Request): boolean {
 	return request.method === "GET" || request.method === "HEAD";
@@ -349,6 +392,14 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	if (isPostHogRequest(path)) return await posthogProxy(request, url);
 
 	if (path === "/" && isRead(request)) {
+		// A self-hosted copy has no product site of its own: its root is the
+		// front door to signing in. The hosted deployment sets ERYN_CLOUD and
+		// keeps the landing page. A local dev server always shows it, so the
+		// page can be worked on without pretending to be the hosted deployment.
+		if (!isCloud(env) && !LOCAL_HOSTS.has(url.hostname)) {
+			return Response.redirect(new URL("/login", url).toString(), 302);
+		}
+
 		// The landing site is a separate Solid render tree. Keep it out of Worker
 		// startup; only a request for the home page needs to load it.
 		const { default: solidHandler } = await import("virtual:solid-ssr-handler");
@@ -362,6 +413,7 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	if (path === "/privacy" || path === "/privacy-policy") return privacyPage();
 
 	if (isRead(request) && isCatalogueRequest(path)) return await catalogueResponse(request);
+	if (isRead(request) && isProviderLogoRequest(path)) return await providerLogoResponse(request);
 
 	if (request.method === "GET" && path.startsWith(MCP_START_PATH + "/")) {
 		return await handleMcpStart(request, env, path.slice(MCP_START_PATH.length + 1));
@@ -433,17 +485,47 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 	if (web) return web;
 
 	if (path === "/health") {
+		const headers = healthHeaders(request);
+
+		if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+
+		if (!isRead(request)) {
+			headers.set("allow", "GET, HEAD, OPTIONS");
+
+			return new Response(null, { status: 405, headers });
+		}
+
+		// The deploy guide polls this while Cloudflare builds. A probe answers
+		// from the Worker alone: no Discord socket, no D1 read, so a deployment
+		// that is not configured yet is still cheap to check.
+		if (url.searchParams.has("probe")) {
+			return Response.json(
+				{
+					ok: true,
+					service: "eryn",
+					deploy: env.CF_VERSION.id,
+					// A boolean, never the token: the guide can tell whether the
+					// setup page stored the Discord secret it just handed over.
+					discord: optional(env, "DISCORD_BOT_TOKEN") !== undefined,
+				},
+				{ headers },
+			);
+		}
+
 		const [socket, guilds] = await Promise.all([
 			fromWorker(env, url.origin).gateway().wake().catch(() => undefined),
 			guildCount(env).catch(() => undefined),
 		]);
 
-		return Response.json({
-			ok: true,
-			service: "eryn",
-			deploy: env.CF_VERSION.id,
-			gateway: socket ? { ...socket, guilds: guilds ?? null } : null,
-		});
+		return Response.json(
+			{
+				ok: true,
+				service: "eryn",
+				deploy: env.CF_VERSION.id,
+				gateway: socket ? { ...socket, guilds: guilds ?? null } : null,
+			},
+			{ headers },
+		);
 	}
 
 	return undefined;
@@ -453,9 +535,10 @@ export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 		const url = new URL(request.url);
 
-		if (!configuredOrigin(env)) {
-			ctx.waitUntil(ensureEndpoint(env, url.origin).catch(() => undefined));
-		}
+		// Discord only posts interactions to the URL its application records, so
+		// every request teaches it the origin it was served from. Local requests
+		// are ignored inside; the work is done once per isolate.
+		ctx.waitUntil(ensureEndpoint(env, url.origin).catch(() => undefined));
 
 		const handled = await handleWorkerRequest(request, env, ctx).catch((error: unknown) => {
 			log("worker", "request failed: " + String(error));
@@ -467,7 +550,7 @@ export default {
 	},
 
 	scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-		ctx.waitUntil(fromWorker(env, configuredOrigin(env)).gateway().wake().catch(() => undefined));
+		ctx.waitUntil(fromWorker(env).gateway().wake().catch(() => undefined));
 		ctx.waitUntil(sweep(env).catch((error: unknown) => log("db", "sweep failed: " + describeError(error))));
 	},
 } satisfies ExportedHandler<Env>;

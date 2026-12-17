@@ -8,7 +8,7 @@
  * share without queueing behind the gateway object.
  */
 
-import { configuredOrigin, optional } from "../config.ts";
+import { optional } from "../config.ts";
 import type { Client } from "../platform/rpc.ts";
 import type { Server } from "../server/do.ts";
 import { discordRest } from "./api.ts";
@@ -41,7 +41,7 @@ function optionValue(
 /** Handle one interaction Discord delivered and the caller verified. */
 export async function handleInteraction(env: Env, interaction: DiscordInteraction, context: InteractionContext): Promise<void> {
 	const rest = discordRest(optional(env, "DISCORD_BOT_TOKEN") ?? "");
-	const handler = new Interactions(env, rest, { ...context, origin: configuredOrigin(env) ?? context.origin });
+	const handler = new Interactions(env, rest, context);
 
 	if (interaction.type === 3) return await handler.component(interaction);
 	if (interaction.type === 5) return await handler.modal(interaction);

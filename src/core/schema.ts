@@ -232,6 +232,10 @@ export const ProviderConnectionSchema = Schema.Struct({
 	integrationID: Schema.String,
 	method: Schema.String,
 	key: Schema.String,
+	/** The chat model chosen for this provider. Defaults to its first model. */
+	model: Schema.optional(Schema.String),
+	/** Whether this is the provider the agent answers with. At most one connection is active. */
+	active: Schema.optional(Schema.Boolean),
 });
 
 export type ProviderConnection = typeof ProviderConnectionSchema.Type;

@@ -61,6 +61,13 @@ function rpc(url: string, body: unknown): Request {
 
 const noPrincipal = async () => undefined;
 
+/** A fetch that fails when called with anything but an undefined receiver. */
+function fetchWithoutReceiver(this: unknown, _input: RequestInfo | URL): Promise<Response> {
+	assert.equal(this, undefined);
+
+	return Promise.resolve(new Response("ok"));
+}
+
 test("a shared link has its header injected on a matching URL, query ignored", async () => {
 	const shared = link({ token: "secret" });
 	let seen: Request | undefined;
@@ -109,6 +116,23 @@ test("a URL that does not match a link passes through untouched", async () => {
 	assert.equal(await response.text(), "hello");
 	assert.equal(seen?.headers.get("authorization"), null);
 	assert.equal(await seen?.text(), JSON.stringify({ hello: true }));
+});
+
+test("a pass-through calls fetch without binding the context as its receiver", async () => {
+	// workerd's global fetch throws an illegal-invocation error when called as a
+	// method on another object, which made provider sign-in requests fail.
+	const hostFetch = createHostFetch({
+		links: async () => [],
+		store: storeWith([]),
+		principalFor: noPrincipal,
+		origin: ORIGIN,
+		serverId: SERVER_ID,
+		fetch: fetchWithoutReceiver,
+	});
+
+	const response = await hostFetch("https://opencode.ai/console/auth/device/code");
+
+	assert.equal(await response.text(), "ok");
 });
 
 test("a personal link answers initialize, tools/list, and ping locally", async () => {

@@ -243,7 +243,7 @@ export function control(env: Env, background: Background = (work) => void work.c
 		/** Send a login code, refusing to spam an address. */
 		requestCode: guard(
 			"requestCode",
-			async (address: string): Promise<{ sent: boolean; cooldown?: boolean; error?: string }> => {
+			async (address: string, origin?: string): Promise<{ sent: boolean; cooldown?: boolean; error?: string }> => {
 				const email = normaliseEmail(address);
 
 				if (!EMAIL_PATTERN.test(email)) throw botError("Enter a valid email address.");
@@ -292,7 +292,7 @@ export function control(env: Env, background: Background = (work) => void work.c
 				if (!stored) return { sent: false, cooldown: true };
 
 				const account = await userByEmail(email);
-				const sent = await mailer(env).send({ to: email, code });
+				const sent = await mailer(env, origin).send({ to: email, code });
 
 				// A code nobody received must not block the retry for a minute.
 				if (!sent.sent) {
