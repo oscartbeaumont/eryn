@@ -591,7 +591,7 @@ img { display: block; max-width: 100%; }
 .provider-model { padding: 0 16px 14px 58px; }
 .provider-model .field { gap: 5px; }
 .provider-model-row { display: flex; align-items: center; gap: 8px; }
-.provider-model-row .input { flex: 1; min-width: 0; }
+.provider-model-row .input, .provider-model-row .select { flex: 1; min-width: 0; }
 .provider-model .hint { margin: 2px 0 0; }
 .provider-model-readonly { display: grid; gap: 4px; padding: 0 16px 14px 58px; }
 .active-choice {
@@ -643,6 +643,88 @@ img { display: block; max-width: 100%; }
 .provider-browser-body { border-top: 1px solid var(--line); }
 .provider-browser-search { position: relative; display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .provider-browser-search .input { width: 100%; padding-left: 30px; }
+.provider-browser-search .search-icon { left: 26px; }
+.search-form-wide { display: flex; width: 100%; }
+.search-form-wide .input { width: 100%; }
+.provider-picker-search { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.provider-connection-row, .provider-picker-row { outline-offset: -2px; }
+.provider-picker-row .row-actions .btn { pointer-events: none; }
+.connect-mark { width: 34px; height: 34px; border-radius: 9px; }
+.connect-mark .provider-logo { width: 17px; height: 17px; }
+.connect-card { overflow: hidden; }
+.connect-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 9px;
+	padding: 30px 24px 24px;
+	border-bottom: 1px solid var(--line);
+	background: radial-gradient(ellipse 70% 100% at 50% 0%, rgba(240, 161, 154, 0.09), transparent 70%);
+	text-align: center;
+}
+.connect-logo {
+	display: grid;
+	place-items: center;
+	width: 56px;
+	height: 56px;
+	border: 1px solid var(--line-strong);
+	border-radius: 14px;
+	background: var(--panel-raised);
+	box-shadow: var(--shadow);
+	color: var(--ink);
+}
+.connect-logo .provider-logo { width: 26px; height: 26px; }
+.connect-name { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+.connect-desc { max-width: 54ch; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.connect-body { display: grid; gap: 14px; width: 100%; max-width: 440px; margin: 0 auto; padding: 24px; }
+.connect-or { display: flex; align-items: center; gap: 10px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--faint); }
+.connect-or::before, .connect-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.connect-note { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-raised); }
+.connect-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.connect-actions .btn { flex: 1 1 180px; }
+.btn-lg { min-height: 42px; height: 42px; padding: 0 16px; border-radius: 8px; font-size: 13px; }
+.btn-lg svg { width: 16px; height: 16px; }
+.connect-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.connect-step { display: inline-flex; align-items: center; gap: 6px; }
+.connect-step-num {
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border: 1px solid var(--line-strong);
+	border-radius: 50%;
+	font-size: 10px;
+	font-weight: 600;
+	color: var(--muted);
+}
+.connect-step-num svg { width: 11px; height: 11px; }
+.connect-step.is-done .connect-step-num { border-color: rgba(79, 191, 143, 0.3); background: var(--success-bg); color: var(--success); }
+.connect-step.is-current { color: var(--ink); font-weight: 500; }
+.connect-step.is-current .connect-step-num { border-color: var(--brand-line); background: var(--brand-bg); color: var(--brand); }
+.connect-step-arrow { color: var(--line-strong); }
+.oauth-code {
+	display: grid;
+	gap: 10px;
+	padding: 22px 18px;
+	border: 1px solid var(--brand-line);
+	border-radius: 10px;
+	background: var(--brand-bg);
+	text-align: center;
+}
+.oauth-code-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand); }
+.oauth-code-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.oauth-code-value {
+	font-family: var(--font-mono);
+	font-size: clamp(24px, 6vw, 34px);
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: 0.14em;
+	color: var(--ink);
+}
+.oauth-instructions { font-size: 13px; line-height: 1.6; color: var(--ink); }
+.oauth-instructions-text { margin: -4px 0 0; }
+.provider-model-form .field { gap: 5px; }
+.provider-model-form .hint { margin: 2px 0 0; }
 
 /* --------------------------------------------------------------------------
  * Badges

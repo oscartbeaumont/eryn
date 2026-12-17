@@ -205,6 +205,21 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 			return await serverSettings(request, env, ctx, id, "connections", { connectionId: sub });
 		}
 
+		// The Inference sub-pages: picking a provider to connect, one provider's
+		// sign-in flow, and each connected credential's detail page.
+		if (parts.length === 3 && parts[1] === "inference" && request.method === "GET") {
+			const sub = decodeURIComponent(parts[2] ?? "");
+
+			if (sub === "connect") {
+				return await serverSettings(request, env, ctx, id, "inference", { inferenceView: "connect" });
+			}
+
+			return await serverSettings(request, env, ctx, id, "inference", {
+				inferenceView: "detail",
+				inferenceConnectionId: sub,
+			});
+		}
+
 		// The MCP sub-pages kept their URLs because external links point at them.
 		if (parts[1] === "mcp" && request.method === "GET") {
 			const sub = parts[2] ? decodeURIComponent(parts[2]) : undefined;
@@ -410,7 +425,7 @@ async function serverSettings(
 	await PREPARERS[section]?.({ target, url, options });
 	const status = target.status(user.id);
 	const scope: SectionScope = { target, status, url, options, viewer: { userId: user.id } };
-	const attemptID = url.searchParams.get("oauth");
+	const attemptID = url.searchParams.get("attempt") ?? url.searchParams.get("oauth");
 	// The host-backed lists can fail while inference is not set up yet; the page
 	// still renders, with those sections empty.
 	const [current, sectionData, oauth, experiments] = await Promise.all([
@@ -449,8 +464,11 @@ async function serverSettings(
 		discordDirectories: sectionData.discordDirectories ?? {},
 		models: sectionData.models ?? [],
 		providerCatalogue: sectionData.providerCatalogue ?? [],
+		providerConnections: sectionData.providerConnections ?? [],
 		providerQuery: url.searchParams.get("q") ?? undefined,
 		inferenceProvider: sectionData.inferenceProvider,
+		inferenceView: options.inferenceView,
+		inferenceConnectionId: sectionData.inferenceConnectionId,
 		automations: sectionData.automations ?? [],
 		configuration: sectionData.configuration ?? { raw: "", plugins: [] },
 		oauth,
@@ -510,38 +528,62 @@ async function discordCallback(request: Request, env: Env, ctx: ExecutionContext
 	}
 }
 
-/** Poll a pending provider sign-in and send the browser back to settings. */
+function jsonResponse(body: Record<string, string>): Response {
+	return new Response(JSON.stringify(body), {
+		headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+	});
+}
+
+/** Poll a pending provider sign-in. Browsers get a redirect; the flow page polls for JSON. */
 async function oauthCheck(request: Request, env: Env, id: string): Promise<Response> {
 	const url = new URL(request.url);
+	const wantsJson =
+		url.searchParams.get("format") === "json" || request.headers.get("accept")?.includes("application/json") === true;
 	const user = await currentUser(env, request);
 
-	if (!user) return redirect("/login");
+	if (!user) {
+		return wantsJson ? jsonResponse({ status: "failed", message: "Your session expired. Sign in again." }) : redirect("/login");
+	}
 	if (!(await belongsToServer(env, user.id, id))) return new Response("Not found", { status: 404 });
 	const integrationID = url.searchParams.get("integrationID");
 	const attemptID = url.searchParams.get("attemptID");
 
 	if (!integrationID || !attemptID) {
-		return redirect(serverUrl(id, "inference", { error: "That sign-in is no longer available." }));
+		return wantsJson
+			? jsonResponse({ status: "failed", message: "That sign-in is no longer available." })
+			: redirect(serverUrl(id, "inference", { error: "That sign-in is no longer available." }));
 	}
 
 	try {
 		const status = await fromWorker(env, url.origin).server(id).oauthStatus(integrationID, attemptID);
 
 		if (status.status === "complete") {
-			return redirect(
-				serverUrl(id, "inference", {
-					ok: "Provider connected.",
-				}),
-			);
+			const location = serverUrl(id, "inference", { ok: "Provider connected." });
+
+			return wantsJson ? jsonResponse({ status: "complete", redirect: location }) : redirect(location);
 		}
 
-		if (status.status === "failed") {
-			return redirect(serverUrl(id, "inference", { error: status.message ?? "The provider sign-in failed." }));
+		if (status.status === "failed" || status.status === "expired") {
+			const message =
+				status.status === "expired"
+					? "That sign-in expired. Start again or try another method."
+					: (status.message ?? "The provider sign-in failed.");
+
+			return wantsJson ? jsonResponse({ status: status.status, message }) : redirect(serverUrl(id, "inference", { error: message }));
 		}
 
-		return redirect(serverUrl(id, "inference", { oauth: attemptID }));
+		const location =
+			serverHref(id, "inference") +
+			"/connect?provider=" +
+			encodeURIComponent(integrationID) +
+			"&attempt=" +
+			encodeURIComponent(attemptID);
+
+		return wantsJson ? jsonResponse({ status: status.status || "pending" }) : redirect(location);
 	} catch (error) {
-		return redirect(serverUrl(id, "inference", { error: describeError(error) }));
+		const message = describeError(error);
+
+		return wantsJson ? jsonResponse({ status: "failed", message }) : redirect(serverUrl(id, "inference", { error: message }));
 	}
 }
 

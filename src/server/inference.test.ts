@@ -73,6 +73,27 @@ test("multiple providers keep their own models and only the active model is used
 	assert.equal(reconciled.changed, false);
 });
 
+test("two connections to the same provider keep separate models and one active", () => {
+	const models = [model("opencode", "opencode-go", "beam-contributor")];
+	const reconciled = reconcileConnections(
+		[
+			connection("opencode", { id: "con_work", label: "Work", model: "opencode-go/beam-contributor", active: false }),
+			connection("opencode", { id: "con_personal", label: "Personal", model: "opencode-go/beam-contributor", active: true }),
+		],
+		models,
+		"",
+	);
+
+	assert.deepEqual(
+		reconciled.connections.map((entry) => [entry.id, entry.label, entry.active]),
+		[
+			["con_work", "Work", false],
+			["con_personal", "Personal", true],
+		],
+	);
+	assert.equal(reconciled.changed, false);
+});
+
 test("only one connection can be active", () => {
 	const models = [model("a", "a", "one"), model("b", "b", "two")];
 	const reconciled = reconcileConnections(

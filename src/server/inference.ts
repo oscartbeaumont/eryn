@@ -26,6 +26,10 @@ export interface ReconciledInference {
 	readonly changed: boolean;
 }
 
+function connectionKey(connection: ProviderConnection): string {
+	return connection.id ?? connection.integrationID;
+}
+
 /** Sort the models the console lists, keeping each provider's options together. */
 export function sortModels(models: readonly InferenceModel[]): InferenceModel[] {
 	return [...models].sort(
@@ -75,17 +79,18 @@ export function reconcileConnections(
 	const flagged = withModels.filter((connection) => connection.active === true);
 	let activeID: string | undefined;
 
-	if (flagged.length === 1) {
-		activeID = flagged[0]?.integrationID;
+	if (flagged.length === 1 && flagged[0]) {
+		activeID = connectionKey(flagged[0]);
 	} else {
 		const selected = withModels.find((connection) => connection.model && connection.model === selectedModel);
 		const firstWithModel = withModels.find((connection) => connection.model !== undefined);
-		activeID = selected?.integrationID ?? firstWithModel?.integrationID ?? withModels[0]?.integrationID;
+		const fallback = selected ?? firstWithModel ?? withModels[0];
+		activeID = fallback ? connectionKey(fallback) : undefined;
 	}
 
 	const final = withModels.map((connection) => ({
 		...connection,
-		active: connection.integrationID === activeID,
+		active: connectionKey(connection) === activeID,
 	}));
 	const active = final.find((connection) => connection.active === true);
 	const changed = connections.some(

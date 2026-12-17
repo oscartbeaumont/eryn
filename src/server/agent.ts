@@ -556,8 +556,11 @@ export class ServerAgent {
 		this.connections.connected(linkId, subject);
 	}
 
-	/** Revoke every credential an integration was given, so a disconnect really disconnects. */
-	async forgetCredential(integrationID: string): Promise<void> {
+	/**
+	 * Revoke one credential, or every credential an integration was given for an
+	 * older connection that never recorded which one it owns.
+	 */
+	async forgetCredential(integrationID: string, credentialID?: string): Promise<void> {
 		const host = this.running ? await this.running.promise.catch(() => undefined) : undefined;
 
 		if (!host) return;
@@ -565,8 +568,17 @@ export class ServerAgent {
 
 		for (const entry of credentials) {
 			if (entry.integrationID !== integrationID) continue;
+			if (credentialID && entry.id !== credentialID) continue;
 			await host.credential.remove({ credentialID: entry.id }).catch(() => undefined);
 		}
+	}
+
+	/** Make a credential the one its integration uses, when the host is running. */
+	async activateCredential(credentialID: string): Promise<void> {
+		const host = this.running ? await this.running.promise.catch(() => undefined) : undefined;
+
+		if (!host) return;
+		await host.credential.activate({ credentialID }).catch(() => undefined);
 	}
 
 	/** Remember an `always` decision for the rest of this session. */

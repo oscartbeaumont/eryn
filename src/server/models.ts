@@ -90,6 +90,10 @@ export const PendingOAuthSchema = Schema.Struct({
 	url: Schema.String,
 	instructions: Schema.String,
 	mode: Schema.Literals(["auto", "code"]),
+	/** Credential ids that existed before this attempt, so the new one can be found. */
+	credentialIDs: Schema.optional(Schema.Array(Schema.String)),
+	/** Optional name for the connection this attempt will create. */
+	label: Schema.optional(Schema.String),
 	createdAt: Schema.Finite,
 });
 

@@ -229,13 +229,20 @@ export type ServerSettings = typeof ServerSettingsSchema.Type;
 
 /** One inference credential a server has connected. */
 export const ProviderConnectionSchema = Schema.Struct({
+	/** Stable id for this connection; older records omit it and use the integration id. */
+	id: Schema.optional(Schema.String),
+	/** What people call this connection when a provider allows more than one. */
+	label: Schema.optional(Schema.String),
+	/** The credential OpenCode stored for this connection, when known. */
+	credentialID: Schema.optional(Schema.String),
 	integrationID: Schema.String,
 	method: Schema.String,
 	key: Schema.String,
-	/** The chat model chosen for this provider. Defaults to its first model. */
+	/** The chat model chosen for this connection. Defaults to its first model. */
 	model: Schema.optional(Schema.String),
-	/** Whether this is the provider the agent answers with. At most one connection is active. */
+	/** Whether this is the connection the agent answers with. At most one connection is active. */
 	active: Schema.optional(Schema.Boolean),
+	createdAt: Schema.optional(Schema.Finite),
 });
 
 export type ProviderConnection = typeof ProviderConnectionSchema.Type;

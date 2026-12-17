@@ -14,7 +14,7 @@ import { overview } from "./sections/overview.ts";
 import { people } from "./sections/people.ts";
 import { settings } from "./sections/settings.ts";
 import { tools } from "./sections/tools.ts";
-import { base, humanize } from "./sections/shared.ts";
+import { humanize } from "./sections/shared.ts";
 import type { ServerPageData } from "./sections/shared.ts";
 
 export type { ServerPageData } from "./sections/shared.ts";
@@ -32,6 +32,9 @@ const RENDERERS: Record<ServerSection, (data: ServerPageData) => Markup> = {
 function detailLabel(data: ServerPageData): string | undefined {
 	if (data.connection) return data.connection.discord?.guildName ?? data.connection.name;
 	if (data.mcpDetail) return data.mcpDetail.link.title ?? humanize(data.mcpDetail.link.name);
+	if (data.section === "inference" && data.inferenceConnectionId) {
+		return data.providerConnections.find((connection) => connection.id === data.inferenceConnectionId)?.label;
+	}
 
 	// Add and connect pages use the back button for context; repeating their
 	// title in the topbar would crowd the same information twice.
@@ -39,14 +42,6 @@ function detailLabel(data: ServerPageData): string | undefined {
 }
 
 export function serverPage(data: ServerPageData): Response {
-	const oauthCheckUrl = data.oauth
-		? base(data) +
-			"/inference/oauth/check?integrationID=" +
-			encodeURIComponent(data.oauth.integrationID) +
-			"&attemptID=" +
-			encodeURIComponent(data.oauth.attemptID)
-		: undefined;
-
 	const sectionTitle =
 		data.section === "mcp" && data.mcpDetail
 			? (data.mcpDetail.link.title ?? humanize(data.mcpDetail.link.name))
@@ -61,7 +56,5 @@ export function serverPage(data: ServerPageData): Response {
 		section: data.section,
 		detail: detailLabel(data),
 		content: RENDERERS[data.section](data),
-		refresh: data.oauth ? 5 : undefined,
-		refreshUrl: data.oauth ? oauthCheckUrl : undefined,
 	});
 }

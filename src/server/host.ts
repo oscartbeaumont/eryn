@@ -95,40 +95,50 @@ function catalogueProviderIds(connections: readonly ProviderConnection[]): Set<s
 	return new Set([...connected, ...aliases]);
 }
 
-/** Replay each stored key as an integration credential, reusing one per key. */
+/** Replay each stored key as an integration credential, reusing one per connection. */
 async function connectCredentials(
 	host: HostInterface,
 	connections: readonly ProviderConnection[],
 ): Promise<void> {
-	const credentials = await host.credential.list().catch(() => []);
-
 	for (const connection of connections) {
 		if (!connection.key) continue;
-		const owned = credentials.filter((entry) => entry.integrationID === connection.integrationID);
-		const existing = owned.find(
-			(entry) => entry.value.type === "key" && entry.value.key === connection.key,
+		const owned = (await host.credential.list().catch(() => [])).filter(
+			(entry) => entry.integrationID === connection.integrationID,
 		);
+		const existing =
+			(connection.credentialID ? owned.find((entry) => entry.id === connection.credentialID) : undefined) ??
+			owned.find((entry) => entry.value.type === "key" && entry.value.key === connection.key);
+
+		if (existing) continue;
 
 		try {
-			if (!existing) {
-				await host.integration.connect.key({
-					integrationID: connection.integrationID,
-					key: connection.key,
-					location: { directory: SERVER_ROOT },
-				});
-				continue;
-			}
-
-			if (!existing.active) await host.credential.activate({ credentialID: existing.id });
-
-			for (const stale of owned) {
-				if (stale.id === existing.id) continue;
-				if (stale.value.type !== "key" || stale.value.key !== connection.key) continue;
-				await host.credential.remove({ credentialID: stale.id }).catch(() => undefined);
-			}
+			await host.integration.connect.key({
+				integrationID: connection.integrationID,
+				key: connection.key,
+				label: connection.label,
+				location: { directory: SERVER_ROOT },
+			});
 		} catch (error) {
 			log("server", "could not connect " + connection.integrationID + ": " + describeError(error));
 		}
+	}
+
+	const active = connections.find((connection) => connection.active === true);
+
+	if (!active) return;
+	const credentials = await host.credential.list().catch(() => []);
+	const match =
+		(active.credentialID ? credentials.find((entry) => entry.id === active.credentialID) : undefined) ??
+		credentials.find(
+			(entry) =>
+				entry.integrationID === active.integrationID &&
+				(entry.value.type === "key" ? entry.value.key === active.key : entry.active),
+		);
+
+	if (match && !match.active) {
+		await host.credential.activate({ credentialID: match.id }).catch((error: unknown) => {
+			log("server", "could not activate " + active.integrationID + ": " + describeError(error));
+		});
 	}
 }
 

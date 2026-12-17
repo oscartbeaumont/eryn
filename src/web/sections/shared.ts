@@ -12,7 +12,7 @@ import type { BrowserUser } from "../../platform/clients.ts";
 import type { Client } from "../../platform/rpc.ts";
 import type { ExperimentSettings } from "../../experiments/config.ts";
 import type { ServerConfiguration } from "../../server/configuration.ts";
-import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, ModelView, ProviderView, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
+import type { Automation, ConnectionView, DiscordDirectory, McpStatusEntry, ModelView, ProviderConnectionView, ProviderView, Server, ServerAccess, ServerStatus } from "../../server/do.ts";
 import type { Conversation, PendingOAuth } from "../../server/models.ts";
 import { alert, badge, backLink, card, emptyState, pageHeader, statTile } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
@@ -55,12 +55,18 @@ export interface ServerPageData {
 	/** Discord channels and roles for each Discord connection, keyed by connection id. */
 	readonly discordDirectories: Readonly<Record<string, DiscordDirectory>>;
 	readonly models: readonly ModelView[];
-	/** Every provider the host can connect, for the Inference page. */
+	/** Every provider the host can connect, for the Inference pages. */
 	readonly providerCatalogue: readonly ProviderView[];
-	/** The provider search on the Inference page. */
+	/** The connected credentials the agent can answer with. */
+	readonly providerConnections: readonly ProviderConnectionView[];
+	/** The provider search on the Inference connect page. */
 	readonly providerQuery?: string;
 	/** The provider whose connect page is open. */
 	readonly inferenceProvider?: string;
+	/** The nested Inference page open below the section. */
+	readonly inferenceView?: "connect" | "detail";
+	/** The connection whose detail page is open. */
+	readonly inferenceConnectionId?: string;
 	readonly automations: readonly Automation[];
 	readonly oauth?: PendingOAuth;
 	readonly configuration: ServerConfiguration;
@@ -200,6 +206,9 @@ export interface ServerSectionOptions {
 	readonly connectionId?: string;
 	readonly connectionNew?: boolean;
 	readonly connectionType?: string;
+	/** The Inference page open below the section. */
+	readonly inferenceView?: "connect" | "detail";
+	readonly inferenceConnectionId?: string;
 	/** An MCP link whose detail page is open. */
 	readonly mcpId?: string;
 	readonly mcpView?: "connect" | "custom";
@@ -229,7 +238,9 @@ export interface SectionData {
 	readonly automations?: readonly Automation[];
 	readonly models?: readonly ModelView[];
 	readonly providerCatalogue?: readonly ProviderView[];
+	readonly providerConnections?: readonly ProviderConnectionView[];
 	readonly inferenceProvider?: string;
+	readonly inferenceConnectionId?: string;
 	readonly discordDirectories?: Readonly<Record<string, DiscordDirectory>>;
 	readonly connection?: ConnectionView;
 	readonly mcpDetail?: { readonly link: PublicLink; readonly probe: ProbeResult };

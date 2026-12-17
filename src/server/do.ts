@@ -179,6 +179,19 @@ export interface ProviderView {
 	readonly model?: string;
 	/** Whether this provider is the active inference provider. */
 	readonly active?: boolean;
+	/** How many credentials are connected for this provider. */
+	readonly connectionCount?: number;
+}
+
+/** One connected inference credential, as the Inference pages show it. */
+export interface ProviderConnectionView {
+	readonly id: string;
+	readonly integrationID: string;
+	readonly providerName: string;
+	readonly label: string;
+	readonly method: string;
+	readonly model?: string;
+	readonly active: boolean;
 }
 
 /** A chat model offered by a connected provider. */
@@ -594,7 +607,7 @@ export class Server extends RpcObject {
 				await this.store.putPlain(KEYS.project + project.channelId, ProjectSchema, project);
 			},
 			settings: async () => await this.settings(),
-			connections: async () => await this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
+			connections: async () => await this.providerConnections(),
 			links: async () => await this.linksForHost(),
 			linkStore: this.linkStore(),
 			promptConnection: async (principal, link) => await this.promptConnection(principal, link),
@@ -752,7 +765,7 @@ export class Server extends RpcObject {
 	async status(viewerUserId?: string): Promise<ServerStatus> {
 		const [settings, connections, conversations, messagingConnections, policy] = await Promise.all([
 			this.settings(),
-			this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
+			this.providerConnections(),
 			this.hub().channels(),
 			this.connectionViews(viewerUserId),
 			this.policy(),
@@ -888,6 +901,27 @@ export class Server extends RpcObject {
 		return listed.data.map((model) => ({ id: model.providerID + "/" + model.modelID, name: model.name }));
 	}
 
+	/** Every connected credential, with an id and creation time for older records. */
+	private async providerConnections(): Promise<ProviderConnection[]> {
+		const records = await this.store.listSealed(KEYS.provider, ProviderConnectionSchema);
+
+		return records
+			.map((record) => ({
+				...record,
+				id: record.id ?? record.integrationID,
+				createdAt: record.createdAt ?? 0,
+			}))
+			.sort((left, right) => (left.createdAt ?? 0) - (right.createdAt ?? 0));
+	}
+
+	private providerConnectionKey(connection: ProviderConnection): string {
+		return KEYS.provider + (connection.id ?? connection.integrationID);
+	}
+
+	private async findProviderConnection(connectionID: string): Promise<ProviderConnection | undefined> {
+		return (await this.providerConnections()).find((connection) => (connection.id ?? connection.integrationID) === connectionID);
+	}
+
 	private async loadInferenceSnapshot(): Promise<{
 		readonly integrations: readonly HostIntegration[];
 		readonly providers: readonly HostProvider[];
@@ -900,7 +934,7 @@ export class Server extends RpcObject {
 			host.integration.list({ location }),
 			host.provider.list({ location }),
 			host.model.list({ location, types: ["chat"] }),
-			this.store.listSealed(KEYS.provider, ProviderConnectionSchema),
+			this.providerConnections(),
 		]);
 
 		return {
@@ -929,7 +963,7 @@ export class Server extends RpcObject {
 
 			if (previous && previous.model === connection.model && previous.active === connection.active) continue;
 
-			await this.store.putSealed(KEYS.provider + connection.integrationID, ProviderConnectionSchema, connection);
+			await this.store.putSealed(this.providerConnectionKey(connection), ProviderConnectionSchema, connection);
 		}
 
 		if (settings.model !== reconciled.model) {
@@ -954,13 +988,31 @@ export class Server extends RpcObject {
 	 * are connected. Only OAuth and key methods are listed: the console cannot
 	 * run a local command, and an environment variable is set on the deploy.
 	 */
-	async inference(): Promise<{ readonly providers: ProviderView[]; readonly models: ModelView[] }> {
+	async inference(): Promise<{
+		readonly providers: ProviderView[];
+		readonly models: ModelView[];
+		readonly connections: ProviderConnectionView[];
+	}> {
 		const snapshot = await this.loadInferenceSnapshot();
 		const { connections, models } = await this.syncInference(snapshot);
-		const stored = new Map(connections.map((connection) => [connection.integrationID, connection]));
-		const connected = new Set(
+		const stored = new Map<string, ProviderConnection>();
+
+		for (const connection of connections) {
+			const existing = stored.get(connection.integrationID);
+
+			if (!existing || connection.active === true) stored.set(connection.integrationID, connection);
+		}
+		const integrationConnected = new Set(
 			snapshot.integrations.filter((integration) => integration.connections.length > 0).map((integration) => integration.id),
 		);
+		const connectionIntegrations = new Set(connections.map((connection) => connection.integrationID));
+		const names = new Map(snapshot.integrations.map((integration) => [integration.id, integration.name]));
+		const counts = new Map<string, number>();
+
+		for (const connection of connections) {
+			counts.set(connection.integrationID, (counts.get(connection.integrationID) ?? 0) + 1);
+		}
+
 		const known = new Set<string>();
 		const views: ProviderView[] = snapshot.integrations.map((integration): ProviderView => {
 			known.add(integration.id);
@@ -969,16 +1021,18 @@ export class Server extends RpcObject {
 			return {
 				id: integration.id,
 				name: integration.name,
-				connected: connected.has(integration.id) || record !== undefined,
+				connected: integrationConnected.has(integration.id) || record !== undefined,
 				methods: providerMethodViews(integration),
 				model: record?.model,
 				active: record?.active === true,
+				connectionCount: counts.get(integration.id) ?? 0,
 			};
 		});
 
 		for (const record of connections) {
 			if (known.has(record.integrationID)) continue;
 
+			if (!names.has(record.integrationID)) names.set(record.integrationID, record.integrationID);
 			views.push({
 				id: record.integrationID,
 				name: record.integrationID,
@@ -986,11 +1040,12 @@ export class Server extends RpcObject {
 				methods: [],
 				model: record.model,
 				active: record.active === true,
+				connectionCount: counts.get(record.integrationID) ?? 1,
 			});
 		}
 
 		const usable = models
-			.filter((model) => connected.has(model.integrationID))
+			.filter((model) => integrationConnected.has(model.integrationID) || connectionIntegrations.has(model.integrationID))
 			.map(
 				(model): ModelView => ({
 					id: model.id,
@@ -1000,42 +1055,75 @@ export class Server extends RpcObject {
 					integrationID: model.integrationID,
 				}),
 			);
+		const connectionViews = connections.map(
+			(connection): ProviderConnectionView => ({
+				id: connection.id ?? connection.integrationID,
+				integrationID: connection.integrationID,
+				providerName: names.get(connection.integrationID) ?? connection.integrationID,
+				label: connection.label ?? names.get(connection.integrationID) ?? connection.integrationID,
+				method: connection.method,
+				model: connection.model,
+				active: connection.active === true,
+			}),
+		);
 
 		return {
 			providers: views
 				.filter((provider) => provider.methods.length > 0 || provider.connected)
 				.sort((left, right) => left.name.localeCompare(right.name)),
 			models: usable,
+			connections: connectionViews,
 		};
 	}
 
-	async connectProvider(integrationID: string, key: string, rawAnswers?: RawAnswer): Promise<void> {
+	async connectProvider(integrationID: string, key: string, rawAnswers?: RawAnswer, label?: string): Promise<void> {
 		const host = await this.agent.ensureHost();
+		const trimmed = label?.trim() || undefined;
+		let connected: { readonly label: string; readonly credentialID?: string };
 
 		try {
 			const integration = (await host.integration.get({ integrationID, location: { directory: SERVER_ROOT } })).data;
 			const method = providerMethodViews(integration).find((entry) => entry.type === "key");
 			const answer = normalizeAnswers(rawAnswers, method?.fields);
+			const connectionLabel = trimmed ?? integration.name;
+			const before = new Set((await host.credential.list().catch(() => [])).map((entry) => entry.id));
 
 			await host.integration.connect.key({
 				integrationID,
 				key,
 				answer,
+				label: connectionLabel,
 				location: { directory: SERVER_ROOT },
 			});
+
+			const after = await host.credential.list().catch(() => []);
+			const candidates = after.filter((entry) => entry.integrationID === integrationID);
+			const created =
+				candidates.find((entry) => !before.has(entry.id)) ??
+				candidates.find((entry) => entry.active) ??
+				candidates.find((entry) => entry.value.type === "key" && entry.value.key === key);
+
+			connected = created ? { label: connectionLabel, credentialID: created.id } : { label: connectionLabel };
 		} catch (error) {
 			throw botError("That key was not accepted: " + describeError(error));
 		}
 
-		const existing = await this.store.sealed(KEYS.provider + integrationID, ProviderConnectionSchema);
-
-		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, {
+		const existing = await this.providerConnections();
+		const hasActive = existing.some((connection) => connection.active === true);
+		const baseConnection: ProviderConnection = {
+			id: newId("con"),
 			integrationID,
+			label: connected.label,
 			method: "key",
 			key,
-			model: existing?.model,
-			active: existing?.active,
-		});
+			active: !hasActive,
+			createdAt: Date.now(),
+		};
+		const connection: ProviderConnection = connected.credentialID
+			? { ...baseConnection, credentialID: connected.credentialID }
+			: baseConnection;
+
+		await this.store.putSealed(this.providerConnectionKey(connection), ProviderConnectionSchema, connection);
 		// The host's model catalogue keeps models only for connected providers, so
 		// rebuild for every new provider rather than only Console.
 		await this.reloadHost("Provider connected");
@@ -1046,11 +1134,16 @@ export class Server extends RpcObject {
 		this.track("eryn_provider_connected", { provider: integrationID, method: "key" });
 	}
 
-	async disconnect(integrationID: string): Promise<void> {
-		await this.store.remove(KEYS.provider + integrationID);
+	async disconnect(connectionID: string): Promise<void> {
+		const connection = await this.findProviderConnection(connectionID);
+
+		if (!connection) throw botError("That provider connection is gone.");
+		const key = this.providerConnectionKey(connection);
+
+		await this.store.remove(key);
 		// Remove the credential from the host too. Disconnecting has to revoke,
 		// not just forget: the sealed key otherwise keeps working.
-		await this.agent.forgetCredential(integrationID).catch((error: unknown) => {
+		await this.agent.forgetCredential(connection.integrationID, connection.credentialID).catch((error: unknown) => {
 			log("server", "could not forget the credential: " + describeError(error));
 		});
 		await this.reloadHost("Provider disconnected");
@@ -1058,12 +1151,12 @@ export class Server extends RpcObject {
 			log("server", "could not reconcile providers: " + describeError(error));
 		});
 		await this.agent.refreshModels().catch(() => undefined);
-		this.track("eryn_provider_disconnected", { provider: integrationID });
+		this.track("eryn_provider_disconnected", { provider: connection.integrationID });
 	}
 
 	/** Choose the model one connected provider uses. */
-	async setProviderModel(integrationID: string, model: string): Promise<void> {
-		const connection = await this.store.sealed(KEYS.provider + integrationID, ProviderConnectionSchema);
+	async setProviderModel(connectionID: string, model: string): Promise<void> {
+		const connection = await this.findProviderConnection(connectionID);
 
 		if (!connection) throw botError("Connect that provider first.");
 		const host = await this.agent.ensureHost();
@@ -1076,34 +1169,36 @@ export class Server extends RpcObject {
 		const offered = models.data.some(
 			(model_) =>
 				model_.providerID + "/" + model_.modelID === model &&
-				(providerByID.get(model_.providerID)?.integrationID ?? model_.providerID) === integrationID,
+				(providerByID.get(model_.providerID)?.integrationID ?? model_.providerID) === connection.integrationID,
 		);
 
 		if (!offered) throw botError("That model is not offered by this provider.");
 
-		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, { ...connection, model });
+		await this.store.putSealed(this.providerConnectionKey(connection), ProviderConnectionSchema, { ...connection, model });
 		await this.reconcileProviders();
 		await this.agent.refreshModels().catch(() => undefined);
 	}
 
-	/** Make one connected provider the one the agent answers with. */
-	async setActiveProvider(integrationID: string): Promise<void> {
-		const connections = await this.store.listSealed(KEYS.provider, ProviderConnectionSchema);
+	/** Make one connected credential the one the agent answers with. */
+	async setActiveProvider(connectionID: string): Promise<void> {
+		const connections = await this.providerConnections();
+		const target = connections.find((connection) => (connection.id ?? connection.integrationID) === connectionID);
 
-		if (!connections.some((connection) => connection.integrationID === integrationID)) {
+		if (!target) {
 			throw botError("Connect that provider first.");
 		}
 
 		for (const connection of connections) {
-			await this.store.putSealed(KEYS.provider + connection.integrationID, ProviderConnectionSchema, {
+			await this.store.putSealed(this.providerConnectionKey(connection), ProviderConnectionSchema, {
 				...connection,
-				active: connection.integrationID === integrationID,
+				active: (connection.id ?? connection.integrationID) === connectionID,
 			});
 		}
 
 		await this.reconcileProviders();
+		if (target.credentialID) await this.agent.activateCredential(target.credentialID).catch(() => undefined);
 		await this.agent.refreshModels().catch(() => undefined);
-		this.track("eryn_provider_activated", { provider: integrationID });
+		this.track("eryn_provider_activated", { provider: target.integrationID });
 	}
 
 	async oauthAttempt(attemptID: string): Promise<PendingOAuth | undefined> {
@@ -1112,7 +1207,7 @@ export class Server extends RpcObject {
 		return pending?.attemptID === attemptID ? pending : undefined;
 	}
 
-	async oauthStart(integrationID: string, methodID?: string, rawAnswers?: RawAnswer): Promise<PendingOAuth> {
+	async oauthStart(integrationID: string, methodID?: string, rawAnswers?: RawAnswer, label?: string): Promise<PendingOAuth> {
 		const host = await this.agent.ensureHost();
 
 		try {
@@ -1122,10 +1217,15 @@ export class Server extends RpcObject {
 				? methods.find((entry) => entry.type === "oauth" && entry.id === methodID)
 				: methods.find((entry) => entry.type === "oauth");
 			const answer = normalizeAnswers(rawAnswers, method?.fields);
+			const connectionLabel = label?.trim() || integration.name;
+			const before = (await host.credential.list().catch(() => []))
+				.filter((entry) => entry.integrationID === integrationID)
+				.map((entry) => entry.id);
 			const attempt = await host.integration.oauth.connect({
 				integrationID,
 				methodID: methodID ?? method?.id ?? "oauth",
 				answer,
+				label: connectionLabel,
 				location: { directory: SERVER_ROOT },
 			});
 			const pending = {
@@ -1134,6 +1234,8 @@ export class Server extends RpcObject {
 				url: attempt.data.url,
 				instructions: attempt.data.instructions,
 				mode: attempt.data.mode,
+				credentialIDs: before,
+				label: connectionLabel,
 				createdAt: Date.now(),
 			};
 
@@ -1179,15 +1281,29 @@ export class Server extends RpcObject {
 	}
 
 	private async finishOAuth(integrationID: string): Promise<void> {
-		const existing = await this.store.sealed(KEYS.provider + integrationID, ProviderConnectionSchema);
-
-		await this.store.putSealed(KEYS.provider + integrationID, ProviderConnectionSchema, {
+		const pending = await this.store.plain(KEYS.pendingOAuth, PendingOAuthSchema);
+		const host = await this.agent.ensureHost();
+		const credentials = await host.credential.list().catch(() => []);
+		const candidates = credentials.filter((entry) => entry.integrationID === integrationID);
+		const known = new Set(pending?.credentialIDs ?? []);
+		const created =
+			candidates.find((entry) => !known.has(entry.id)) ??
+			candidates.find((entry) => entry.active) ??
+			candidates.at(-1);
+		const existing = await this.providerConnections();
+		const hasActive = existing.some((connection) => connection.active === true);
+		const baseConnection: ProviderConnection = {
+			id: newId("con"),
 			integrationID,
+			label: pending?.label ?? integrationID,
 			method: "oauth",
 			key: "",
-			model: existing?.model,
-			active: existing?.active,
-		});
+			active: !hasActive,
+			createdAt: Date.now(),
+		};
+		const connection: ProviderConnection = created ? { ...baseConnection, credentialID: created.id } : baseConnection;
+
+		await this.store.putSealed(this.providerConnectionKey(connection), ProviderConnectionSchema, connection);
 		await this.store.remove(KEYS.pendingOAuth);
 		await this.reloadHost("Provider sign-in finished");
 		await this.reconcileProviders().catch((error: unknown) => {
