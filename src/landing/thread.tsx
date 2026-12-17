@@ -784,14 +784,6 @@ export function ThreadLanding() {
 								<DeployButton class={`${BUTTON.outline} ${BUTTON.md}`} location="cta">
 									Deploy to Cloudflare <Icon name="external" />
 								</DeployButton>
-								<a
-									class={`tap action-tap ${BUTTON.ghost} ${BUTTON.md}`}
-									data-analytics="landing_self_hosting_clicked"
-									data-location="cta-guide"
-									href="#deploy"
-								>
-									What you need <Icon name="arrow-right" />
-								</a>
 							</div>
 						</div>
 					</div>

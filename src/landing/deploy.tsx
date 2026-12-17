@@ -419,8 +419,7 @@ export function DeployGuide() {
 	);
 
 	// `/#deploy` is the address linked from the repository, so a visitor lands
-	// with the guide already open. The same fragment is the secondary link on
-	// the self-hosted card, which changes the hash without leaving the page.
+	// with the guide already open.
 	createEffect(
 		() => hashChecked,
 		() => {

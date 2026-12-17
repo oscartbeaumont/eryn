@@ -155,7 +155,6 @@ export interface AnalyticsPropertiesMap {
 	landing_app_clicked: { location?: string };
 	landing_deploy_clicked: { location?: string };
 	landing_repository_clicked: { location?: string };
-	landing_self_hosting_clicked: { location?: string };
 }
 
 /** Every event name, derived from the property map. */
