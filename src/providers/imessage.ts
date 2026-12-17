@@ -7,6 +7,7 @@
  */
 
 import { newId } from "../core/ids.ts";
+import { asConnectionId, asConversationId } from "../core/schema.ts";
 import type { InboundMessage } from "../core/schema.ts";
 import { toJsonObject } from "../json.ts";
 import type { MessagingProvider, SendInput, SendResult } from "./types.ts";
@@ -145,9 +146,9 @@ export function parseWebhook(payload: unknown, connectionId?: string): InboundMe
 	return {
 		id: typeof body.message_handle === "string" ? body.message_handle : newId("msg"),
 		provider: "imessage",
-		connectionId,
+		connectionId: connectionId ? asConnectionId(connectionId) : undefined,
 		// A group is a different send endpoint, so keep the distinction.
-		channel: group ? GROUP_PREFIX + group : from,
+		channel: asConversationId(group ? GROUP_PREFIX + group : from),
 		author: { id: from || "unknown", name: from || "unknown" },
 		text,
 		attachments: media ? [{ url: media }] : [],

@@ -10,7 +10,7 @@
  */
 
 import { KEYS, log, optional } from "../config.ts";
-import { InboundMessageSchema } from "../core/schema.ts";
+import { InboundMessageSchema, asConnectionId, asConversationId, asGuildId } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
 import { discordRest } from "../discord/api.ts";
 import { guildBinding } from "../discord/guilds.ts";
@@ -220,9 +220,9 @@ export class Gateway extends RpcObject {
 		const outbound = InboundMessageSchema.make({
 			id: message.id,
 			provider: "discord",
-			connectionId,
-			guildId: message.guild_id,
-			channel: message.channel_id,
+			connectionId: connectionId ? asConnectionId(connectionId) : undefined,
+			guildId: asGuildId(message.guild_id),
+			channel: asConversationId(message.channel_id),
 			author: {
 				id: message.author?.id ?? "unknown",
 				name: message.member?.nick ?? message.author?.global_name ?? message.author?.username ?? "unknown",

@@ -23,7 +23,10 @@ import {
 	defaultPolicy,
 	evaluate,
 	mayInvoke,
-	resolveRole,
+	resolveDiscordRole,
+	resolveImessageRole,
+	resolveMemberRole,
+	resolvePersonalRole,
 	roleFor,
 	speakerRules,
 } from "../core/policy.ts";
@@ -32,15 +35,25 @@ import {
 	ChannelBindingSchema,
 	InboundMessageSchema,
 	MessagingConnectionSchema,
+	asConnectionId,
+	asConversationId,
+	asDiscordRoleId,
+	asRoleId,
 } from "../core/schema.ts";
 import type {
 	Attachment,
 	ChannelBinding,
+	ConnectionId,
 	ConnectionScope,
+	ConversationId,
+	DiscordRoleId,
+	DiscordRoleMapping,
+	GuildId,
 	IdentityKind,
 	InboundMessage,
 	MessagingConnection,
 	ProviderKind,
+	RoleId,
 } from "../core/schema.ts";
 import type { RecordStore } from "../core/store.ts";
 import { recordStore } from "../core/store.ts";
@@ -146,18 +159,21 @@ export interface PublicImessageConnection {
 
 /** What the settings page may show about a connection: no API secrets. */
 export interface PublicMessagingConnection {
-	readonly id: string;
+	readonly id: ConnectionId;
 	readonly kind: ProviderKind;
 	readonly name: string;
 	readonly scope: ConnectionScope;
+	/** The role for a shared connection's speakers who match no surface role. Falls back to the server default. */
+	readonly fallbackRoleId?: RoleId;
 	/** The console user who added the connection. A personal one only serves them. */
 	readonly ownerUserId: string;
 	readonly createdAt: number;
 	readonly discord?: {
-		readonly guildId: string;
+		readonly guildId: GuildId;
 		readonly guildName?: string;
 		readonly guildIcon?: string;
 		readonly note?: string;
+		readonly roleMappings: readonly DiscordRoleMapping[];
 	};
 	readonly imessage?: PublicImessageConnection;
 }
@@ -165,8 +181,8 @@ export interface PublicMessagingConnection {
 /** A connection removed from a server, with the conversations it owned. */
 export interface RemovedMessagingConnection {
 	readonly kind: ProviderKind;
-	readonly channels: readonly string[];
-	readonly guildId?: string;
+	readonly channels: readonly ConversationId[];
+	readonly guildId?: GuildId;
 }
 
 /** The capability each action needs from the speaker, on surfaces that check. */
@@ -198,8 +214,8 @@ function frameText(frame: Frame): Uint8Array {
 
 function newBinding(
 	provider: ProviderKind,
-	connectionId: string | undefined,
-	externalId: string,
+	connectionId: ConnectionId | undefined,
+	externalId: ConversationId,
 	source: ChannelBinding["source"],
 	name?: string,
 ): ChannelBinding {
@@ -254,7 +270,7 @@ export class Hub extends RpcObject {
 	}
 
 	/** Bind a conversation from the settings page. */
-	async bind(connectionId: string, externalId: string, name?: string): Promise<ChannelBinding> {
+	async bind(connectionId: ConnectionId, externalId: ConversationId, name?: string): Promise<ChannelBinding> {
 		const connection = await this.connection(connectionId);
 
 		if (!connection) throw botError("Connect that surface before adding its conversations.");
@@ -287,7 +303,7 @@ export class Hub extends RpcObject {
 	 * on, so the trigger is both the owner and the only way it is addressed.
 	 */
 	async bindWebhook(triggerId: string, externalId: string, name: string): Promise<ChannelBinding> {
-		const binding = newBinding("webhook", triggerId, externalId, "manual", name);
+		const binding = newBinding("webhook", asConnectionId(triggerId), asConversationId(externalId), "manual", name);
 
 		await this.putBinding(binding);
 
@@ -296,6 +312,21 @@ export class Hub extends RpcObject {
 
 	async unbind(externalId: string): Promise<void> {
 		await this.store.remove(KEYS.channel + externalId);
+	}
+
+	/** Replace one conversation's rule overrides, or clear them. */
+	async setConversationRules(externalId: string, rules: readonly Rule[] | undefined): Promise<ChannelBinding> {
+		const existing = await this.binding(externalId);
+
+		if (!existing) throw botError("That conversation is not attached anymore.");
+		const binding: ChannelBinding = {
+			...existing,
+			rules: rules && rules.length > 0 ? [...rules] : undefined,
+		};
+
+		await this.putBinding(binding);
+
+		return binding;
 	}
 
 	/** Every bound conversation, oldest first. */
@@ -396,17 +427,6 @@ export class Hub extends RpcObject {
 		return userId;
 	}
 
-	/** The `discord-role:<guildId>:<roleId>` policy subjects a message's author matches. */
-	private subjectsFor(connection: MessagingConnection, message: InboundMessage): string[] {
-		if (connection.kind !== "discord") return [];
-
-		// Everyone in a guild has its @everyone role, but Discord omits it from
-		// the member's role list, so add it here. The console maps it separately.
-		const roles = [connection.guildId, ...(message.author.roles ?? [])];
-
-		return roles.map((roleId) => "discord-role:" + connection.guildId + ":" + roleId);
-	}
-
 	/**
 	 * The principal for a session: the speaker frozen when its turn started.
 	 *
@@ -444,17 +464,20 @@ export class Hub extends RpcObject {
 		triggerName: string,
 		userId?: string,
 	): Promise<void> {
-		const policy = await this.policy();
-		const owner = await this.ownerId();
+		const [policy, owner, binding] = await Promise.all([
+			this.policy(),
+			this.ownerId(),
+			this.binding(channel),
+		]);
 		const role =
-			userId !== undefined && userId === owner ? roleFor(policy, "owner") : resolveRole(policy, { userId });
+			userId !== undefined && userId === owner ? roleFor(policy, asRoleId("owner")) : resolveMemberRole(policy, userId);
 		// The caller reads the answer from the tool result, so nothing may be
 		// posted back into a surface, and nothing may reach another conversation.
 		const rules: Rule[] = [
 			{ action: "*", resource: "*", effect: "allow" },
 			{ action: "eryn_send_message", resource: "*", effect: "deny" },
 			{ action: ERYN_ACTIONS.crossChannel, resource: "*", effect: "deny" },
-			...(policy.conversations[channel] ?? []),
+			...(binding?.rules ?? []),
 		];
 
 		await this.store.putPlain(KEYS.sessionPrincipal + sessionID, PrincipalSchema, {
@@ -558,7 +581,7 @@ export class Hub extends RpcObject {
 
 	/** Connect a guild. Connecting the same guild again updates it. */
 	async addDiscordConnection(input: {
-		readonly guildId: string;
+		readonly guildId: GuildId;
 		readonly guildName?: string;
 		readonly guildIcon?: string;
 		readonly installerDiscordId?: string;
@@ -590,7 +613,7 @@ export class Hub extends RpcObject {
 
 		const connection: MessagingConnection = {
 			kind: "discord",
-			id: newId("con"),
+			id: asConnectionId(newId("con")),
 			name: input.guildName ?? "Discord",
 			guildId: input.guildId,
 			guildName: input.guildName,
@@ -619,7 +642,7 @@ export class Hub extends RpcObject {
 		const now = Date.now();
 		const connection: MessagingConnection = {
 			kind: "imessage",
-			id: newId("con"),
+			id: asConnectionId(newId("con")),
 			name: input.name?.trim().slice(0, 80) || input.fromNumber,
 			apiKeyId: input.apiKeyId,
 			apiSecret: input.apiSecret,
@@ -673,6 +696,56 @@ export class Hub extends RpcObject {
 
 		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
 		this.track("eryn_connection_updated", { provider: existing.kind, field: "scope" });
+
+		return this.publicConnection(next);
+	}
+
+	/** Set the role a shared connection falls back to when no surface role matches. Omit to use the server default. */
+	async setConnectionFallbackRole(id: string, roleId: RoleId | undefined): Promise<PublicMessagingConnection> {
+		const existing = await this.connection(id);
+
+		if (!existing) throw botError("That connection does not exist.");
+		const next: MessagingConnection = { ...existing, fallbackRoleId: roleId, updatedAt: Date.now() };
+
+		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+		this.track("eryn_connection_updated", { provider: existing.kind, field: "fallback-role" });
+
+		return this.publicConnection(next);
+	}
+
+	/** Map one Discord role to an Eryn role on a Discord connection. */
+	async setDiscordRoleMapping(id: string, mapping: DiscordRoleMapping): Promise<PublicMessagingConnection> {
+		const existing = await this.connection(id);
+
+		if (!existing || existing.kind !== "discord") throw botError("That Discord connection does not exist.");
+		if ((mapping.discordRoleId as string) === (existing.guildId as string)) {
+			throw botError("Use the fallback role for @everyone instead of mapping it as a Discord role.");
+		}
+		const roleMappings = [
+			...(existing.roleMappings ?? []).filter((entry) => entry.discordRoleId !== mapping.discordRoleId),
+			mapping,
+		];
+		const next: MessagingConnection = { ...existing, roleMappings, updatedAt: Date.now() };
+
+		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+		this.track("eryn_connection_updated", { provider: "discord", field: "role-mapping" });
+
+		return this.publicConnection(next);
+	}
+
+	/** Remove one Discord role's mapping from a Discord connection. */
+	async removeDiscordRoleMapping(id: string, discordRoleId: DiscordRoleId): Promise<PublicMessagingConnection> {
+		const existing = await this.connection(id);
+
+		if (!existing || existing.kind !== "discord") throw botError("That Discord connection does not exist.");
+		const next: MessagingConnection = {
+			...existing,
+			roleMappings: (existing.roleMappings ?? []).filter((entry) => entry.discordRoleId !== discordRoleId),
+			updatedAt: Date.now(),
+		};
+
+		await this.store.putSealed(KEYS.messagingConnection + id, MessagingConnectionSchema, next);
+		this.track("eryn_connection_updated", { provider: "discord", field: "role-mapping" });
 
 		return this.publicConnection(next);
 	}
@@ -764,6 +837,7 @@ export class Hub extends RpcObject {
 			id: connection.id,
 			name: connection.name,
 			scope: connection.scope,
+			fallbackRoleId: connection.fallbackRoleId,
 			ownerUserId: connection.ownerUserId,
 			createdAt: connection.createdAt,
 		};
@@ -777,6 +851,7 @@ export class Hub extends RpcObject {
 						guildName: connection.guildName,
 						guildIcon: connection.guildIcon,
 						note: connection.note,
+						roleMappings: connection.roleMappings ?? [],
 					},
 				}
 			: {
@@ -885,11 +960,17 @@ export class Hub extends RpcObject {
 		}
 
 		const role = owner
-			? roleFor(policy, "owner")
+			? roleFor(policy, asRoleId("owner"))
 			: connection.scope === "personal"
-				? resolveRole(policy, { userId })
-				: resolveRole(policy, { userId, subjects: this.subjectsFor(connection, received) });
-		const rules = speakerRules(policy, role, received.channel);
+				? resolvePersonalRole(policy, { userId })
+				: connection.kind === "discord"
+					? resolveDiscordRole(policy, connection, {
+							userId,
+							discordRoleIds: (received.author.roles ?? []).map(asDiscordRoleId),
+						})
+					: resolveImessageRole(policy, connection, { userId });
+		let binding = await this.binding(received.channel);
+		const rules = speakerRules(role, binding?.rules);
 
 		if (!mayInvoke(rules, received.channel)) {
 			log(
@@ -906,8 +987,6 @@ export class Hub extends RpcObject {
 
 			return { status: "ignored" };
 		}
-
-		let binding = await this.binding(received.channel);
 
 		if (!binding) {
 			// A mention in a channel opens a binding; an iMessage conversation
@@ -1183,7 +1262,9 @@ export class Hub extends RpcObject {
 				const title = input.title?.trim().slice(0, 100) || "Eryn";
 				const thread = await ops.startThread(target, title);
 
-				await this.putBinding(newBinding(kind, targetBinding.connectionId, thread.id, "thread", title));
+				await this.putBinding(
+					newBinding(kind, targetBinding.connectionId, asConversationId(thread.id), "thread", title),
+				);
 				this.track("eryn_thread_created", { provider: kind });
 
 				return { channel: thread.id };
@@ -1193,7 +1274,9 @@ export class Hub extends RpcObject {
 				const found = await ops.lookup(target);
 
 				if (!found) throw botError("That channel does not exist here.");
-				await this.putBinding(newBinding(kind, targetBinding.connectionId, found.id, "manual", found.name));
+				await this.putBinding(
+					newBinding(kind, targetBinding.connectionId, asConversationId(found.id), "manual", found.name),
+				);
 				break;
 			}
 			case "leaveChannel":

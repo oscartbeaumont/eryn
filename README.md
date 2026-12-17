@@ -281,15 +281,22 @@ workspace work; the shell and cross-channel actions ask first; admin is denied),
 **Blocked** (ignored). You can add roles of your own, each starting with
 whatever rules you give it.
 
-A server has members: console users with one role each. Everyone else follows the
-Discord role assignments, then the default role. Assignments map a
-`discord-role:<guildId>:<roleId>` subject to a role, and the roles list is
-ordered, highest priority first, so the first matching role wins. The default
-starts as Blocked, so only members and people a role assignment covers can
-speak.
+The server policy holds only what every surface shares: roles, members, and
+the default role. A server has members: console users with one role each. The
+default starts as Blocked, so only members and people a connection's own access
+rules cover can speak.
 
-A conversation can carry extra rules of its own. They are layered after the
-speaker's role, so they can tighten or loosen that role in one place.
+Each connection owns what is specific to its surface. A shared Discord server
+maps Discord roles to Eryn roles and sets a fallback role for @everyone and
+anyone matching no mapping. A shared iMessage number sets its own fallback role.
+The fallback falls back to the server default when it is unset. A personal
+connection only hears its owner's linked identities, and a trigger always speaks
+as the person who created it. The roles list is ordered, highest priority first,
+so the first matching mapped role wins after membership.
+
+A conversation binding can carry extra rules of its own. They are layered after
+the speaker's role, so they can tighten or loosen that role in one place, and
+they are removed with the conversation or connection.
 
 The layers, last winning, are:
 
@@ -298,12 +305,12 @@ server config permissions → the speaker's role → the conversation's rules �
 ```
 
 Resolving a speaker happens in Hub when a message arrives. The sender's surface
-identity is looked up against linked console users. A personal connection only
-hears its owner. A member speaks with their membership role, everyone else with
-the first matching assignment or the default, and the server owner's linked
-identities always get the Owner role. The resulting rules are frozen with the
-turn, so a later message in the channel cannot change the permissions of a turn
-already running.
+identity is looked up against linked console users. A member speaks with their
+membership role, everyone else with the highest-priority matching connection
+role mapping, then the connection's fallback or the server default, and the
+server owner's linked identities always get the Owner role. The resulting rules
+are frozen with the turn, so a later message in the channel cannot change the
+permissions of a turn already running.
 
 When OpenCode asks for a tool, the rules are evaluated for that tool's action.
 If the tool input names a different `channel`, `eryn.cross_channel` is
@@ -714,7 +721,7 @@ and publishes the result.
 
 A self-hosted deployment is private. Only `ADMIN_EMAIL` (the address set during
 deploy) and addresses that already have an account can sign in. Inviting someone
-by email from a server's Permissions page creates their account and lets them
+by email from a server's Access page creates their account and lets them
 sign in; removing them from a server only takes away that server's access. The
 hosted deployment is open and creates the account on first login.
 

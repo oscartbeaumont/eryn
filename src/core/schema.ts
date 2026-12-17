@@ -91,6 +91,52 @@ export const ConnectionScopeSchema = Schema.Literals(["shared", "personal"]);
 
 export type ConnectionScope = typeof ConnectionScopeSchema.Type;
 
+// --- Access primitives --------------------------------------------------------
+
+/** Branded ids for the access and connection model, so one kind of id cannot stand in for another. */
+export const ConnectionIdSchema = Schema.String.pipe(Schema.brand("ConnectionId"));
+export type ConnectionId = typeof ConnectionIdSchema.Type;
+
+export const ConversationIdSchema = Schema.String.pipe(Schema.brand("ConversationId"));
+export type ConversationId = typeof ConversationIdSchema.Type;
+
+export const RoleIdSchema = Schema.String.pipe(Schema.brand("RoleId"));
+export type RoleId = typeof RoleIdSchema.Type;
+
+export const GuildIdSchema = Schema.String.pipe(Schema.brand("GuildId"));
+export type GuildId = typeof GuildIdSchema.Type;
+
+export const DiscordRoleIdSchema = Schema.String.pipe(Schema.brand("DiscordRoleId"));
+export type DiscordRoleId = typeof DiscordRoleIdSchema.Type;
+
+export const asConnectionId = (value: string): ConnectionId => value as ConnectionId;
+export const asConversationId = (value: string): ConversationId => value as ConversationId;
+export const asRoleId = (value: string): RoleId => value as RoleId;
+export const asGuildId = (value: string): GuildId => value as GuildId;
+export const asDiscordRoleId = (value: string): DiscordRoleId => value as DiscordRoleId;
+
+/** How an OpenCode permission rule answers matching calls. */
+export const EffectSchema = Schema.Literals(["allow", "ask", "deny"]);
+export type Effect = typeof EffectSchema.Type;
+
+/** One OpenCode permission rule, the same shape as the permissions array in opencode.jsonc. */
+export const RuleSchema = Schema.Struct({
+	action: Schema.String,
+	resource: Schema.String,
+	effect: EffectSchema,
+});
+export type Rule = typeof RuleSchema.Type;
+
+export const RulesSchema = Schema.Array(RuleSchema);
+
+/** A Discord role mapped to an Eryn role on one Discord connection. The label is only for display. */
+export const DiscordRoleMappingSchema = Schema.Struct({
+	discordRoleId: DiscordRoleIdSchema,
+	roleId: RoleIdSchema,
+	label: Schema.optional(Schema.String),
+});
+export type DiscordRoleMapping = typeof DiscordRoleMappingSchema.Type;
+
 // --- Messaging ----------------------------------------------------------------
 
 export const ProviderKindSchema = Schema.Literals(["discord", "imessage", "webhook"]);
@@ -130,9 +176,11 @@ export type Author = typeof AuthorSchema.Type;
 export const ChannelBindingSchema = Schema.Struct({
 	provider: ProviderKindSchema,
 	/** The messaging connection that owns this conversation, when known. */
-	connectionId: Schema.optional(Schema.String),
-	externalId: Schema.String,
+	connectionId: Schema.optional(ConnectionIdSchema),
+	externalId: ConversationIdSchema,
 	name: Schema.optional(Schema.String),
+	/** Rules layered after the speaker's role in this conversation. */
+	rules: Schema.optional(RulesSchema),
 	/** How the binding was made. */
 	source: Schema.Literals(["manual", "thread", "mention"]),
 	enabled: Schema.Boolean,
@@ -146,13 +194,13 @@ export const InboundMessageSchema = Schema.Struct({
 	id: Schema.String,
 	provider: ProviderKindSchema,
 	/** The messaging connection that received this message. */
-	connectionId: Schema.optional(Schema.String),
+	connectionId: Schema.optional(ConnectionIdSchema),
 	/** The Discord guild, for routing a message that predates connection ids. */
-	guildId: Schema.optional(Schema.String),
+	guildId: Schema.optional(GuildIdSchema),
 	/** The binding's external id: channel, thread, or phone number. */
-	channel: Schema.String,
+	channel: ConversationIdSchema,
 	/** The thread inside the channel, when the surface has threads. */
-	thread: Schema.optional(Schema.String),
+	thread: Schema.optional(ConversationIdSchema),
 	author: AuthorSchema,
 	text: Schema.String,
 	attachments: Schema.Array(AttachmentSchema),
@@ -174,15 +222,19 @@ export type InboundMessage = typeof InboundMessageSchema.Type;
 /** One Discord guild connected to a server. A server may have many. */
 export const DiscordConnectionSchema = Schema.Struct({
 	kind: Schema.Literal("discord"),
-	id: Schema.String,
+	id: ConnectionIdSchema,
 	name: Schema.String,
-	guildId: Schema.String,
+	guildId: GuildIdSchema,
 	guildName: Schema.optional(Schema.String),
 	/** The guild's icon hash, so the console can show its logo. */
 	guildIcon: Schema.optional(Schema.String),
 	/** A free-form note the console shows beside the guild's name. */
 	note: Schema.optional(Schema.String),
 	scope: ConnectionScopeSchema,
+	/** The role for a shared server's @everyone members who match no mapped Discord role. Falls back to the server default. */
+	fallbackRoleId: Schema.optional(RoleIdSchema),
+	/** Discord roles mapped to Eryn roles for this guild. */
+	roleMappings: Schema.optional(Schema.Array(DiscordRoleMappingSchema)),
 	/** The console user who added the connection; the only speaker of a personal one. */
 	ownerUserId: Schema.String,
 	/** The Discord user who authorized the bot for this guild, for display. */
@@ -194,12 +246,14 @@ export const DiscordConnectionSchema = Schema.Struct({
 /** One SendBlue account/number connected to a server. A server may have many. */
 export const SendBlueConnectionSchema = Schema.Struct({
 	kind: Schema.Literal("imessage"),
-	id: Schema.String,
+	id: ConnectionIdSchema,
 	name: Schema.String,
 	apiKeyId: Schema.String,
 	apiSecret: Schema.String,
 	fromNumber: Schema.String,
 	scope: ConnectionScopeSchema,
+	/** The role for a shared number's unknown speakers. Falls back to the server default. */
+	fallbackRoleId: Schema.optional(RoleIdSchema),
 	/** The console user who added the connection; the only speaker of a personal one. */
 	ownerUserId: Schema.String,
 	webhookToken: Schema.String,

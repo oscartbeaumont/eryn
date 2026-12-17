@@ -14,30 +14,25 @@
  *
  *   server config `permissions` → the speaker's role → the conversation's rules → session grants
  *
- * Nothing here touches storage or the network.
+ * The server policy holds only things shared by every surface: roles, members,
+ * and the default role. How a surface maps its people to a role lives on the
+ * connection record, and a conversation's rule overrides live on its binding.
  */
 
 import { PermissionPolicy } from "@opencode/core/permission/policy";
 import { Schema } from "effect";
 
-import { IdentityKindSchema } from "./schema.ts";
+import { IdentityKindSchema, RoleIdSchema, RulesSchema, asRoleId } from "./schema.ts";
+import type {
+	DiscordRoleId,
+	Effect,
+	MessagingConnection,
+	RoleId,
+	Rule,
+} from "./schema.ts";
 
-// --- Rules -------------------------------------------------------------------
-
-export const EffectSchema = Schema.Literals(["allow", "ask", "deny"]);
-
-export type Effect = typeof EffectSchema.Type;
-
-/** One OpenCode permission rule. */
-export const RuleSchema = Schema.Struct({
-	action: Schema.String,
-	resource: Schema.String,
-	effect: EffectSchema,
-});
-
-export type Rule = typeof RuleSchema.Type;
-
-export const RulesSchema = Schema.Array(RuleSchema);
+export { EffectSchema, RuleSchema, RulesSchema } from "./schema.ts";
+export type { Effect, Rule, DiscordRoleMapping } from "./schema.ts";
 
 /** The actions Eryn evaluates in addition to OpenCode's tool actions. */
 export const ERYN_ACTIONS = {
@@ -46,11 +41,11 @@ export const ERYN_ACTIONS = {
 	admin: "eryn.admin",
 } as const;
 
-// --- Roles, members, and assignments ----------------------------------------
+// --- Roles, members -----------------------------------------------------------
 
 /** A named rule list. Roles are ordered: the first in the list has the highest priority. */
 export const RoleSchema = Schema.Struct({
-	id: Schema.String,
+	id: RoleIdSchema,
 	name: Schema.String,
 	description: Schema.optional(Schema.String),
 	rules: RulesSchema,
@@ -63,35 +58,18 @@ export type Role = typeof RoleSchema.Type;
 export const MemberSchema = Schema.Struct({
 	userId: Schema.String,
 	email: Schema.String,
-	roleId: Schema.String,
+	roleId: RoleIdSchema,
 	addedAt: Schema.Finite,
 });
 
 export type Member = typeof MemberSchema.Type;
 
-/**
- * A role given to everyone matching a subject who is not a member.
- *
- * `subject` is `discord-role:<guildId>:<roleId>`. The label is the role's name
- * when it was assigned, for display only.
- */
-export const AssignmentSchema = Schema.Struct({
-	subject: Schema.String,
-	roleId: Schema.String,
-	label: Schema.optional(Schema.String),
-});
-
-export type Assignment = typeof AssignmentSchema.Type;
-
 export const AccessPolicySchema = Schema.Struct({
 	/** Ordered, highest priority first. */
 	roles: Schema.Array(RoleSchema),
-	/** The role for a speaker who is neither a member nor matched by an assignment. */
-	defaultRoleId: Schema.String,
+	/** The role for a speaker who is neither a member nor matched by a connection's own access rules. */
+	defaultRoleId: RoleIdSchema,
 	members: Schema.Array(MemberSchema),
-	assignments: Schema.Array(AssignmentSchema),
-	/** Rules for one conversation, layered after the speaker's role. Keyed by conversation id. */
-	conversations: Schema.Record(Schema.String, RulesSchema),
 	updatedAt: Schema.Finite,
 });
 
@@ -115,25 +93,24 @@ export const PrincipalSchema = Schema.Struct({
 	 * still connect personal MCP accounts under this identity.
 	 */
 	identityKind: Schema.optional(IdentityKindSchema),
-	roleId: Schema.String,
+	roleId: RoleIdSchema,
 	rules: RulesSchema,
 	updatedAt: Schema.Finite,
 });
 
 export type Principal = typeof PrincipalSchema.Type;
 
-/** The identity of a speaker as the resolver sees it. */
-export interface Speaker {
-	/** The console user the speaker's identity is linked to, if any. */
-	readonly userId?: string;
-	/** `discord-role:<guildId>:<roleId>` subjects the speaker matches. */
-	readonly subjects?: readonly string[];
-}
-
 // --- Built-in roles -----------------------------------------------------------
 
+const BUILTIN_IDS = {
+	owner: asRoleId("owner"),
+	member: asRoleId("member"),
+	guest: asRoleId("guest"),
+	blocked: asRoleId("blocked"),
+} as const satisfies Record<string, RoleId>;
+
 const OWNER: Role = {
-	id: "owner",
+	id: BUILTIN_IDS.owner,
 	name: "Owner",
 	description: "Everything, including the console.",
 	builtin: true,
@@ -141,7 +118,7 @@ const OWNER: Role = {
 };
 
 const MEMBER: Role = {
-	id: "member",
+	id: BUILTIN_IDS.member,
 	name: "Member",
 	description: "Conversation and workspace work. The shell and other conversations ask first.",
 	builtin: true,
@@ -154,7 +131,7 @@ const MEMBER: Role = {
 };
 
 const GUEST: Role = {
-	id: "guest",
+	id: BUILTIN_IDS.guest,
 	name: "Guest",
 	description: "May talk to the agent and nothing else.",
 	builtin: true,
@@ -168,7 +145,7 @@ const GUEST: Role = {
 };
 
 const BLOCKED: Role = {
-	id: "blocked",
+	id: BUILTIN_IDS.blocked,
 	name: "Blocked",
 	description: "Ignored by the agent.",
 	builtin: true,
@@ -183,41 +160,92 @@ export function builtinRoles(): Role[] {
 export function defaultPolicy(owner?: { readonly userId: string; readonly email: string }): AccessPolicy {
 	return {
 		roles: builtinRoles(),
-		defaultRoleId: BLOCKED.id,
-		members: owner ? [{ userId: owner.userId, email: owner.email, roleId: OWNER.id, addedAt: Date.now() }] : [],
-		assignments: [],
-		conversations: {},
+		defaultRoleId: BUILTIN_IDS.blocked,
+		members: owner ? [{ userId: owner.userId, email: owner.email, roleId: BUILTIN_IDS.owner, addedAt: Date.now() }] : [],
 		updatedAt: Date.now(),
 	};
 }
 
 /** A role by id, falling back to the blocked role so an unknown id never grants anything. */
-export function roleFor(policy: AccessPolicy, id: string): Role {
+export function roleFor(policy: AccessPolicy, id: RoleId): Role {
 	return policy.roles.find((role) => role.id === id) ?? BLOCKED;
 }
 
-/**
- * The role a speaker resolves to.
- *
- * A member's role wins. Otherwise the highest-priority role among the
- * speaker's assignments, otherwise the default. There is no merging: a person
- * has exactly one role, like a Discord role hierarchy.
- */
-export function resolveRole(policy: AccessPolicy, speaker: Speaker): Role {
-	const member = speaker.userId ? policy.members.find((entry) => entry.userId === speaker.userId) : undefined;
+// --- Surface resolution -------------------------------------------------------
 
-	if (member) return roleFor(policy, member.roleId);
+/** The member's own role, before any surface role mapping. */
+function memberRole(policy: AccessPolicy, userId: string | undefined): Role | undefined {
+	if (!userId) return undefined;
 
-	const subjects = new Set(speaker.subjects ?? []);
-	const assigned = new Set(policy.assignments.filter((entry) => subjects.has(entry.subject)).map((entry) => entry.roleId));
-	const best = policy.roles.find((role) => assigned.has(role.id));
+	const member = policy.members.find((entry) => entry.userId === userId);
 
-	return best ?? roleFor(policy, policy.defaultRoleId);
+	return member ? roleFor(policy, member.roleId) : undefined;
 }
 
-/** The rules a speaker carries in one conversation: their role, then the conversation's rules. */
-export function speakerRules(policy: AccessPolicy, role: Role, channel: string): Rule[] {
-	return [...role.rules, ...(policy.conversations[channel] ?? [])];
+/** The server default role. */
+export function defaultRole(policy: AccessPolicy): Role {
+	return roleFor(policy, policy.defaultRoleId);
+}
+
+/** A shared connection's fallback role, or the server default when it does not set one. */
+export function connectionFallbackRole(policy: AccessPolicy, fallbackRoleId?: RoleId): Role {
+	return fallbackRoleId ? roleFor(policy, fallbackRoleId) : defaultRole(policy);
+}
+
+/** A console user with no surface role mapping: membership wins, then the server default. */
+export function resolveMemberRole(policy: AccessPolicy, userId: string | undefined): Role {
+	return memberRole(policy, userId) ?? defaultRole(policy);
+}
+
+/** The access fields a Discord connection owns. The kind tag stops another surface's record being passed here. */
+export type DiscordAccess = Pick<
+	Extract<MessagingConnection, { readonly kind: "discord" }>,
+	"kind" | "fallbackRoleId" | "roleMappings"
+>;
+
+/** The access fields an iMessage connection owns. */
+export type ImessageAccess = Pick<
+	Extract<MessagingConnection, { readonly kind: "imessage" }>,
+	"kind" | "fallbackRoleId"
+>;
+
+/** A shared Discord server: membership wins, then mapped Discord roles by role priority, then the connection fallback. */
+export function resolveDiscordRole(
+	policy: AccessPolicy,
+	access: DiscordAccess,
+	speaker: { readonly userId?: string; readonly discordRoleIds: readonly DiscordRoleId[] },
+): Role {
+	const member = memberRole(policy, speaker.userId);
+
+	if (member) return member;
+
+	const matched = new Set(
+		(access.roleMappings ?? [])
+			.filter((mapping) => speaker.discordRoleIds.includes(mapping.discordRoleId))
+			.map((mapping) => mapping.roleId),
+	);
+	const best = policy.roles.find((role) => matched.has(role.id));
+
+	return best ?? connectionFallbackRole(policy, access.fallbackRoleId);
+}
+
+/** A shared iMessage number: membership wins, then the connection fallback. */
+export function resolveImessageRole(
+	policy: AccessPolicy,
+	access: ImessageAccess,
+	speaker: { readonly userId?: string },
+): Role {
+	return memberRole(policy, speaker.userId) ?? connectionFallbackRole(policy, access.fallbackRoleId);
+}
+
+/** A personal connection belongs to one owner; their membership decides their role as everywhere else. */
+export function resolvePersonalRole(policy: AccessPolicy, speaker: { readonly userId?: string }): Role {
+	return resolveMemberRole(policy, speaker.userId);
+}
+
+/** The rules a speaker carries in one conversation: their role, then the conversation's overrides. */
+export function speakerRules(role: Role, conversationRules?: readonly Rule[]): Rule[] {
+	return [...role.rules, ...(conversationRules ?? [])];
 }
 
 // --- Evaluation ---------------------------------------------------------------

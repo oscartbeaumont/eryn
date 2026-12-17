@@ -33,8 +33,8 @@ import { actions as experimentActions } from "./sections/experiments.ts";
 import { actions as mcpActions, mcpDetailPath, memberActions as mcpMemberActions } from "./sections/mcp.ts";
 import { actions as memberActions } from "./sections/members.ts";
 import { actions as modelActions, load as loadModel } from "./sections/model.ts";
+import { load as loadAccess } from "./sections/access.ts";
 import { load as loadOverview } from "./sections/overview.ts";
-import { load as loadPeople } from "./sections/people.ts";
 import { actions as pluginActions } from "./sections/plugins.ts";
 import { actions as roleActions } from "./sections/roles.ts";
 import { actions as settingsActions, load as loadSettings } from "./sections/settings.ts";
@@ -100,11 +100,11 @@ const LEGACY_SECTIONS = new Map<string, ServerSection>([
 	["messaging", "connections"],
 	["triggers", "connections"],
 	["model", "inference"],
-	["people", "permissions"],
+	["permissions", "access"],
+	["people", "access"],
 	["tools", "mcp"],
-	["access", "permissions"],
-	["members", "permissions"],
-	["roles", "permissions"],
+	["members", "access"],
+	["roles", "access"],
 ]);
 
 /** Same-origin check for a form post. */
@@ -390,7 +390,7 @@ async function createServer(request: Request, env: Env, ctx: ExecutionContext): 
 const LOADERS: Record<ServerSection, (scope: SectionScope) => Promise<SectionData>> = {
 	overview: loadOverview,
 	connections: loadConnections,
-	permissions: loadPeople,
+	access: loadAccess,
 	inference: loadModel,
 	mcp: loadTools,
 	settings: loadSettings,
@@ -612,7 +612,7 @@ function sectionForAction(action: string): ServerSection {
 	if (action.startsWith("inference/")) return "inference";
 	if (action.startsWith("mcp/") || action.startsWith("links/") || action.startsWith("plugins/")) return "mcp";
 	if (action.startsWith("connections/")) return "connections";
-	if (action.startsWith("access/")) return "permissions";
+	if (action.startsWith("access/")) return "access";
 	if (action.startsWith("experiments/")) return "settings";
 	if (action.startsWith("automations/")) return "overview";
 	if (

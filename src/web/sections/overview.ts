@@ -78,7 +78,12 @@ export function overview(data: ServerPageData): Markup {
 		(connection) => connection.kind === "discord" || connection.kind === "imessage",
 	);
 	const accessChanged =
-		data.policy.defaultRoleId !== "blocked" || data.policy.members.length > 1 || data.policy.assignments.length > 0;
+		(data.policy.defaultRoleId as string) !== "blocked" ||
+		data.policy.members.length > 1 ||
+		data.connections.some(
+			(connection) =>
+				connection.fallbackRoleId !== undefined || (connection.discord?.roleMappings.length ?? 0) > 0,
+		);
 	const required: ChecklistStep[] = [
 		{
 			done: data.providers.length > 0 && data.model !== "",
@@ -98,7 +103,7 @@ export function overview(data: ServerPageData): Markup {
 			done: accessChanged,
 			title: "Decide who may talk",
 			description: "Add a member or map a role, instead of leaving everyone on the default Blocked role.",
-			href: serverHref(data.id, "permissions"),
+			href: serverHref(data.id, "access"),
 			action: "Review",
 		},
 	];

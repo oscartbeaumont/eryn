@@ -649,7 +649,7 @@ export function DeployGuide() {
 							<StepTitle>Your email</StepTitle>
 							<p class="mt-1.5 text-[13px] leading-[1.6] text-muted">
 								A self-hosted deployment is private. Only this address can sign in at first; invite everyone
-								else from a server's Permissions page after you sign in.
+								else from a server's Access page after you sign in.
 							</p>
 						</div>
 						<Field

@@ -98,7 +98,10 @@ export interface AnalyticsPropertiesMap {
 
 	// --- Connections and conversations --------------------------------------
 	eryn_connection_created: { provider: string; scope: string };
-	eryn_connection_updated: { provider: string; field: "name" | "note" | "scope" | "credentials" };
+	eryn_connection_updated: {
+		provider: string;
+		field: "name" | "note" | "scope" | "credentials" | "fallback-role" | "role-mapping";
+	};
 	eryn_connection_deleted: { provider: string };
 	eryn_connection_oauth_started: { provider: "discord" };
 	eryn_conversation_attached: { provider: string };
@@ -139,6 +142,7 @@ export interface AnalyticsPropertiesMap {
 	eryn_discord_role_mapped: { role: string };
 	eryn_discord_role_unmapped: Record<string, never>;
 	eryn_discord_everyone_role_updated: { role?: string };
+	eryn_connection_fallback_role_updated: { role?: string };
 	eryn_conversation_rules_updated: { rules: number };
 
 	// --- Machines ------------------------------------------------------------

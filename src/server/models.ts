@@ -2,7 +2,8 @@
 
 import { Schema } from "effect";
 
-import type { ProviderKind } from "../core/schema.ts";
+import { ConnectionIdSchema, ConversationIdSchema } from "../core/schema.ts";
+import type { ConnectionId, ProviderKind, Rule } from "../core/schema.ts";
 
 /**
  * The agent's side of one conversation: its OpenCode session and the message
@@ -10,7 +11,7 @@ import type { ProviderKind } from "../core/schema.ts";
  * its surface, its name — is Hub's binding, keyed by the same id.
  */
 export const ProjectSchema = Schema.Struct({
-	channelId: Schema.String,
+	channelId: ConversationIdSchema,
 	sessionID: Schema.optional(Schema.String),
 	automationID: Schema.optional(Schema.String),
 });
@@ -21,8 +22,10 @@ export type Project = typeof ProjectSchema.Type;
 export interface Conversation extends Project {
 	readonly provider: ProviderKind;
 	/** The messaging connection that owns this conversation, when known. */
-	readonly connectionId?: string;
+	readonly connectionId?: ConnectionId;
 	readonly name?: string;
+	/** Rules layered after the speaker's role in this conversation. */
+	readonly rules?: readonly Rule[];
 }
 
 /**
@@ -30,7 +33,7 @@ export interface Conversation extends Project {
  * another agent, or a webhook anything can POST to.
  */
 export const McpTriggerSchema = Schema.Struct({
-	id: Schema.String,
+	id: ConnectionIdSchema,
 	/** Absent on triggers made before webhooks existed, which are all MCP. */
 	kind: Schema.optional(Schema.Literals(["mcp", "webhook"])),
 	name: Schema.String,
@@ -40,7 +43,7 @@ export const McpTriggerSchema = Schema.Struct({
 	 * The conversation whose session the trigger prompts. Absent on a webhook
 	 * that creates a new conversation for each request.
 	 */
-	channelId: Schema.optional(Schema.String),
+	channelId: Schema.optional(ConversationIdSchema),
 	/** The console user whose identity a trigger turn speaks as. */
 	ownerUserId: Schema.String,
 	createdAt: Schema.Finite,

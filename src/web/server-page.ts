@@ -10,8 +10,8 @@ import { appShell, sectionLabel } from "./pages.ts";
 import type { ServerSection } from "./pages.ts";
 import { connections } from "./sections/connections.ts";
 import { model } from "./sections/model.ts";
+import { access } from "./sections/access.ts";
 import { overview } from "./sections/overview.ts";
-import { people } from "./sections/people.ts";
 import { settings } from "./sections/settings.ts";
 import { tools } from "./sections/tools.ts";
 import { humanize } from "./sections/shared.ts";
@@ -22,7 +22,7 @@ export type { ServerPageData } from "./sections/shared.ts";
 const RENDERERS: Record<ServerSection, (data: ServerPageData) => Markup> = {
 	overview,
 	connections,
-	permissions: people,
+	access,
 	inference: model,
 	mcp: tools,
 	settings,

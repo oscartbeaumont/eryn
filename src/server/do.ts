@@ -21,15 +21,25 @@ import {
 	PersonalCredentialSchema,
 	ProviderConnectionSchema,
 	ServerSettingsSchema,
+	asConnectionId,
+	asConversationId,
+	asDiscordRoleId,
+	asGuildId,
+	asRoleId,
 } from "../core/schema.ts";
 import type {
+	ConnectionId,
 	ConnectionScope,
+	DiscordRoleMapping,
+	GuildId,
 	InboundMessage,
 	McpLink,
 	PersonalCredential,
 	ProviderConnection,
 	ProviderKind,
 	PublicLink,
+	RoleId,
+	Rule,
 	ServerSettings,
 } from "../core/schema.ts";
 import { recordStore } from "../core/store.ts";
@@ -92,20 +102,23 @@ const BUSY_MS = 5 * 60_000;
 
 /** A connection as the console lists it: messaging or MCP trigger. */
 export interface ConnectionView {
-	readonly id: string;
+	readonly id: ConnectionId;
 	readonly kind: ProviderKind | TriggerKind;
 	readonly name: string;
 	readonly createdAt: number;
 	readonly summary: string;
 	/** Whether the connection serves the whole server or only its owner. */
 	readonly scope: ConnectionScope;
+	/** The role for a shared connection's speakers who match no surface role. Falls back to the server default. */
+	readonly fallbackRoleId?: RoleId;
 	/** The console user who added the connection. */
 	readonly ownerUserId: string;
 	readonly discord?: {
-		readonly guildId: string;
+		readonly guildId: GuildId;
 		readonly guildName?: string;
 		readonly guildIcon?: string;
 		readonly note?: string;
+		readonly roleMappings: readonly DiscordRoleMapping[];
 	};
 	readonly imessage?: {
 		readonly fromNumber: string;
@@ -119,7 +132,7 @@ export interface ServerAccess {
 	readonly member: boolean;
 	readonly admin: boolean;
 	readonly owner: boolean;
-	readonly roleId?: string;
+	readonly roleId?: RoleId;
 }
 
 /** A server as the console's list shows it, without starting its host. */
@@ -2169,11 +2182,11 @@ export class Server extends RpcObject {
 		if (channelId && !conversation) throw botError("Choose a conversation that is still attached.");
 		if (!channelId && kind !== "webhook") throw botError("An MCP trigger needs a conversation.");
 		const record: McpTrigger = {
-			id: newId("trg"),
+			id: asConnectionId(newId("trg")),
 			kind,
 			name: trimmed,
 			secret: kind === "webhook" ? randomToken(24) : undefined,
-			channelId,
+			channelId: channelId ? asConversationId(channelId) : undefined,
 			ownerUserId,
 			createdAt: Date.now(),
 		};
@@ -2205,7 +2218,11 @@ export class Server extends RpcObject {
 
 		if (channelId && !conversation) throw botError("Choose a conversation that is still attached.");
 		if (!channelId && trigger.kind !== "webhook") throw botError("An MCP trigger needs a conversation.");
-		await this.store.putPlain(KEYS.trigger + id, McpTriggerSchema, { ...trigger, name: trimmed, channelId });
+		await this.store.putPlain(KEYS.trigger + id, McpTriggerSchema, {
+			...trigger,
+			name: trimmed,
+			channelId: channelId ? asConversationId(channelId) : undefined,
+		});
 	}
 
 	async removeTrigger(id: string): Promise<void> {
@@ -2278,7 +2295,12 @@ export class Server extends RpcObject {
 
 		await this.hub().bindWebhook(trigger.id, channelId, title);
 
-		return { channelId, provider: "webhook", connectionId: trigger.id, name: title };
+		return {
+			channelId: asConversationId(channelId),
+			provider: "webhook",
+			connectionId: trigger.id,
+			name: title,
+		};
 	}
 
 	async triggerPrompt(triggerId: string, text: string, wait: boolean): Promise<TriggerPromptResult> {
@@ -2384,6 +2406,7 @@ export class Server extends RpcObject {
 			provider: binding.provider,
 			connectionId: binding.connectionId,
 			name: binding.name,
+			rules: binding.rules,
 		}));
 	}
 
@@ -2392,10 +2415,10 @@ export class Server extends RpcObject {
 	}
 
 	async attach(connectionId: string, channelId: string, name?: string): Promise<void> {
-		const binding = await this.hub().bind(connectionId, channelId, name);
+		const binding = await this.hub().bind(asConnectionId(connectionId), asConversationId(channelId), name);
 
 		await this.agent.attachChannel({
-			channelId,
+			channelId: binding.externalId,
 			provider: binding.provider,
 			connectionId: binding.connectionId,
 			name: binding.name,
@@ -2409,6 +2432,11 @@ export class Server extends RpcObject {
 		await this.store.remove(KEYS.project + channelId);
 		await this.hub().unbind(channelId);
 		if (project) await this.agent.detach(project).catch(() => undefined);
+	}
+
+	/** Replace one conversation's rule overrides, or clear them. */
+	async setConversationRules(channelId: string, rules: readonly Rule[]): Promise<void> {
+		await this.hub().setConversationRules(channelId, rules);
 	}
 
 	async interrupt(channelId: string): Promise<boolean> {
@@ -2665,6 +2693,7 @@ export class Server extends RpcObject {
 				name: connection.name,
 				createdAt: connection.createdAt,
 				scope: connection.scope,
+				fallbackRoleId: connection.fallbackRoleId,
 				ownerUserId: connection.ownerUserId,
 			};
 
@@ -2757,6 +2786,62 @@ export class Server extends RpcObject {
 		return await this.requireConnectionView(id);
 	}
 
+	/** Set or clear the fallback role of a shared messaging connection. */
+	async setConnectionFallbackRole(id: string, roleId: RoleId | undefined): Promise<ConnectionView> {
+		if (id.startsWith("trg_")) throw botError("A trigger always speaks as the person who made it.");
+		const connection = await this.requireConnectionView(id);
+
+		if (connection.kind === "mcp" || connection.kind === "webhook") {
+			throw botError("A trigger always speaks as the person who made it.");
+		}
+		if (roleId) {
+			const policy = await this.policy();
+
+			if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
+		}
+		await this.hub().setConnectionFallbackRole(id, roleId);
+
+		return await this.requireConnectionView(id);
+	}
+
+	/** Map a Discord role to an Eryn role on one Discord connection. */
+	async setDiscordRoleMapping(
+		connectionId: string,
+		discordRoleId: string,
+		roleId: string,
+		label?: string,
+	): Promise<ConnectionView> {
+		const connection = await this.requireConnectionView(connectionId);
+
+		if (connection.kind !== "discord" || !connection.discord) throw botError("That Discord server is no longer connected.");
+		if (discordRoleId === (connection.discord.guildId as string)) {
+			throw botError("Use the fallback role for @everyone instead of mapping it as a Discord role.");
+		}
+		const policy = await this.policy();
+		const chosen = policy.roles.find((role) => role.id === roleId);
+
+		if (!chosen) throw botError("Choose an Eryn role that exists.");
+		const mapping: DiscordRoleMapping = {
+			discordRoleId: asDiscordRoleId(discordRoleId),
+			roleId: chosen.id,
+			label: label || discordRoleId,
+		};
+
+		await this.hub().setDiscordRoleMapping(connectionId, mapping);
+
+		return await this.requireConnectionView(connectionId);
+	}
+
+	/** Remove a Discord role mapping from a Discord connection. */
+	async removeDiscordRoleMapping(connectionId: string, discordRoleId: string): Promise<ConnectionView> {
+		const connection = await this.requireConnectionView(connectionId);
+
+		if (connection.kind !== "discord" || !connection.discord) throw botError("That Discord server is no longer connected.");
+		await this.hub().removeDiscordRoleMapping(connectionId, asDiscordRoleId(discordRoleId));
+
+		return await this.requireConnectionView(connectionId);
+	}
+
 	/**
 	 * Fetch the guild name and icon for connections made before the console
 	 * stored them. An empty icon marks a guild checked with no icon, so the
@@ -2820,7 +2905,7 @@ export class Server extends RpcObject {
 			.guildInfo(guildId)
 			.catch(() => undefined);
 		const connection = await this.hub().addDiscordConnection({
-			guildId,
+			guildId: asGuildId(guildId),
 			guildName: guildName ?? info?.name,
 			guildIcon: info?.icon,
 			installerDiscordId,
@@ -2940,14 +3025,22 @@ export class Server extends RpcObject {
 		for (const member of policy.members) {
 			if (!ids.has(member.roleId)) throw botError(`The role "${member.roleId}" given to ${member.email} does not exist.`);
 		}
+		const connections = await this.hub().publicConnections();
 
-		for (const assignment of policy.assignments) {
-			if (!ids.has(assignment.roleId)) throw botError(`The role "${assignment.roleId}" given to ${assignment.subject} does not exist.`);
+		for (const connection of connections) {
+			if (connection.fallbackRoleId && !ids.has(connection.fallbackRoleId)) {
+				throw botError(`The fallback role "${connection.fallbackRoleId}" on ${connection.name} does not exist.`);
+			}
+			for (const mapping of connection.discord?.roleMappings ?? []) {
+				if (!ids.has(mapping.roleId)) {
+					throw botError(`The role "${mapping.roleId}" mapped to ${mapping.label ?? mapping.discordRoleId} does not exist.`);
+				}
+			}
 		}
 
 		const owner = policy.members.find((member) => member.userId === settings.ownerId);
 
-		if (!owner || owner.roleId !== "owner") {
+		if (!owner || (owner.roleId as string) !== "owner") {
 			throw botError("The server owner must stay a member with the owner role.");
 		}
 
@@ -2963,7 +3056,7 @@ export class Server extends RpcObject {
 		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
 		const owner = settings.ownerId !== "" && settings.ownerId === userId;
 		const member = policy.members.find((entry) => entry.userId === userId);
-		const roleId = member?.roleId ?? (owner ? "owner" : undefined);
+		const roleId = member?.roleId ?? (owner ? asRoleId("owner") : undefined);
 		const role = roleId ? roleFor(policy, roleId) : undefined;
 		const admin = owner || (role !== undefined && mayAdmin(role.rules));
 		const access: Mutable<ServerAccess> = { member: owner || member !== undefined, admin, owner };
@@ -2979,7 +3072,7 @@ export class Server extends RpcObject {
 	}
 
 	/** Invite an email to the server, creating the account if it is new. */
-	async addMember(email: string, roleId: string): Promise<Member> {
+	async addMember(email: string, roleId: RoleId): Promise<Member> {
 		const policy = await this.policy();
 
 		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
@@ -2995,14 +3088,14 @@ export class Server extends RpcObject {
 	}
 
 	/** Change one member's role. The owner stays the owner. */
-	async setMemberRole(userId: string, roleId: string): Promise<void> {
+	async setMemberRole(userId: string, roleId: RoleId): Promise<void> {
 		const [settings, policy] = await Promise.all([this.settings(), this.policy()]);
 
 		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose a role that exists.");
 		const member = policy.members.find((entry) => entry.userId === userId);
 
 		if (!member) throw botError("That person is not a member of this server.");
-		if (userId === settings.ownerId && roleId !== "owner") {
+		if (userId === settings.ownerId && roleId !== asRoleId("owner")) {
 			throw botError("The server owner must keep the owner role.");
 		}
 

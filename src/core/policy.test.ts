@@ -2,17 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+	connectionFallbackRole,
 	defaultPolicy,
 	evaluate,
 	grantRule,
 	mayAdmin,
 	mayInvoke,
-	resolveRole,
+	resolveDiscordRole,
+	resolveImessageRole,
+	resolveMemberRole,
+	resolvePersonalRole,
 	roleFor,
 	speakerRules,
 	stricter,
 } from "./policy.ts";
 import type { AccessPolicy, Role } from "./policy.ts";
+import { asDiscordRoleId, asRoleId } from "./schema.ts";
 
 /** A policy with the built-in roles and the given owner, so tests can layer on it. */
 function policyFor(ownerUserId?: string): AccessPolicy {
@@ -22,7 +27,7 @@ function policyFor(ownerUserId?: string): AccessPolicy {
 }
 
 function builtin(policy: AccessPolicy, id: string): Role {
-	const found = policy.roles.find((role) => role.id === id);
+	const found = policy.roles.find((role) => role.id === asRoleId(id));
 
 	assert.ok(found, "the built-in roles include " + id);
 
@@ -58,55 +63,71 @@ test("the built-in roles carry the effects the product describes", () => {
 test("a fresh policy only speaks for its owner", () => {
 	const policy = policyFor("u-owner");
 
-	assert.equal(policy.defaultRoleId, "blocked");
-	assert.equal(resolveRole(policy, { userId: "u-owner" }).id, "owner");
-	assert.equal(resolveRole(policy, { userId: "u-stranger" }).id, "blocked");
-	assert.equal(resolveRole(policy, { subjects: ["discord-role:g1:r1"] }).id, "blocked");
+	assert.equal(policy.defaultRoleId, asRoleId("blocked"));
+	assert.equal(resolveMemberRole(policy, "u-owner").id, asRoleId("owner"));
+	assert.equal(resolveMemberRole(policy, "u-stranger").id, asRoleId("blocked"));
+	assert.equal(connectionFallbackRole(policy).id, asRoleId("blocked"));
 });
 
-test("a member outranks a Discord role assignment, which outranks the default", () => {
+test("a member outranks a Discord role mapping, which outranks the connection fallback", () => {
 	const base = policyFor("u-owner");
 	const policy: AccessPolicy = {
 		...base,
 		members: [
 			...base.members,
-			{ userId: "u-member", email: "member@example.com", roleId: "guest", addedAt: Date.now() },
+			{ userId: "u-member", email: "member@example.com", roleId: asRoleId("guest"), addedAt: Date.now() },
 		],
-		assignments: [
-			{ subject: "discord-role:g1:r-member", roleId: "member" },
-			{ subject: "discord-role:g1:r-guest", roleId: "guest" },
+	};
+	const access = {
+		kind: "discord" as const,
+		fallbackRoleId: asRoleId("blocked"),
+		roleMappings: [
+			{ discordRoleId: asDiscordRoleId("r-member"), roleId: asRoleId("member") },
+			{ discordRoleId: asDiscordRoleId("r-guest"), roleId: asRoleId("guest") },
 		],
 	};
 
-	// Membership wins even though the speaker also matches an assignment.
+	// Membership wins even though the speaker also matches a mapping.
 	assert.equal(
-		resolveRole(policy, { userId: "u-member", subjects: ["discord-role:g1:r-member"] }).id,
-		"guest",
+		resolveDiscordRole(policy, access, {
+			userId: "u-member",
+			discordRoleIds: [asDiscordRoleId("r-member")],
+		}).id,
+		asRoleId("guest"),
 	);
 
-	// The highest-priority matching assignment wins: roles order is owner, member, guest, blocked.
+	// The highest-priority matching mapping wins: roles order is owner, member, guest, blocked.
 	assert.equal(
-		resolveRole(policy, { subjects: ["discord-role:g1:r-guest", "discord-role:g1:r-member"] }).id,
-		"member",
+		resolveDiscordRole(policy, access, {
+			discordRoleIds: [asDiscordRoleId("r-guest"), asDiscordRoleId("r-member")],
+		}).id,
+		asRoleId("member"),
 	);
 
-	// Someone with an unassigned role falls through to the default.
-	assert.equal(resolveRole(policy, { subjects: ["discord-role:g1:r-unknown"] }).id, "blocked");
+	// Someone with an unmatched role falls through to the connection fallback.
+	assert.equal(
+		resolveDiscordRole(policy, access, { discordRoleIds: [asDiscordRoleId("r-unknown")] }).id,
+		asRoleId("blocked"),
+	);
 });
 
-test("the @everyone assignment applies to every guild member", () => {
+test("the connection fallback applies to @everyone and overrides the server default", () => {
 	const base = policyFor("u-owner");
-	const policy: AccessPolicy = {
-		...base,
-		assignments: [{ subject: "discord-role:g1:g1", roleId: "guest", label: "@everyone" }],
-	};
+	const policy: AccessPolicy = { ...base, defaultRoleId: asRoleId("guest") };
+	const access = { kind: "discord" as const, fallbackRoleId: asRoleId("member"), roleMappings: [] };
 
-	assert.equal(resolveRole(policy, { subjects: ["discord-role:g1:g1"] }).id, "guest");
+	assert.equal(resolveDiscordRole(policy, access, { discordRoleIds: [] }).id, asRoleId("member"));
 	assert.equal(
-		resolveRole(policy, { subjects: ["discord-role:g1:g1", "discord-role:g1:r-unknown"] }).id,
-		"guest",
+		resolveDiscordRole(policy, access, { discordRoleIds: [asDiscordRoleId("r-unknown")] }).id,
+		asRoleId("member"),
 	);
-	assert.equal(resolveRole(policy, { subjects: ["discord-role:g2:g2"] }).id, "blocked");
+	assert.equal(
+		resolveImessageRole(policy, { kind: "imessage", fallbackRoleId: asRoleId("blocked") }, {}).id,
+		asRoleId("blocked"),
+	);
+	assert.equal(resolveImessageRole(policy, { kind: "imessage" }, {}).id, asRoleId("guest"));
+	assert.equal(resolvePersonalRole(policy, { userId: "u-owner" }).id, asRoleId("owner"));
+	assert.equal(resolvePersonalRole(policy, { userId: "u-stranger" }).id, asRoleId("guest"));
 });
 
 test("an unknown role id grants nothing", () => {
@@ -115,36 +136,32 @@ test("an unknown role id grants nothing", () => {
 		...base,
 		members: [
 			...base.members,
-			{ userId: "u-ghost", email: "ghost@example.com", roleId: "deleted-role", addedAt: Date.now() },
+			{ userId: "u-ghost", email: "ghost@example.com", roleId: asRoleId("deleted-role"), addedAt: Date.now() },
 		],
 	};
 
-	assert.equal(resolveRole(policy, { userId: "u-ghost" }).id, "blocked");
-	assert.equal(roleFor(policy, "deleted-role").id, "blocked");
-	assert.equal(mayInvoke(roleFor(policy, "deleted-role").rules, "c1"), false);
+	assert.equal(resolveMemberRole(policy, "u-ghost").id, asRoleId("blocked"));
+	assert.equal(roleFor(policy, asRoleId("deleted-role")).id, asRoleId("blocked"));
+	assert.equal(mayInvoke(roleFor(policy, asRoleId("deleted-role")).rules, "c1"), false);
 });
 
-test("a conversation's rules layer after the member's role", () => {
-	const policy: AccessPolicy = {
-		...policyFor(),
-		conversations: {
-			c1: [{ action: "bash", resource: "*", effect: "deny" }],
-			c2: [{ action: "bash", resource: "git *", effect: "allow" }],
-		},
-	};
+test("conversation rules layer after the member's role", () => {
+	const policy = policyFor();
 	const member = builtin(policy, "member");
+	const c1 = [{ action: "bash", resource: "*", effect: "deny" }] as const;
+	const c2 = [{ action: "bash", resource: "git *", effect: "allow" }] as const;
 
-	assert.equal(evaluate([speakerRules(policy, member, "c1")], "bash", ["ls"]), "deny");
-	assert.equal(evaluate([speakerRules(policy, member, "c2")], "bash", ["git status"]), "allow");
+	assert.equal(evaluate([speakerRules(member, c1)], "bash", ["ls"]), "deny");
+	assert.equal(evaluate([speakerRules(member, c2)], "bash", ["git status"]), "allow");
 	// The member's own ask survives in a conversation with no override.
-	assert.equal(evaluate([speakerRules(policy, member, "c3")], "bash", ["ls"]), "ask");
+	assert.equal(evaluate([speakerRules(member)], "bash", ["ls"]), "ask");
 	// A conversation cannot take away the ability to start a turn unless it says so.
-	assert.equal(mayInvoke(speakerRules(policy, member, "c1"), "c1"), true);
+	assert.equal(mayInvoke(speakerRules(member, c1), "c1"), true);
 });
 
 test("a wildcard action targets every tool of one MCP server", () => {
 	const linear: Role = {
-		id: "linear",
+		id: asRoleId("linear"),
 		name: "Linear",
 		rules: [
 			{ action: "*", resource: "*", effect: "deny" },
@@ -159,7 +176,7 @@ test("a wildcard action targets every tool of one MCP server", () => {
 
 test("bash patterns allow git and ask for everything else", () => {
 	const shell: Role = {
-		id: "shell",
+		id: asRoleId("shell"),
 		name: "Shell",
 		// Last match wins, so the specific allow follows the general ask.
 		rules: [
@@ -182,7 +199,7 @@ test("bash patterns allow git and ask for everything else", () => {
 
 test("an always approval lifts a deny for the rest of the session", () => {
 	const blockedBash: Role = {
-		id: "no-shell",
+		id: asRoleId("no-shell"),
 		name: "No shell",
 		rules: [
 			{ action: "*", resource: "*", effect: "allow" },

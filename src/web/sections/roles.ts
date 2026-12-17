@@ -1,10 +1,10 @@
-/** The roles cards: roles as OpenCode rule lists, conversation rules, and the action reference. */
+/** The roles cards: roles as OpenCode rule lists and the action reference. */
 
 import { ERYN_ACTIONS } from "../../core/policy.ts";
 import type { Role } from "../../core/policy.ts";
+import { asRoleId } from "../../core/schema.ts";
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
-import type { Conversation } from "../../server/models.ts";
 import { badge, card } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h, raw } from "../markup.ts";
@@ -49,21 +49,10 @@ export function rolesCard(data: ServerPageData): Markup {
 
 	return card({
 		title: "Roles",
-		description: "Ordered highest priority first. A person has exactly one: their membership role, otherwise the first of their assigned Discord roles, otherwise the default.",
+		description: "Ordered highest priority first. A person has exactly one: their membership role, otherwise the first of their mapped surface roles, otherwise the connection's fallback or the server default.",
 		action: badge(String(policy.roles.length)),
-		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}${raw('<script>if (location.hash.startsWith("#role-")) document.getElementById(location.hash.slice(1))?.setAttribute("open", "");</script>')}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off" aria-describedby="newRoleName-hint"><p class="hint" id="newRoleName-hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form><p class="hint">Discord role mapping and per-conversation rules are set on each <a href="${serverHref(data.id, "connections")}">connection</a>.</p></div>`,
+		body: h`<div class="stack">${policy.roles.map((role, index) => roleDisclosure(data, role, index, policy.roles.length))}${raw('<script>if (location.hash.startsWith("#role-")) document.getElementById(location.hash.slice(1))?.setAttribute("open", "");</script>')}<form method="post" action="${base(data)}/access/roles/add" class="form-grid"><div class="field"><label class="label" for="newRoleName">New role</label><input class="input" id="newRoleName" name="name" placeholder="Beta testers" required maxlength="60" autocomplete="off" aria-describedby="newRoleName-hint"><p class="hint" id="newRoleName-hint">A new role may start a turn and nothing else until you add rules.</p></div><div class="form-actions"><button class="btn btn-outline" type="submit">${icon("plus")} Add role</button></div></form><p class="hint">Discord role mapping, connection fallback roles, and per-conversation rules are set on each <a href="${serverHref(data.id, "connections")}">connection</a>.</p></div>`,
 	});
-}
-
-/** One conversation's rules, collapsed, on the connection that owns it. */
-export function conversationRules(data: ServerPageData, conversation: Conversation, returnTo = ""): Markup {
-	const rules = data.policy.conversations[conversation.channelId] ?? [];
-	const hintId = "conversation-rules-hint-" + encodeURIComponent(conversation.channelId);
-	const body = data.viewer.admin
-		? h`<form method="post" action="${base(data)}/access/conversation" class="form-grid"><input type="hidden" name="channelId" value="${conversation.channelId}">${returnTo ? h`<input type="hidden" name="returnTo" value="${returnTo}">` : ""}<fieldset class="field"><legend class="label">Rules</legend>${ruleEditor(rules, hintId)}<p class="hint" id="${hintId}">Applied after the speaker's role. Clear every action to remove this conversation's rules.</p></fieldset><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit" aria-label="Save rules for ${conversation.name ?? conversation.channelId}">${icon("check")} Save rules</button></div></form>`
-		: ruleList(rules);
-
-	return h`<details class="disclosure"><summary>${icon("chevron-right")}<span>Rules (${rules.length})</span><span class="sr-only"> for ${conversation.name ?? conversation.channelId}</span></summary><div class="disclosure-body">${body}</div></details>`;
 }
 
 /** The action reference, kept collapsed so it does not crowd the page. */
@@ -97,7 +86,7 @@ export const actions: ActionMap = {
 		const target = fromWorker(env, origin).server(id);
 		const policy = await target.policy();
 		const roleId = field(fields, "roleId");
-		const role = policy.roles.find((entry) => entry.id === roleId);
+		const role = policy.roles.find((entry) => (entry.id as string) === roleId);
 
 		if (!role) throw botError("That role no longer exists.");
 		const name = field(fields, "name").trim();
@@ -106,7 +95,7 @@ export const actions: ActionMap = {
 		const description = field(fields, "description").trim();
 		const rules = rulesOf(fields);
 		const roles = policy.roles.map((entry) =>
-			entry.id === roleId
+			entry.id === role.id
 				? {
 						...entry,
 						name: entry.builtin === true ? entry.name : name,
@@ -128,9 +117,9 @@ export const actions: ActionMap = {
 		const name = field(fields, "name").trim();
 
 		if (!name) throw botError("Give the new role a name.");
-		const idForRole = slugId(name, new Set(policy.roles.map((role) => role.id)));
+		const idForRole = slugId(name, new Set(policy.roles.map((role) => role.id as string)));
 		const role: Role = {
-			id: idForRole,
+			id: asRoleId(idForRole),
 			name,
 			rules: [{ action: ERYN_ACTIONS.invoke, resource: "*", effect: "allow" }],
 		};
@@ -140,29 +129,30 @@ export const actions: ActionMap = {
 
 		return { ok: 'Role "' + name + '" added.' };
 	},
-	"access/roles/delete": async ({ env, id, origin, fields, access, track }) => {
+	"access/roles/delete": async ({ env, id, origin, fields, access, track, user }) => {
 		requireAdmin(access);
 		const target = fromWorker(env, origin).server(id);
 		const policy = await target.policy();
 		const roleId = field(fields, "roleId");
-		const role = policy.roles.find((entry) => entry.id === roleId);
+		const role = policy.roles.find((entry) => (entry.id as string) === roleId);
 
 		if (!role) throw botError("That role no longer exists.");
 		if (role.builtin === true) throw botError("Built-in roles cannot be deleted.");
-		if (policy.defaultRoleId === roleId) {
+		if (policy.defaultRoleId === role.id) {
 			throw botError("That role is the default for new speakers. Choose a different default first.");
 		}
-		const member = policy.members.find((entry) => entry.roleId === roleId);
+		const member = policy.members.find((entry) => entry.roleId === role.id);
 
 		if (member) throw botError("That role is given to " + member.email + ". Change their role first.");
-		const assignment = policy.assignments.find((entry) => entry.roleId === roleId);
+		const connections = await target.connectionViews(user.id);
+		const using = connections.find(
+			(connection) =>
+				connection.fallbackRoleId === role.id ||
+				connection.discord?.roleMappings.some((mapping) => mapping.roleId === role.id),
+		);
 
-		if (assignment) {
-			throw botError(
-				"That role is assigned to the Discord role " + (assignment.label ?? assignment.subject) + ". Remove the assignment first.",
-			);
-		}
-		await target.setPolicy({ ...policy, roles: policy.roles.filter((entry) => entry.id !== roleId) });
+		if (using) throw botError("That role is used by " + using.name + ". Choose a different role for it first.");
+		await target.setPolicy({ ...policy, roles: policy.roles.filter((entry) => entry.id !== role.id) });
 		track("eryn_role_deleted");
 
 		return { ok: "Role deleted." };
@@ -173,11 +163,11 @@ export const actions: ActionMap = {
 		const policy = await target.policy();
 		const roleId = field(fields, "roleId");
 		const direction = field(fields, "direction");
+		const role = policy.roles.find((entry) => (entry.id as string) === roleId);
 
 		if (direction !== "up" && direction !== "down") throw botError("Choose a direction to move the role.");
-		const index = policy.roles.findIndex((entry) => entry.id === roleId);
-
-		if (index < 0) throw botError("That role no longer exists.");
+		if (!role) throw botError("That role no longer exists.");
+		const index = policy.roles.indexOf(role);
 		const destination = direction === "up" ? index - 1 : index + 1;
 
 		if (destination < 0 || destination >= policy.roles.length) {
@@ -194,22 +184,5 @@ export const actions: ActionMap = {
 		track("eryn_role_moved", { direction });
 
 		return { ok: "Role moved " + direction + "." };
-	},
-	"access/conversation": async ({ env, id, origin, fields, access, track }) => {
-		requireAdmin(access);
-		const target = fromWorker(env, origin).server(id);
-		const channelId = field(fields, "channelId").trim();
-
-		if (!channelId) throw botError("Choose a conversation.");
-		const policy = await target.policy();
-		const rules = rulesOf(fields);
-		const conversations = { ...policy.conversations };
-
-		if (rules.length) conversations[channelId] = rules;
-		else delete conversations[channelId];
-		await target.setPolicy({ ...policy, conversations });
-		track("eryn_conversation_rules_updated", { rules: rules.length });
-
-		return { ok: rules.length ? "Conversation rules saved." : "Conversation rules removed." };
 	},
 };

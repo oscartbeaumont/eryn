@@ -1,4 +1,4 @@
-/** The people section: the members, roles, and rules that apply on every connection. */
+/** The access section: server-wide roles, members, and the default role. Surface mappings live on each connection. */
 
 import { alert } from "../components.ts";
 import { h } from "../markup.ts";
@@ -9,10 +9,10 @@ import { masthead } from "./shared.ts";
 import type { SectionData, SectionScope, ServerPageData } from "./shared.ts";
 
 /** Members, roles, and the default role, plus the rule reference. Connection-specific settings live on Connections. */
-export function people(data: ServerPageData): Markup {
+export function access(data: ServerPageData): Markup {
 	const header = masthead({
-		title: "Permissions",
-		description: "Members and roles apply on every connection. Rules for one Discord server, number, or conversation live on that connection.",
+		title: "Access",
+		description: "People and roles apply on every connection. Who matches a role on one Discord server or number, and per-conversation rules, live on that connection.",
 	});
 	const notices = h`${data.error ? alert("destructive", data.error) : ""}${data.ok ? alert("success", data.ok) : ""}`;
 

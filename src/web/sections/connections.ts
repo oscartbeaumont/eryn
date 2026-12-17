@@ -1,20 +1,20 @@
 /** The connections section: the list, the add flow, and each connection's detail page. */
 
 import type { ConnectionScope } from "../../core/schema.ts";
+import { asRoleId } from "../../core/schema.ts";
 import { authorizeUrl } from "../../discord/oauth.ts";
 import { botError } from "../../errors.ts";
 import { field, fromWorker } from "../../platform/clients.ts";
 import type { ConnectionView } from "../../server/do.ts";
 import type { Conversation } from "../../server/models.ts";
-import { alert, badge, emptyState } from "../components.ts";
+import { alert, badge, card, emptyState } from "../components.ts";
 import { brandIcon, icon } from "../icons.ts";
 import type { BrandName } from "../icons.ts";
 import { h } from "../markup.ts";
 import type { Markup } from "../markup.ts";
 import { option, serverHref } from "../pages.ts";
 import { publicId } from "../slug.ts";
-import { discordAccessCard } from "./members.ts";
-import { conversationRules } from "./roles.ts";
+import { ruleEditor, ruleList, roleOptions, rulesOf } from "./rules.ts";
 import { base, detailShell, masthead, panel, providerBadge, providerMark, providerName } from "./shared.ts";
 import type { ActionInput, ActionMap, SectionData, SectionRequest, SectionScope, ServerPageData } from "./shared.ts";
 
@@ -77,28 +77,9 @@ function ownerRoleName(data: ServerPageData, connection: ConnectionView): string
 	);
 }
 
-/** The Discord @everyone role mapped for a guild, falling back to the server default. */
-function everyoneRoleName(data: ServerPageData, connection: ConnectionView): string {
-	const guildId = connection.discord?.guildId;
-
-	if (!guildId) return defaultRoleName(data);
-	const assignment = data.policy.assignments.find(
-		(entry) => entry.subject === "discord-role:" + guildId + ":" + guildId,
-	);
-
-	return assignment ? roleName(data, assignment.roleId) : defaultRoleName(data);
-}
-
-/** How many of a guild's roles have their own Eryn role. */
-function mappedRoleCount(data: ServerPageData, connection: ConnectionView): number {
-	const guildId = connection.discord?.guildId;
-
-	if (!guildId) return 0;
-	const prefix = "discord-role:" + guildId + ":";
-
-	return data.policy.assignments.filter(
-		(assignment) => assignment.subject.startsWith(prefix) && assignment.subject !== prefix + guildId,
-	).length;
+/** A shared connection's fallback role, falling back to the server default when it sets none. */
+function fallbackRoleName(data: ServerPageData, connection: ConnectionView): string {
+	return connection.fallbackRoleId ? roleName(data, connection.fallbackRoleId) : defaultRoleName(data);
 }
 
 /** Who may talk through a connection, in one line. */
@@ -108,13 +89,13 @@ function accessSummary(data: ServerPageData, connection: ConnectionView): string
 	if (connection.scope === "personal") return "Only " + owner;
 	if (connection.trigger) return "Speaks as " + owner;
 	if (connection.kind === "imessage") {
-		return "Members' linked numbers · everyone else: " + defaultRoleName(data);
+		return "Members' linked numbers · everyone else: " + fallbackRoleName(data, connection);
 	}
 
-	const mapped = mappedRoleCount(data, connection);
+	const mapped = connection.discord?.roleMappings.length ?? 0;
 	const roles = mapped === 0 ? "No role mappings" : mapped + " role mapping" + (mapped === 1 ? "" : "s");
 
-	return roles + " · @everyone: " + everyoneRoleName(data, connection);
+	return roles + " · @everyone: " + fallbackRoleName(data, connection);
 }
 
 /** A short line for the connection list, without repeating the title. */
@@ -245,16 +226,83 @@ function scopeSettings(data: ServerPageData, connection: ConnectionView, owner: 
 	return h`${form}<p class="hint">Added by ${owner}.</p>`;
 }
 
-/** The access card for a number or trigger. Discord has its own role-based card. */
-function accessCard(data: ServerPageData, connection: ConnectionView, owner: string): Markup {
+/** The fallback role form for a shared connection, admin-only. */
+function fallbackRoleForm(data: ServerPageData, connection: ConnectionView, returnTo: string): Markup {
+	if (!data.viewer.admin) return h``;
+	const fieldId = "connectionFallback-" + encodeURIComponent(connection.id);
+
+	return h`<form method="post" action="${base(data)}/connections/fallback-role" class="form-grid"><input type="hidden" name="id" value="${connection.id}"><input type="hidden" name="returnTo" value="${returnTo}"><div class="field field-narrow"><label class="label" for="${fieldId}">Fallback role</label><select class="select" id="${fieldId}" name="roleId" aria-describedby="${fieldId}-hint">${option("", "Use the server default", !connection.fallbackRoleId)}${roleOptions(data.policy, connection.fallbackRoleId ?? "")}</select><p class="hint" id="${fieldId}-hint">Applies to speakers on this connection who match no other role. Leave it on the server default to follow ${defaultRoleName(data)}.</p></div><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${icon("check")} Save fallback role</button></div></form>`;
+}
+
+/** A link to a role's editor on the Access page. */
+function roleLink(data: ServerPageData, roleId: string): Markup {
+	const role = data.policy.roles.find((entry) => entry.id === roleId);
+
+	return h`<a class="role-link" href="${serverHref(data.id, "access")}#role-${encodeURIComponent(roleId)}">${role?.name ?? "No role"}</a>`;
+}
+
+/** A shared Discord server's access: the @everyone fallback and its Discord role mappings. */
+function discordAccess(data: ServerPageData, connection: ConnectionView, returnTo: string): Markup {
+	const guildId = connection.discord?.guildId;
+
+	if (!guildId) {
+		return panel({
+			title: "Who can talk here",
+			description: "The rules that decide who may reach the agent through this connection.",
+			body: h`<p class="hint">The Discord server's roles could not be read. Reconnect Discord to refresh them.</p>`,
+		});
+	}
+
+	const admin = data.viewer.admin;
+	const roles = (data.discordDirectories[connection.id]?.roles ?? []).filter((role) => role.id !== guildId);
+	const names = new Map(roles.map((role) => [role.id, role.name ?? role.id]));
+	const mappings = connection.discord?.roleMappings ?? [];
+	const mappedIds = new Set(mappings.map((mapping) => mapping.discordRoleId as string));
+	const available = roles.filter((role) => !mappedIds.has(role.id));
+	const fallbackCard = card({
+		title: "@everyone",
+		description: "The fallback role for everyone in the Discord server who matches no mapped role below. It overrides the server default for this connection.",
+		action: badge("Discord", "discord"),
+		body: admin
+			? fallbackRoleForm(data, connection, returnTo)
+			: h`<p class="hint">Everyone in this Discord server who matches no role below speaks with ${fallbackRoleName(data, connection)}. An admin can change this.</p>`,
+	});
+	const rows = mappings.length
+		? h`<div class="rows">${mappings.map((mapping) => {
+				const label = names.get(mapping.discordRoleId) ?? mapping.label ?? mapping.discordRoleId;
+				const remove = admin
+					? h`<form method="post" action="${base(data)}/connections/discord-role/remove"><input type="hidden" name="connectionId" value="${connection.id}"><input type="hidden" name="returnTo" value="${returnTo}"><input type="hidden" name="discordRoleId" value="${mapping.discordRoleId}"><button class="btn-link danger" type="submit" aria-label="Remove ${label} mapping">Remove</button></form>`
+					: h``;
+
+				return h`<div class="row"><span class="mark">${icon("users")}</span><div class="row-main"><div class="row-title"><span class="truncate">${label}</span></div><div class="row-sub">Speaks with ${roleLink(data, mapping.roleId)}.</div></div><div class="row-actions">${remove}</div></div>`;
+			})}</div>`
+		: h`<div class="panel-body"><p class="hint">No Discord roles mapped yet.${admin ? " Add one below." : ""}</p></div>`;
+	const add = admin
+		? available.length
+			? h`<div class="panel-body"><form method="post" action="${base(data)}/connections/discord-role/add" class="form-grid"><input type="hidden" name="connectionId" value="${connection.id}"><input type="hidden" name="returnTo" value="${returnTo}"><div class="form-grid two"><div class="field"><label class="label" for="discordRole">Discord role</label><select class="select" id="discordRole" name="discordRoleId" required>${available.map((role) => option(role.id, role.name ?? role.id))}</select></div><div class="field"><label class="label" for="discordRoleEryn">Eryn role</label><select class="select" id="discordRoleEryn" name="roleId" required>${roleOptions(data.policy, data.policy.roles.find((role) => role.id === "guest")?.id ?? "")}</select></div></div><div class="form-actions"><button class="btn btn-outline btn-sm" type="submit">${icon("plus")} Add role</button></div></form></div>`
+			: h`<div class="panel-body"><p class="hint">${roles.length ? "Every role in this Discord server has a mapping. Remove one to change it." : "The bot cannot see this server's roles right now. Reconnect Discord to refresh them."}</p></div>`
+		: h``;
+
+	return h`<div class="stack">${fallbackCard}${card({
+		title: "Roles",
+		description: "Give a Discord role its own Eryn role. Membership still wins, and the highest-priority matching role is used.",
+		action: badge(String(mappings.length)),
+		flush: true,
+		body: h`${rows}${add}`,
+	})}</div>`;
+}
+
+/** The access card for an iMessage number or trigger. Discord has its own role-based cards. */
+function accessCard(data: ServerPageData, connection: ConnectionView, owner: string, returnTo: string): Markup {
 	let body: Markup;
 
 	if (connection.kind === "imessage") {
-		const who = connection.scope === "personal"
-			? h`<p class="hint">Only the numbers linked to ${owner} reach this number.</p>`
-			: h`<p class="hint">Members reach this number from numbers they have linked by texting <code>link</code> to it; anyone else gets ${defaultRoleName(data)} (<a href="${serverHref(data.id, "permissions")}">Permissions</a>).</p>`;
+		const shared = connection.scope !== "personal";
+		const who = shared
+			? h`<p class="hint">Members reach this number from numbers they have linked by texting <code>link</code> to it; anyone else gets ${fallbackRoleName(data, connection)} (<a href="${serverHref(data.id, "access")}">Access</a>).${data.viewer.admin ? "" : " An admin can change this fallback role."}</p>`
+			: h`<p class="hint">Only the numbers linked to ${owner} reach this number.</p>`;
 
-		body = h`<div class="stack-sm">${who}${scopeSettings(data, connection, owner)}</div>`;
+		body = h`<div class="stack-sm">${who}${shared ? fallbackRoleForm(data, connection, returnTo) : ""}${scopeSettings(data, connection, owner)}</div>`;
 	} else {
 		const conversation = data.conversations.find((entry) => entry.channelId === connection.trigger?.channelId);
 		const target = conversation?.name ?? connection.trigger?.channelName ?? connection.trigger?.channelId ?? "a new conversation for each request";
@@ -299,6 +347,17 @@ function conversationsFor(data: ServerPageData, connection: ConnectionView): rea
 	const channelId = connection.trigger?.channelId;
 
 	return channelId ? data.conversations.filter((conversation) => conversation.channelId === channelId) : [];
+}
+
+/** One conversation's rule overrides, collapsed, on the connection that owns it. */
+function conversationRules(data: ServerPageData, conversation: Conversation, returnTo = ""): Markup {
+	const rules = conversation.rules ?? [];
+	const hintId = "conversation-rules-hint-" + encodeURIComponent(conversation.channelId);
+	const body = data.viewer.admin
+		? h`<form method="post" action="${base(data)}/connections/conversation-rules" class="form-grid"><input type="hidden" name="channelId" value="${conversation.channelId}">${returnTo ? h`<input type="hidden" name="returnTo" value="${returnTo}">` : ""}<fieldset class="field"><legend class="label">Rules</legend>${ruleEditor(rules, hintId)}<p class="hint" id="${hintId}">Applied after the speaker's role. Clear every action to remove this conversation's rules.</p></fieldset><div class="form-actions"><button class="btn btn-primary btn-sm" type="submit" aria-label="Save rules for ${conversation.name ?? conversation.channelId}">${icon("check")} Save rules</button></div></form>`
+		: ruleList(rules);
+
+	return h`<details class="disclosure"><summary>${icon("chevron-right")}<span>Rules (${rules.length})</span><span class="sr-only"> for ${conversation.name ?? conversation.channelId}</span></summary><div class="disclosure-body">${body}</div></details>`;
 }
 
 function conversationRow(data: ServerPageData, conversation: Conversation, returnTo: string, trailing: Markup = h``): Markup {
@@ -487,13 +546,13 @@ function connectionDetail(data: ServerPageData): Markup {
 		: h``;
 	const access = connection.kind === "discord"
 		? connection.scope === "shared"
-			? discordAccessCard(data, connection, returnTo)
+			? discordAccess(data, connection, returnTo)
 			: panel({
 					title: "Who can talk here",
 					description: "The rules that decide who may reach the agent through this connection.",
 					body: h`<p class="hint">Only the Discord account linked to ${owner} is heard.</p>${scopeSettings(data, connection, owner)}`,
 				})
-		: accessCard(data, connection, owner);
+		: accessCard(data, connection, owner, returnTo);
 	const settings = connection.kind === "discord"
 		? ""
 		: connection.kind === "imessage"
@@ -662,6 +721,62 @@ export const actions: ActionMap = {
 		await fromWorker(env, origin).server(id).setConnectionScope(field(fields, "id"), scopeOf(field(fields, "scope"), "shared"));
 
 		return { ok: "Connection scope saved." };
+	},
+	"connections/fallback-role": async ({ env, id, origin, fields, access, track }) => {
+		if (!access.admin) throw botError("Only an admin can change who can talk on a connection.");
+		const role = field(fields, "roleId");
+		const connectionId = field(fields, "id");
+
+		await fromWorker(env, origin).server(id).setConnectionFallbackRole(connectionId, role ? asRoleId(role) : undefined);
+		track("eryn_connection_fallback_role_updated", role ? { role } : {});
+
+		return { ok: role ? "Fallback role saved." : "Fallback role uses the server default." };
+	},
+	"connections/discord-role/add": async ({ env, id, origin, fields, access, track }) => {
+		if (!access.admin) throw botError("Only an admin can map a Discord role.");
+		const target = fromWorker(env, origin).server(id);
+		const connectionId = field(fields, "connectionId");
+		const connection = await target.connectionView(connectionId);
+		const guildId = connection?.discord?.guildId;
+
+		if (!connection || !guildId) throw botError("That Discord server is no longer connected.");
+		const discordRoleId = field(fields, "discordRoleId").trim();
+
+		if (!discordRoleId || discordRoleId === (guildId as string)) throw botError("Choose a Discord role to map.");
+		const roleId = field(fields, "roleId");
+		const policy = await target.policy();
+
+		if (!policy.roles.some((role) => role.id === roleId)) throw botError("Choose an Eryn role that exists.");
+		const directory = (await target.discordDirectories())[connectionId];
+		const role = (directory?.roles ?? []).find((entry) => entry.id === discordRoleId);
+
+		await target.setDiscordRoleMapping(connectionId, discordRoleId, roleId, role?.name ?? discordRoleId);
+		track("eryn_discord_role_mapped", { role: roleId });
+
+		return { ok: "Discord role mapped." };
+	},
+	"connections/discord-role/remove": async ({ env, id, origin, fields, access, track }) => {
+		if (!access.admin) throw botError("Only an admin can remove a Discord role mapping.");
+		const connectionId = field(fields, "connectionId");
+		const discordRoleId = field(fields, "discordRoleId").trim();
+
+		if (!discordRoleId) throw botError("Choose a Discord role to remove.");
+		await fromWorker(env, origin).server(id).removeDiscordRoleMapping(connectionId, discordRoleId);
+		track("eryn_discord_role_unmapped");
+
+		return { ok: "Discord role removed." };
+	},
+	"connections/conversation-rules": async ({ env, id, origin, fields, access, track }) => {
+		if (!access.admin) throw botError("Only an admin can change conversation rules.");
+		const channelId = field(fields, "channelId").trim();
+
+		if (!channelId) throw botError("Choose a conversation.");
+		const rules = rulesOf(fields);
+
+		await fromWorker(env, origin).server(id).setConversationRules(channelId, rules);
+		track("eryn_conversation_rules_updated", { rules: rules.length });
+
+		return { ok: rules.length ? "Conversation rules saved." : "Conversation rules removed." };
 	},
 	"connections/imessage/add": async ({ env, id, origin, fields, user, access }) => {
 		const apiKeyId = required({ fields }, "apiKeyId", "Add the SendBlue API key id.");

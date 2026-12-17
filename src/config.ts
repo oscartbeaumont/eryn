@@ -92,7 +92,7 @@ export const KEYS = {
 	messagingConnection: "messaging:connection:",
 	/** Which channel an OpenCode session belongs to, so a tool can default. */
 	channelSession: "hub:session:",
-	/** The server's access policy (roles, members, assignments), plain. */
+	/** The server's shared access policy (roles, members, default role), plain. */
 	policy: "access:policy",
 	/** The latest speaker and permissions for a conversation. */
 	principal: "hub:principal:",
