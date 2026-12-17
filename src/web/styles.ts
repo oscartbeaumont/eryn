@@ -591,7 +591,7 @@ img { display: block; max-width: 100%; }
 .provider-model { padding: 0 16px 14px 58px; }
 .provider-model .field { gap: 5px; }
 .provider-model-row { display: flex; align-items: center; gap: 8px; }
-.provider-model-row .input, .provider-model-row .select { flex: 1; min-width: 0; }
+.provider-model-row .input, .provider-model-row .select, .provider-model-row .combobox { flex: 1; min-width: 0; }
 .provider-model .hint { margin: 2px 0 0; }
 .provider-model-readonly { display: grid; gap: 4px; padding: 0 16px 14px 58px; }
 .active-choice {
@@ -835,6 +835,70 @@ fieldset.field > legend.label { padding: 0; }
 	background-position: right 9px center;
 	background-size: 12px;
 }
+.combobox { position: relative; min-width: 0; }
+.combobox:not([data-enhanced]) .combobox-control { display: none; }
+.combobox[data-enhanced] .combobox-fallback { display: none; }
+.combobox-control { min-width: 0; }
+.combobox-trigger {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	height: 32px;
+	min-width: 0;
+	padding: 0 10px;
+	border: 1px solid var(--control-line);
+	border-radius: 6px;
+	background: var(--panel);
+	color: var(--ink);
+	font-size: 12px;
+	text-align: left;
+	box-shadow: var(--shadow);
+	transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
+}
+.combobox-trigger-label { flex: 1; min-width: 0; text-align: left; }
+.combobox-placeholder { color: var(--faint); }
+.combobox-chevron { display: flex; flex: none; color: var(--faint); transition: transform 160ms ease-out; }
+.combobox-chevron svg { width: 14px; height: 14px; }
+.combobox-trigger[aria-expanded="true"] .combobox-chevron { transform: rotate(180deg); }
+.combobox-trigger:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px var(--ring-soft); outline: none; }
+.combobox-trigger[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg); }
+.combobox-trigger:disabled { opacity: 1; background: var(--panel-raised); color: var(--muted); cursor: not-allowed; }
+.combobox-popup {
+	position: fixed;
+	z-index: 60;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border: 1px solid var(--line-strong);
+	border-radius: 8px;
+	background: var(--panel);
+	box-shadow: var(--shadow-popover);
+}
+.combobox-search { position: relative; display: flex; align-items: center; flex: none; padding: 8px; border-bottom: 1px solid var(--line); }
+.combobox-search .input { width: 100%; padding-left: 30px; }
+.combobox-search .search-icon { left: 18px; }
+.combobox-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px; overscroll-behavior: contain; }
+.combobox-option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 30px;
+	padding: 6px 9px;
+	border-radius: 6px;
+	color: var(--muted);
+	font-size: 12px;
+	cursor: pointer;
+}
+.combobox-option[aria-selected="true"] { color: var(--ink); }
+.combobox-option[data-active="true"] { background: var(--panel-raised); color: var(--ink); }
+.combobox-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combobox-option-check { display: flex; flex: none; color: var(--brand); opacity: 0; }
+.combobox-option-check svg { width: 13px; height: 13px; }
+.combobox-option[aria-selected="true"] .combobox-option-check { opacity: 1; }
+.combobox-empty { padding: 14px 10px; color: var(--faint); font-size: 12px; text-align: center; }
 .textarea { min-height: 96px; padding: 8px 10px; font-size: 12px; line-height: 1.6; resize: vertical; }
 .textarea.code { font-family: var(--font-mono); font-size: 11px; }
 .config-editor { min-height: 420px; line-height: 1.7; tab-size: 2; }
@@ -1570,8 +1634,9 @@ code { font-family: var(--font-mono); font-size: 11px; }
 @media (pointer: coarse) {
 	:root { --tabs-height: 44px; }
 	/* 16px text keeps iOS from zooming the page when a field takes focus. */
-	.input, .select, .textarea, .textarea.code { font-size: 16px; }
-	.input, .select { height: 44px; }
+	.input, .select, .textarea, .textarea.code, .combobox-trigger { font-size: 16px; }
+	.input, .select, .combobox-trigger { height: 44px; }
+	.combobox-option { min-height: 44px; font-size: 14px; }
 	.textarea { min-height: 96px; padding: 10px 12px; }
 	.btn { min-height: 44px; height: 44px; }
 	.btn-sm { min-height: 44px; height: 44px; padding: 0 12px; font-size: 12px; }
@@ -1617,7 +1682,8 @@ code { font-family: var(--font-mono); font-size: 11px; }
 	.btn-danger:hover:not(:disabled):not([aria-disabled="true"]) { background: rgba(240, 131, 123, 0.14); }
 	.btn-link:hover { color: var(--ink); }
 	.btn-link.danger:hover { color: #ffb3ad; }
-	.input:hover, .select:hover, .textarea:hover { border-color: var(--control-line-strong); }
+	.input:hover, .select:hover, .textarea:hover, .combobox-trigger:hover:not(:disabled) { border-color: var(--control-line-strong); }
+	.combobox-option:hover { background: var(--panel-raised); color: var(--ink); }
 	.alert a:hover { color: var(--ink); }
 	.disclosure > summary:hover { color: var(--ink); }
 	.type-card:hover { border-color: var(--control-line); background: var(--panel-raised); }
@@ -1629,7 +1695,7 @@ code { font-family: var(--font-mono); font-size: 11px; }
 /* High-contrast mode replaces custom colours; keep focus and switch state visible. */
 @media (forced-colors: active) {
 	:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
-	.input:focus-visible, .select:focus-visible, .textarea:focus-visible, .otp-input:focus-visible {
+	.input:focus-visible, .select:focus-visible, .textarea:focus-visible, .otp-input:focus-visible, .combobox-trigger:focus-visible {
 		outline: 2px solid CanvasText;
 		outline-offset: 2px;
 	}

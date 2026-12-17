@@ -12,7 +12,7 @@ import type {
 	RawAnswer,
 } from "../../server/do.ts";
 import type { PendingOAuth } from "../../server/models.ts";
-import { alert, badge, card, emptyState } from "../components.ts";
+import { alert, badge, card, combobox, emptyState } from "../components.ts";
 import { icon } from "../icons.ts";
 import { h, raw } from "../markup.ts";
 import type { Markup } from "../markup.ts";
@@ -119,9 +119,23 @@ function modelPicker(data: ServerPageData, connection: ProviderConnectionView, m
 	const hasModels = models.length > 0;
 	const current = connection.model ?? "";
 	const known = models.some((model) => model.id === current);
-	const fallback = current && !known ? h`<option value="${current}" selected>${current}</option>` : "";
+	const options = [
+		...(current && !known ? [{ value: current, label: current }] : []),
+		...models.map((model) => ({ value: model.id, label: modelOptionLabel(model) })),
+	];
 
-	return h`<form class="provider-model-form" method="post" action="${base(data)}/inference/model"><input type="hidden" name="connectionID" value="${connection.id}"><div class="field"><label class="label" for="${domId}-model">Model</label><div class="provider-model-row"><select class="select" id="${domId}-model" name="model" required${hasModels ? "" : raw(" disabled")}>${fallback}${models.map((model) => option(model.id, modelOptionLabel(model), current === model.id))}</select><button class="btn btn-outline btn-sm" type="submit"${hasModels ? "" : raw(" disabled")}>Save model</button></div><p class="hint">${connection.active ? "The agent replies using this model." : hasModels ? "The agent uses this model when this connection is active." : "This provider has no chat models available."}</p></div></form>`;
+	return h`<form class="provider-model-form" method="post" action="${base(data)}/inference/model"><input type="hidden" name="connectionID" value="${connection.id}"><div class="field"><label class="label" for="${domId}-model">Model</label><div class="provider-model-row">${combobox({
+		id: domId + "-model",
+		name: "model",
+		value: current,
+		options,
+		placeholder: hasModels ? "Choose a model" : "No models available",
+		searchPlaceholder: "Search models",
+		searchLabel: "Search models",
+		emptyText: "No models match",
+		required: true,
+		disabled: !hasModels,
+	})}<button class="btn btn-outline btn-sm" type="submit"${hasModels ? "" : raw(" disabled")}>Save model</button></div><p class="hint">${connection.active ? "The agent replies using this model." : hasModels ? "The agent uses this model when this connection is active." : "This provider has no chat models available."}</p></div></form>`;
 }
 
 /** The code inside a provider's sign-in instructions, when it names one. */
