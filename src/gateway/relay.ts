@@ -6,11 +6,16 @@
  * object was billed for every second of the month. A Worker is billed for CPU
  * time, not wall time, and a cron invocation may run for 15 minutes.
  *
- * So every five minutes the cron opens the gateway, resumes the session the
- * previous run left, handles events live for {@link RELAY_WINDOW_MS}, then
- * closes in a way Discord keeps resumable and saves the session to D1. The next
- * run resumes it, and Discord replays whatever was sent during the few seconds
- * in between. A replay can repeat a message; Hub already drops repeats.
+ * So every five minutes the cron starts a run that takes the gateway over from
+ * the previous one. The new run asks for it in D1; the old run, which checks
+ * every couple of seconds, closes in a way Discord keeps resumable and saves
+ * the session; the new run resumes it, and Discord replays whatever was sent in
+ * the second or two in between. A replay can repeat a message; Hub already
+ * drops repeats.
+ *
+ * The old run holds on until it is asked, not until a fixed time, because cron
+ * runs start late (about 35 seconds in production) and a missed run would
+ * otherwise leave a gap. If no run comes, it holds for up to {@link RELAY_MAX_MS}.
  *
  * Five minutes keeps the reconnect rate close to what one long-lived
  * connection sees anyway (the Durable Object this replaced recycled its socket
@@ -30,11 +35,16 @@ import { COMMANDS, DiscordInbound } from "./inbound.ts";
 export const RELAY_INTERVAL_MS = 5 * 60_000;
 
 /**
- * How long each run holds the gateway, from its scheduled time. The last few
- * seconds of the interval are the hand-over: the run saves the session before
- * the next one starts and reads it.
+ * The longest a run holds the gateway, from its scheduled time, when no later
+ * run asks for it. A cron invocation may run for 15 minutes.
  */
-export const RELAY_WINDOW_MS = RELAY_INTERVAL_MS - 3_000;
+export const RELAY_MAX_MS = 14 * 60_000;
+
+/** How often the holding run checks whether a newer run wants the gateway. */
+const POLL_MS = 2_000;
+
+/** How long a new run waits for the old one to let go before resuming anyway. */
+const TAKEOVER_WAIT_MS = 10_000;
 
 /** How often a run saves its position, so a run that is killed loses little. */
 const CHECKPOINT_MS = 10_000;
@@ -55,6 +65,14 @@ const STATE_KEY = "discord:gateway";
 
 const ORIGIN_KEY = "discord:origin";
 
+/** The newest run, which the holding run hands the gateway to. */
+const HANDOVER_KEY = "discord:handover";
+
+interface Handover {
+	readonly run: string;
+	readonly startedAt: number;
+}
+
 /** What one run leaves for the next, in D1's `meta` table. */
 interface RelayState {
 	botUserId?: string;
@@ -66,9 +84,10 @@ interface RelayState {
 	identifies?: number[];
 	fatalUntil?: number;
 	ranAt?: number;
-	/** When the last run started, to tell whether runs are arriving on schedule. */
-	startedAt?: number;
 	connected?: boolean;
+	/** The run holding the gateway, and whether it has let go of it. */
+	holder?: string;
+	released?: boolean;
 }
 
 /** What a run reports back to the cron. */
@@ -91,14 +110,18 @@ async function writeMeta(db: D1Database, key: string, value: string): Promise<vo
 		.run();
 }
 
-async function loadState(db: D1Database): Promise<RelayState> {
-	const raw = await readMeta(db, STATE_KEY);
+async function readJson<T extends object>(db: D1Database, key: string): Promise<Partial<T>> {
+	const raw = await readMeta(db, key);
 
 	try {
-		return raw ? (JSON.parse(raw) as RelayState) : {};
+		return raw ? (JSON.parse(raw) as Partial<T>) : {};
 	} catch {
 		return {};
 	}
+}
+
+async function loadState(db: D1Database): Promise<RelayState> {
+	return await readJson<RelayState>(db, STATE_KEY);
 }
 
 let rememberedOrigin: string | undefined;
@@ -115,9 +138,11 @@ export async function rememberOrigin(env: Env, origin: string): Promise<void> {
 
 /** Whether the relay held the gateway in the current window, for the health endpoint. */
 export async function relayStatus(env: Env): Promise<{ connected: boolean }> {
-	const state = await loadState(await database(env));
+	const db = await database(env);
+	const [state, handover] = await Promise.all([loadState(db), readJson<Handover>(db, HANDOVER_KEY)]);
+	const recent = Date.now() - (handover.startedAt ?? 0) < RELAY_INTERVAL_MS + 2 * 60_000;
 
-	return { connected: state.connected === true && Date.now() - (state.ranAt ?? 0) < RELAY_INTERVAL_MS + 60_000 };
+	return { connected: recent && state.connected === true && state.released !== true };
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -132,17 +157,26 @@ export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 
 	if (!token) return { onSchedule: false };
 	const db = await database(env);
-	const [state, origin] = await Promise.all([loadState(db), readMeta(db, ORIGIN_KEY)]);
+	const run = crypto.randomUUID();
 	const now = Date.now();
-	const onSchedule = now - (state.startedAt ?? 0) < RELAY_INTERVAL_MS + 90_000;
+	const previous = await readJson<Handover>(db, HANDOVER_KEY);
+	const onSchedule = now - (previous.startedAt ?? 0) < RELAY_INTERVAL_MS + 90_000;
 
-	state.startedAt = now;
+	// Ask the run holding the gateway to let go, then wait until it has saved
+	// where it stopped. A run that died never answers; resume from its last
+	// checkpoint after a short wait.
+	await writeMeta(db, HANDOVER_KEY, JSON.stringify({ run, startedAt: now } satisfies Handover));
+	let state = await loadState(db);
 
-	if ((state.fatalUntil ?? 0) > now) {
-		await writeMeta(db, STATE_KEY, JSON.stringify(state));
-
-		return { onSchedule };
+	while (state.holder && state.released !== true && Date.now() - now < TAKEOVER_WAIT_MS) {
+		await sleep(500);
+		state = await loadState(db);
 	}
+
+	if (state.holder && state.released !== true) log("gateway", "the previous run did not hand over; resuming from its last checkpoint");
+	const origin = await readMeta(db, ORIGIN_KEY);
+
+	if ((state.fatalUntil ?? 0) > now) return { onSchedule };
 	const rest = discordRest(token);
 
 	if (!state.botUserId) {
@@ -162,7 +196,6 @@ export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 
 	if (!resumable && identifies.length >= IDENTIFY_BUDGET) {
 		log("gateway", "not identifying: " + identifies.length + " IDENTIFYs in the last day");
-		await writeMeta(db, STATE_KEY, JSON.stringify(state));
 
 		return { onSchedule };
 	}
@@ -184,31 +217,47 @@ export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 		state.identifies = [...identifies, ...Array.from({ length: socket.identifies }, () => now)];
 		state.ranAt = Date.now();
 		state.connected = socket.open;
+		state.holder = run;
 		await writeMeta(db, STATE_KEY, JSON.stringify(state));
 	};
 
+	state.holder = run;
+	state.released = false;
+	await writeMeta(db, STATE_KEY, JSON.stringify(state));
 	socket.ensure();
+	log("gateway", "took over the gateway " + Math.round((Date.now() - now) / 100) / 10 + "s after starting");
 
 	if (!resumable) await registerCommands(rest, state);
 	// A quiet stretch moves no sequence, so it writes nothing until the hand-over.
 	let saved = JSON.stringify(socket.sessions());
+	let saving: Promise<void> | undefined;
 	const checkpoint = setInterval(() => {
 		const current = JSON.stringify(socket.sessions());
 
 		if (current === saved) return;
 		saved = current;
-		void save().catch((error: unknown) => log("gateway", "could not save the session: " + describeError(error)));
+		saving = save().catch((error: unknown) => log("gateway", "could not save the session: " + describeError(error)));
 	}, CHECKPOINT_MS);
 
 	try {
-		await sleep(until - Date.now());
+		// Hold until a newer run asks, or the invocation is about to run out.
+		while (Date.now() < until) {
+			await sleep(Math.min(POLL_MS, until - Date.now()));
+			const latest: Partial<Handover> = await readJson<Handover>(db, HANDOVER_KEY).catch(() => ({}));
+
+			if (latest.run !== undefined && latest.run !== run) break;
+		}
 	} finally {
 		clearInterval(checkpoint);
+		// A checkpoint still being written must not land after the release.
+		await saving;
 		const open = socket.open;
 
 		socket.suspend();
 		if (socket.fatallyClosed) state.fatalUntil = Date.now() + FATAL_PAUSE_MS;
+		state.released = true;
 		await save();
+		log("gateway", "released the gateway after " + Math.round((Date.now() - now) / 1000) + "s");
 
 		if (!open) log("gateway", "the gateway was not connected at the end of this run");
 	}

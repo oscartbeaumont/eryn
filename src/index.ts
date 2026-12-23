@@ -24,7 +24,7 @@ import { guildCount } from "./discord/guilds.ts";
 import { handleInteraction } from "./discord/interactions.ts";
 import type { DiscordInteraction } from "./discord/socket.ts";
 import { Gateway } from "./gateway/do.ts";
-import { RELAY_WINDOW_MS, relayGateway, relayStatus, rememberOrigin } from "./gateway/relay.ts";
+import { RELAY_MAX_MS, relayGateway, relayStatus, rememberOrigin } from "./gateway/relay.ts";
 import { Hub } from "./hub/do.ts";
 import { isPostHogRequest, posthogProxy } from "./landing/analytics.ts";
 import { privacyPage, termsPage } from "./legal.ts";
@@ -633,7 +633,7 @@ export default {
 	 */
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
 		ctx.waitUntil(sweep(env).catch((error: unknown) => log("db", "sweep failed: " + describeError(error))));
-		const run = await relayGateway(env, controller.scheduledTime + RELAY_WINDOW_MS).catch((error: unknown) => {
+		const run = await relayGateway(env, controller.scheduledTime + RELAY_MAX_MS).catch((error: unknown) => {
 			log("gateway", "relay failed: " + describeError(error));
 
 			return undefined;
