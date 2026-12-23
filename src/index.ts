@@ -627,14 +627,12 @@ export default {
 	},
 
 	/**
-	 * Runs every minute, and spends nearly all of it holding the Discord
+	 * Runs every five minutes, and spends nearly all of it holding the Discord
 	 * gateway (see `gateway/relay.ts`). A Worker is not billed for that wall
 	 * time; the Durable Object that used to hold the socket was.
 	 */
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-		const fifth = new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0;
-
-		if (fifth) ctx.waitUntil(sweep(env).catch((error: unknown) => log("db", "sweep failed: " + describeError(error))));
+		ctx.waitUntil(sweep(env).catch((error: unknown) => log("db", "sweep failed: " + describeError(error))));
 		const run = await relayGateway(env, controller.scheduledTime + RELAY_WINDOW_MS).catch((error: unknown) => {
 			log("gateway", "relay failed: " + describeError(error));
 
@@ -643,8 +641,8 @@ export default {
 
 		// An instance of the old Gateway object still running an earlier deploy
 		// holds its own socket. A call from this deploy restarts it into the
-		// current code, which holds none. Only once the relay runs every minute:
-		// until then the old socket is what covers the gaps.
-		if (fifth && run?.everyMinute) await fromWorker(env).gateway().wake().catch(() => undefined);
+		// current code, which holds none. Only once the relay is covering the
+		// gateway on schedule: until then the old socket covers the gaps.
+		if (run?.onSchedule) await fromWorker(env).gateway().wake().catch(() => undefined);
 	},
 } satisfies ExportedHandler<Env>;

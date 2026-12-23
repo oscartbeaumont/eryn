@@ -6,11 +6,15 @@
  * object was billed for every second of the month. A Worker is billed for CPU
  * time, not wall time, and a cron invocation may run for 15 minutes.
  *
- * So every minute the cron opens the gateway, resumes the session the previous
- * minute left, handles events live for {@link RELAY_WINDOW_MS}, then closes in
- * a way Discord keeps resumable and saves the session to D1. The next minute
- * resumes it, and Discord replays whatever was sent during the few seconds in
- * between. A replay can repeat a message; Hub already drops repeats.
+ * So every five minutes the cron opens the gateway, resumes the session the
+ * previous run left, handles events live for {@link RELAY_WINDOW_MS}, then
+ * closes in a way Discord keeps resumable and saves the session to D1. The next
+ * run resumes it, and Discord replays whatever was sent during the few seconds
+ * in between. A replay can repeat a message; Hub already drops repeats.
+ *
+ * Five minutes keeps the reconnect rate close to what one long-lived
+ * connection sees anyway (the Durable Object this replaced recycled its socket
+ * every six), while a run that dies early leaves at most one window uncovered.
  */
 
 import { log, optional } from "../config.ts";
@@ -22,12 +26,15 @@ import { describeError } from "../errors.ts";
 import { fromWorker } from "../platform/clients.ts";
 import { COMMANDS, DiscordInbound } from "./inbound.ts";
 
+/** How often the cron starts a run. Must match the schedule in `cloudflare.config.ts`. */
+export const RELAY_INTERVAL_MS = 5 * 60_000;
+
 /**
- * How long each cron run holds the gateway, from its scheduled minute. The
- * rest of the minute is the hand-over: the run saves the session before the
- * next one starts and reads it.
+ * How long each run holds the gateway, from its scheduled time. The last few
+ * seconds of the interval are the hand-over: the run saves the session before
+ * the next one starts and reads it.
  */
-export const RELAY_WINDOW_MS = 57_000;
+export const RELAY_WINDOW_MS = RELAY_INTERVAL_MS - 3_000;
 
 /** How often a run saves its position, so a run that is killed loses little. */
 const CHECKPOINT_MS = 10_000;
@@ -59,7 +66,7 @@ interface RelayState {
 	identifies?: number[];
 	fatalUntil?: number;
 	ranAt?: number;
-	/** When the last run started, to tell whether the cron fires every minute yet. */
+	/** When the last run started, to tell whether runs are arriving on schedule. */
 	startedAt?: number;
 	connected?: boolean;
 }
@@ -67,11 +74,10 @@ interface RelayState {
 /** What a run reports back to the cron. */
 export interface RelayRun {
 	/**
-	 * Whether the previous run started about a minute ago. A changed cron takes
-	 * up to 15 minutes to reach every location, and until it does, runs may come
-	 * only every five minutes and leave most of the time uncovered.
+	 * Whether the previous run started one interval ago, so the relay is
+	 * covering the gateway without gaps.
 	 */
-	readonly everyMinute: boolean;
+	readonly onSchedule: boolean;
 }
 
 async function readMeta(db: D1Database, key: string): Promise<string | undefined> {
@@ -107,11 +113,11 @@ export async function rememberOrigin(env: Env, origin: string): Promise<void> {
 	await writeMeta(await database(env), ORIGIN_KEY, origin);
 }
 
-/** Whether the relay held the gateway within the last minute or so, for the health endpoint. */
+/** Whether the relay held the gateway in the current window, for the health endpoint. */
 export async function relayStatus(env: Env): Promise<{ connected: boolean }> {
 	const state = await loadState(await database(env));
 
-	return { connected: state.connected === true && Date.now() - (state.ranAt ?? 0) < 2 * 60_000 };
+	return { connected: state.connected === true && Date.now() - (state.ranAt ?? 0) < RELAY_INTERVAL_MS + 60_000 };
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -120,22 +126,22 @@ async function sleep(ms: number): Promise<void> {
 	});
 }
 
-/** Hold the gateway until `until`, then hand it over. Runs once per cron minute. */
+/** Hold the gateway until `until`, then hand it over. Runs once per cron interval. */
 export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 	const token = optional(env, "DISCORD_BOT_TOKEN");
 
-	if (!token) return { everyMinute: false };
+	if (!token) return { onSchedule: false };
 	const db = await database(env);
 	const [state, origin] = await Promise.all([loadState(db), readMeta(db, ORIGIN_KEY)]);
 	const now = Date.now();
-	const everyMinute = now - (state.startedAt ?? 0) < 90_000;
+	const onSchedule = now - (state.startedAt ?? 0) < RELAY_INTERVAL_MS + 90_000;
 
 	state.startedAt = now;
 
 	if ((state.fatalUntil ?? 0) > now) {
 		await writeMeta(db, STATE_KEY, JSON.stringify(state));
 
-		return { everyMinute };
+		return { onSchedule };
 	}
 	const rest = discordRest(token);
 
@@ -143,7 +149,7 @@ export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 		try {
 			state.botUserId = (await rest.me()).id;
 		} catch (error) {
-			// Usually a wrong token. Asking again every minute would not fix it.
+			// Usually a wrong token. Asking again every run would not fix it.
 			state.fatalUntil = now + FATAL_PAUSE_MS;
 			await writeMeta(db, STATE_KEY, JSON.stringify(state));
 			throw error;
@@ -158,7 +164,7 @@ export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 		log("gateway", "not identifying: " + identifies.length + " IDENTIFYs in the last day");
 		await writeMeta(db, STATE_KEY, JSON.stringify(state));
 
-		return { everyMinute };
+		return { onSchedule };
 	}
 
 	const inbound = new DiscordInbound(env, rest, state.botUserId, fromWorker(env, origin), origin);
@@ -184,7 +190,7 @@ export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 	socket.ensure();
 
 	if (!resumable) await registerCommands(rest, state);
-	// A quiet minute moves no sequence, so it writes nothing until the hand-over.
+	// A quiet stretch moves no sequence, so it writes nothing until the hand-over.
 	let saved = JSON.stringify(socket.sessions());
 	const checkpoint = setInterval(() => {
 		const current = JSON.stringify(socket.sessions());
@@ -211,7 +217,7 @@ export async function relayGateway(env: Env, until: number): Promise<RelayRun> {
 	// run has the socket; this one only has to finish handing these over.
 	await inbound.settled();
 
-	return { everyMinute };
+	return { onSchedule };
 }
 
 async function registerCommands(rest: ReturnType<typeof discordRest>, state: RelayState): Promise<void> {

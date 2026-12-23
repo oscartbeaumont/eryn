@@ -107,8 +107,9 @@ in D1, and forwards normalised messages to that server's `inbound` method.
 The socket is not held by a Durable Object. An object with an outbound
 WebSocket can never hibernate, so it would be billed for every second of the
 month, about 335,000 GB-s. A Worker is billed for CPU, not wall time, and a cron
-run may last 15 minutes. So the cron runs every minute and each run holds the
-gateway for 57 seconds (`src/gateway/relay.ts`). It resumes the session the
+run may last 15 minutes. So the cron runs every five minutes and each run holds
+the gateway for 4 minutes 57 seconds (`src/gateway/relay.ts`), about as many
+reconnects as one long-lived socket sees anyway. It resumes the session the
 previous run saved in D1, and Discord replays anything sent in the gap. It closes
 with code 4000, which keeps the session resumable, and saves the session for
 the next run. A replay can repeat a message, and Hub drops repeats. The

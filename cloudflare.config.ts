@@ -69,7 +69,7 @@ export default defineConfig({
 			traces: { enabled: true, persist: true },
 			issues: { enabled: true },
 		},
-		triggers: [triggers.scheduled({ schedule: "* * * * *" })],
+		triggers: [triggers.scheduled({ schedule: "*/5 * * * *" })],
 		env: {
 			ASSETS: bindings.assets(),
 
