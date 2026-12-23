@@ -94,6 +94,9 @@ interface CommandSummary {
 
 const HOST_VERSION = "8";
 
+/** Host events that mean a conversation is moving. */
+const TURN_EVENT = /^(session|message|permission|question)\./;
+
 /** The name Eryn's own messaging MCP server has in every host. */
 const ERYN_MCP = "eryn";
 
@@ -164,8 +167,13 @@ export class ServerAgent {
 	private readyAt = 0;
 	/** Sessions OpenCode reports as running a turn, from `session.status` events. */
 	private readonly busySessions = new Set<string>();
-	/** When the host last sent any event. A running turn streams them steadily. */
-	lastEventAt = 0;
+	/**
+	 * When the host last sent an event about a turn. A running turn streams them
+	 * steadily, and \`session.status\` idle is the last one, so this is when the
+	 * conversation last moved. Bus-wide events are not counted, so a periodic
+	 * one cannot keep an idle host up.
+	 */
+	lastTurnEventAt = 0;
 
 	constructor(private readonly deps: AgentDeps) {
 		this.connections = new ConnectBroker({
@@ -320,10 +328,13 @@ export class ServerAgent {
 
 		this.running = { promise, signature: key };
 		this.readyAt = Date.now() + 3_000;
+		const started = Date.now();
 
 		void promise
 			.then(async (host) => {
 				this.readyAt = Date.now() + 3_000;
+				// Every message after an idle close pays this, so it is worth seeing.
+				log("server", "host started in " + (Date.now() - started) + "ms");
 				this.deps.hostStarted();
 				this.startConsuming(host);
 				await this.attachAll(host);
@@ -458,7 +469,6 @@ export class ServerAgent {
 	private readonly handling = new Set<Promise<void>>();
 
 	private trackEvent(event: unknown): void {
-		this.lastEventAt = Date.now();
 		const run = (async () => {
 			try {
 				await this.handleEvent(event as never);
@@ -499,6 +509,7 @@ export class ServerAgent {
 		const data = toJsonObject(event?.data);
 
 		if (!type || !data) return;
+		if (TURN_EVENT.test(type)) this.lastTurnEventAt = Date.now();
 
 		if (type === "session.status") {
 			const sessionID = stringField(data, "sessionID");

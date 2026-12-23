@@ -162,8 +162,9 @@ create the watch. That is the bootstrap path, not the steady state.
 The OpenCode host lives in the Server's memory, and a Durable Object is billed
 for every second it stays in memory, so the host is not kept up. It starts when
 something needs it (an inbound message, a console page, an MCP trigger, or a
-scheduled automation) and closes after three quiet minutes, so the object can
-hibernate.
+scheduled automation) and closes after a quiet minute, so the object can
+hibernate. A cold start takes about a second, and real traffic comes in bursts,
+so a longer window buys few warm starts for a lot of billed time.
 
 Messages need no live host. An inbound message is recorded in Hub before the
 Server starts the host. The conversation's watch then reconnects from the cursor
@@ -178,7 +179,8 @@ Before closing, the Server checks what a sleeping host would miss:
   trigger turn keeps the host up. These live only in memory.
 - Time-based automations (`at`, `every`, `cron`) get an alarm a few seconds
   before their next due time, which starts the host so OpenCode's scheduler
-  can run them.
+  can run them. Each run costs a host start, the turn, and the idle minute, so
+  an automation every few minutes costs nearly as much as staying up.
 - A watch on any MCP server other than Eryn's own keeps the host up, because
   only the open stream would see that server's events.
 

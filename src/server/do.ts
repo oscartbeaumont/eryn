@@ -103,7 +103,7 @@ const BUSY_MS = 5 * 60_000;
  * keeps the object in memory and is billed for every second of it, so it is
  * closed once quiet; the next message rebuilds it from storage.
  */
-const IDLE_MS = 3 * 60_000;
+const IDLE_MS = 60_000;
 
 /** How often a host that has to stay up is checked again. */
 const RECHECK_MS = 60_000;
@@ -668,15 +668,17 @@ export class Server extends RpcObject {
 	private async idle(): Promise<void> {
 		if (!this.agent.hasHost()) return;
 		const now = Date.now();
-		const quiet = now - this.lastActivityAt;
+		// The window starts when the conversation last moved, which for a long
+		// turn is when it finished, not when the message that started it came in.
+		const last = Math.max(this.lastActivityAt, this.agent.lastTurnEventAt);
+		const quiet = now - last;
 
 		if (this.inFlight > 0) return await this.alarms.set("idle", now + IDLE_MS);
-		if (quiet < IDLE_MS) return await this.alarms.set("idle", this.lastActivityAt + IDLE_MS);
 		if (this.agent.busy()) {
-			const silent = now - Math.max(this.lastActivityAt, this.agent.lastEventAt);
-
-			if (silent < STUCK_MS) return await this.alarms.set("idle", now + RECHECK_MS);
-			log("server", "closing a busy host that has sent no event for " + Math.round(silent / 60_000) + " minutes");
+			if (quiet < STUCK_MS) return await this.alarms.set("idle", now + RECHECK_MS);
+			log("server", "closing a busy host that has sent no event for " + Math.round(quiet / 60_000) + " minutes");
+		} else if (quiet < IDLE_MS) {
+			return await this.alarms.set("idle", last + IDLE_MS);
 		}
 
 		const plan = await this.agent.sleepPlan().catch((error: unknown) => {
