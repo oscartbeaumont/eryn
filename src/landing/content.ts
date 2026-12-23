@@ -55,13 +55,6 @@ export const FEATURES: readonly Feature[] = [
 		area: "Access",
 		example: "Allow once · Always · Block",
 	},
-	{
-		icon: "terminal",
-		title: "Your own machines",
-		body: "Pair a computer and the agent can hand it work. Opt-in, per server, and revocable at any time.",
-		area: "Machines",
-		example: "run the tests on my desktop",
-	},
 ];
 
 export interface Step {

@@ -28,7 +28,6 @@ import { Hub } from "./hub/do.ts";
 import { isPostHogRequest, posthogProxy } from "./landing/analytics.ts";
 import { privacyPage, termsPage } from "./legal.ts";
 import { handleFileRequest } from "./files/routes.ts";
-import { handleMachinesRequest } from "./machines/routes.ts";
 import { handleMcp } from "./mcp/eryn.ts";
 import { connectKeyPage, mcpPage } from "./mcp/pages.ts";
 import { CONNECT_PATH, MCP_CALLBACK_PATH, MCP_START_PATH, MCP_TRIGGER_PATH, WEBHOOK_TRIGGER_PATH } from "./mcp/paths.ts";
@@ -37,11 +36,10 @@ import { fromWorker } from "./platform/clients.ts";
 import { describeError } from "./errors.ts";
 import { readMcpToken, readTriggerToken } from "./mcp/token.ts";
 import { BOT_PERMISSIONS, HOSTED_ORIGIN, installUrl } from "./public.ts";
-import { Machines } from "./machines/do.ts";
 import { Server } from "./server/do.ts";
 import { handleWeb } from "./web/routes.ts";
 
-export { Control, Server, Hub, Gateway, Machines };
+export { Control, Server, Hub, Gateway };
 
 const ED25519 = { name: "Ed25519" } as const;
 
@@ -450,10 +448,6 @@ async function handleMcpCallback(request: Request, env: Env): Promise<Response> 
 export async function handleWorkerRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response | undefined> {
 	const url = new URL(request.url);
 	const path = url.pathname;
-
-	const machines = await handleMachinesRequest(request, env, ctx);
-
-	if (machines) return machines;
 
 	if (path === INTERACTIONS_PATH) return await handleInteractions(request, env, ctx);
 

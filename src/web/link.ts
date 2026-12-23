@@ -136,7 +136,6 @@ export async function handleIdentityLink(request: Request, env: Env, ctx: Execut
 				title: surface + " linked",
 				message: "Messages from " + name + " now speak as " + user.email + ". You can close this tab.",
 				tone: "success",
-				extra: h`<a class="btn btn-outline btn-block" href="/console/account">Your account</a>`,
 			});
 		} catch (error) {
 			return card({ title: "Not linked", message: describeError(error), status: 400, tone: "danger" });
@@ -149,7 +148,7 @@ export async function handleIdentityLink(request: Request, env: Env, ctx: Execut
 
 	return card({
 		title: "Link " + surface,
-		message: "Link " + name + " to " + user.email + "? Messages from it will speak as you: your role in each server, your personal connections, and your machines.",
+		message: "Link " + name + " to " + user.email + "? Messages from it will speak as you: your role in each server and your personal connections.",
 		extra: form,
 	});
 }

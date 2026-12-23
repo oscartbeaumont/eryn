@@ -18,14 +18,13 @@
 			{ "name": "CONTROL", "class_name": "Control" },
 			{ "name": "SERVER", "class_name": "Server" },
 			{ "name": "HUB", "class_name": "Hub" },
-			{ "name": "GATEWAY", "class_name": "Gateway" },
-			{ "name": "MACHINES", "class_name": "Machines" }
+			{ "name": "GATEWAY", "class_name": "Gateway" }
 		]
 	},
 	// v1 is the original Discord-only bot. v2 is the decoupled redesign. v3
-	// adds the per-user Machines object for paired computers. A fresh
-	// deployment applies all three; an existing one keeps its old objects until
-	// they are deleted.
+	// added the per-user Machines object for paired computers, and v4 deletes
+	// it now that machines are gone. An existing deployment keeps its other old
+	// objects until they are deleted.
 	"migrations": [
 		{
 			"tag": "v1",
@@ -38,6 +37,10 @@
 		{
 			"tag": "v3",
 			"new_sqlite_classes": ["Machines"]
+		},
+		{
+			"tag": "v4",
+			"deleted_classes": ["Machines"]
 		}
 	],
 	"ai": { "binding": "AI" },

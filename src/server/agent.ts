@@ -712,32 +712,6 @@ export class ServerAgent {
 		}
 	}
 
-	/**
-	 * Tell a conversation that one of its machine jobs finished.
-	 *
-	 * This reuses the direct-prompt path a first message takes: the agent is
-	 * told in the conversation's own session so it can mention the result in
-	 * whatever channel the conversation lives on. A conversation that has gone
-	 * away is ignored.
-	 */
-	async machineFinished(input: {
-		readonly channel: string;
-		readonly sessionID?: string;
-		readonly text: string;
-	}): Promise<boolean> {
-		const existing = (await this.deps.conversations()).find((entry) => entry.channelId === input.channel);
-
-		if (!existing) return false;
-		const host = await this.ensureHost();
-		const record = await this.attach(host, existing);
-		const sessionID = record.sessionID ?? input.sessionID;
-
-		if (!sessionID) return false;
-		await host.sessions.prompt({ sessionID, text: input.text });
-
-		return true;
-	}
-
 	/** Read the latest assistant text for a trigger without prompting it. */
 	async triggerRead(conversation: Conversation): Promise<TriggerReadResult> {
 		const sessionID = conversation.sessionID;

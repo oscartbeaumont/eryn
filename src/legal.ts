@@ -20,8 +20,8 @@ import { publicShell } from "./web/pages.ts";
 
 const CONTACT = "oscar@otbeaumont.me";
 
-const UPDATED = "17 December 2026";
-const UPDATED_ISO = "2026-12-17";
+const UPDATED = "23 December 2026";
+const UPDATED_ISO = "2026-12-23";
 
 /**
  * A link inside the policy copy. External destinations are marked as such,
@@ -58,7 +58,7 @@ export function termsPage(): Response {
 		"The terms that govern use of Eryn, the messaging agent.",
 		`<p>Thank you for using Eryn. Eryn is a personal agent you can reach from Discord, iMessage, and the web, built and run by one person. We don't know every person who uses it, so these Terms of Service ("Terms") set out what you can expect from us and what we expect from you.</p>
 
-<p>When we say "we", "our", or "us", we mean Oscar Beaumont, who operates Eryn. When we say "Eryn" or "the Service", we mean the hosted service at eryn.otbeaumont.me, including the web console, the Discord bot, iMessage connections, the machine plugin, and the MCP endpoints. When we say "you", we mean anyone who uses the Service: someone with an Eryn account, someone who adds Eryn to a Discord server or connects a phone number, and someone who messages Eryn in a conversation it is part of.</p>
+<p>When we say "we", "our", or "us", we mean Oscar Beaumont, who operates Eryn. When we say "Eryn" or "the Service", we mean the hosted service at eryn.otbeaumont.me, including the web console, the Discord bot, iMessage connections, and the MCP endpoints. When we say "you", we mean anyone who uses the Service: someone with an Eryn account, someone who adds Eryn to a Discord server or connects a phone number, and someone who messages Eryn in a conversation it is part of.</p>
 
 <p>The Eryn source code is open source and covered by the licence in its ${link("https://github.com/oscartbeaumont/eryn", 'repository<span class="sr-only"> (the Eryn source code)</span>', true)}. These Terms cover only the hosted Service. If you use a copy of Eryn that someone else runs, ask that person about their terms.</p>
 
@@ -68,7 +68,7 @@ export function termsPage(): Response {
 
 <h2>Account terms</h2>
 <ul>
-<li>You are responsible for keeping access to your email account secure, since that is how you sign in to Eryn, and for the security of any computer you pair with Eryn. We cannot and will not be liable for any loss or damage from your failure to do so.</li>
+<li>You are responsible for keeping access to your email account secure, since that is how you sign in to Eryn. We cannot and will not be liable for any loss or damage from your failure to do so.</li>
 <li>You are responsible for everything that happens in an Eryn server you own or administer. That includes what the people allowed to message it do, the roles and permissions you give them, and the accounts, providers, and tools you connect to it.</li>
 <li>If you set Eryn up for a group, such as a Discord server or a team, you confirm that you are allowed to do that for the group, and that the group's members are told Eryn is there and what it can see.</li>
 <li>You must be at least 13 years old, and old enough in your country to agree to these Terms and to the processing described in the Privacy Policy. If you use Eryn through Discord, you must also meet Discord's minimum age.</li>
@@ -85,14 +85,10 @@ export function termsPage(): Response {
 <li>read and write files in the server's workspace;</li>
 <li>call tools on the MCP servers you link, which can act on the accounts behind them, such as sending email or changing records;</li>
 <li>search the web and read web pages;</li>
-<li>run scheduled automations when nobody is watching; and</li>
-<li>run OpenCode on computers you pair with it (see <em>Your computers</em> below).</li>
+<li>run scheduled automations when nobody is watching.</li>
 </ul>
 <p>Eryn asks for approval before many actions, but approvals and role rules are only as safe as the settings you choose. You are responsible for the actions Eryn takes in a server you configured or on instructions you gave it, and for checking that they are what you wanted.</p>
 <p>Eryn uses language models, which can be wrong, incomplete, or unsafe. Its output is not professional advice. Check it before you rely on it. You are responsible for what you do with it.</p>
-
-<h2>Your computers</h2>
-<p>Pairing a computer lets Eryn send it work. The machine plugin runs OpenCode on that computer, so Eryn's requests can read and change files and run commands there, within the permissions that OpenCode is configured with. Pair only computers you are allowed to use this way, review OpenCode's permission settings, and revoke a machine from the console when you no longer want Eryn to reach it. We are not responsible for changes made to a paired computer, or data lost from it, as a result of work you or people using your server asked Eryn to do.</p>
 
 <h2>Third-party services, plugins, and MCP servers</h2>
 <p>Eryn depends on Cloudflare, Discord, SendBlue, and the inference providers, MCP servers, and plugins each server chooses. Those services have their own terms and privacy practices. Eryn is not affiliated with Discord, SendBlue, Apple, OpenCode, or any model or MCP provider. Plugins are third-party code that Eryn downloads and runs for your server; install only plugins you trust. We are not responsible for the availability, behaviour, output, or charges of any third-party service, plugin, or integration.</p>
@@ -105,13 +101,13 @@ export function termsPage(): Response {
 <li>distribute malware, attempt unauthorised access, or interfere with Eryn or another service;</li>
 <li>send spam or run automated abuse;</li>
 <li>make decisions with legal or similarly significant effects on people without human review;</li>
-<li>connect credentials, accounts, or computers you are not authorised to use; or</li>
+<li>connect credentials or accounts you are not authorised to use; or</li>
 <li>resell or rebrand the hosted Service without our permission.</li>
 </ul>
 
 <h2>Ending your use, and termination</h2>
 <ul>
-<li>You can stop using Eryn at any time. A server owner can delete a server from the console, which deletes that server's settings, credentials, conversations, and workspace files. You can remove Eryn from a Discord server, disconnect a phone number, and revoke a paired computer at any time. To delete your account itself, email ${MAIL}; we do not yet offer this in the console. The ${link("/privacy", "Privacy Policy")} explains how long deleted data can remain in backups.</li>
+<li>You can stop using Eryn at any time. A server owner can delete a server from the console, which deletes that server's settings, credentials, conversations, and workspace files. You can remove Eryn from a Discord server and disconnect a phone number at any time. To delete your account itself, email ${MAIL}; we do not yet offer this in the console. The ${link("/privacy", "Privacy Policy")} explains how long deleted data can remain in backups.</li>
 <li>We may suspend or end access to Eryn, for a person or a server, at any time and for any reason. We will most likely do this if these Terms are broken, if a server creates a security or cost risk, or if the law requires it. Ending access can include deleting the server and its content.</li>
 <li>Verbal, physical, written, or other abuse (including threats of abuse or retribution) aimed at the people who run Eryn will result in immediate termination.</li>
 </ul>
@@ -138,7 +134,7 @@ export function termsPage(): Response {
 <p>We build Eryn with care, but there is no such thing as software that pleases everyone. We make no promise that Eryn will meet your particular needs. Like all software, it has bugs. We work through the ones reported to us, giving priority to security and privacy, but not every bug will get fixed and we don't promise that Eryn will be error-free.</p>
 
 <h2>Liability</h2>
-<p><strong>To the fullest extent the law allows, we will not be liable, in law or in equity, to you or to anyone else for any direct, indirect, incidental, special, consequential, punitive, or exemplary damages, including lost profits, goodwill, use, data, or other intangible losses, even if we were told they were possible. That applies to damages resulting from: (i) using or not being able to use Eryn; (ii) actions Eryn took on your instructions or on the instructions of people in a server you administer, including actions on connected accounts and paired computers; (iii) unauthorised access to or alteration of your transmissions or data; (iv) statements or conduct of any third party, including inference providers, MCP servers, and plugins; or (v) anything else relating to these Terms or the Service, whether in contract, tort (including negligence), or any other theory of liability.</strong></p>
+<p><strong>To the fullest extent the law allows, we will not be liable, in law or in equity, to you or to anyone else for any direct, indirect, incidental, special, consequential, punitive, or exemplary damages, including lost profits, goodwill, use, data, or other intangible losses, even if we were told they were possible. That applies to damages resulting from: (i) using or not being able to use Eryn; (ii) actions Eryn took on your instructions or on the instructions of people in a server you administer, including actions on connected accounts; (iii) unauthorised access to or alteration of your transmissions or data; (iv) statements or conduct of any third party, including inference providers, MCP servers, and plugins; or (v) anything else relating to these Terms or the Service, whether in contract, tort (including negligence), or any other theory of liability.</strong></p>
 <p>Nothing in these Terms excludes or limits any liability, guarantee, or right that the law where you live does not allow to be excluded or limited, such as consumer guarantees.</p>
 <p>In other words, choosing Eryn means betting on a free service run by one person. If the bet does not work out, that is on you, not us. We try hard to be a safe bet.</p>
 
@@ -171,7 +167,6 @@ export function privacyPage(): Response {
 
 <p><strong>Server configuration and credentials.</strong> We store the settings for each server: its inference provider and model, API keys or OAuth credentials for that provider, the URLs, tokens, and OAuth data of linked MCP servers, SendBlue credentials, roles and permission rules, automations, and installed plugins. Credentials are encrypted before they are stored.</p>
 
-<p><strong>Your computers.</strong> When you pair a computer, we store its name, hostname, operating system, OpenCode and plugin versions, its working directory, and when it was last online. We store its access token only in a hashed form. Work sent to a paired computer, including its prompt, any files, progress, and result, is stored so that it can be delivered and checked later. We keep the 200 most recent finished jobs for each account and delete older ones. Revoking a computer cancels its queued work. The computer itself keeps whatever OpenCode keeps locally.</p>
 
 <p><strong>Shared files and plugins.</strong> When Eryn sends you a file, it uploads a copy and sends a private link. The link stops working after 24 hours, but the copy is kept so that the agent can refer to it later. It is not removed automatically, even when the server is deleted; ask us and we will delete it. When a server installs a plugin, we download it from npm (through esm.sh) or from the URL given, and store the code so it can run.</p>
 
@@ -195,8 +190,7 @@ export function privacyPage(): Response {
 <li>the <strong>inference provider</strong> a server chooses receives the messages, history, files, and tool results the agent needs to respond;</li>
 <li><strong>MCP servers</strong> a server links receive the requests and arguments Eryn sends to their tools;</li>
 <li><strong>plugins</strong> a server installs run with access to that server's agent;</li>
-<li><strong>web search and websites</strong> receive the search queries and requests the agent makes;</li>
-<li><strong>paired computers</strong> receive the work and files sent to them; and</li>
+<li><strong>web search and websites</strong> receive the search queries and requests the agent makes; and</li>
 <li><strong>agents connected to an MCP endpoint</strong> a server creates can send messages into a conversation and read replies.</li>
 </ul>
 <p>Those services handle data under their own privacy policies.</p>
@@ -220,10 +214,10 @@ export function privacyPage(): Response {
 <li><strong>Right to withdraw consent.</strong> Where processing relies on consent, such as a connected account, you can withdraw it by removing the connection or by asking us.</li>
 <li><strong>Right to complain.</strong> You can complain to the data protection or privacy authority where you live.</li>
 </ul>
-<p>Server owners can remove provider credentials, MCP links, plugins, automations, and connections, or delete the whole server, from the ${link("/console", "console")}. Anyone can revoke a paired computer from their account page. For anything else, including deleting your account or data about you held in someone else's server, email ${MAIL}, with the Discord user ID, phone number, or email address involved. We may need to confirm that the data is yours before we act on a request.</p>
+<p>Server owners can remove provider credentials, MCP links, plugins, automations, and connections, or delete the whole server, from the ${link("/console", "console")}. For anything else, including deleting your account or data about you held in someone else's server, email ${MAIL}, with the Discord user ID, phone number, or email address involved. We may need to confirm that the data is yours before we act on a request.</p>
 
 <h2>How we secure your data</h2>
-<p>All traffic to Eryn is encrypted with TLS. Provider keys, OAuth tokens, SendBlue credentials, and MCP tokens are sealed with AES-GCM under a key held only by the deployment, and are never shown again after they are saved. Machine tokens are stored as hashes. Shared files are reached only through signed links that expire. Plugins run in separate sandboxed isolates. Data is stored in Cloudflare D1, Durable Objects, and R2, and only the person who runs Eryn can access it. No system is perfectly secure, so do not send Eryn secrets you would not want processed by the providers and tools you configured.</p>
+<p>All traffic to Eryn is encrypted with TLS. Provider keys, OAuth tokens, SendBlue credentials, and MCP tokens are sealed with AES-GCM under a key held only by the deployment, and are never shown again after they are saved. Shared files are reached only through signed links that expire. Plugins run in separate sandboxed isolates. Data is stored in Cloudflare D1, Durable Objects, and R2, and only the person who runs Eryn can access it. No system is perfectly secure, so do not send Eryn secrets you would not want processed by the providers and tools you configured.</p>
 
 <h2>Deletion and retention</h2>
 <p>We keep data only as long as Eryn needs it, and then delete it:</p>
@@ -232,7 +226,6 @@ export function privacyPage(): Response {
 <li>browser sessions: until you sign out, or 30 days;</li>
 <li>raw incoming messages: 7 days;</li>
 <li>conversation history, workspace files, and server settings: until removed in the console, the server is deleted, or you ask us;</li>
-<li>work sent to a paired computer: the 200 most recent finished jobs for each account;</li>
 <li>shared files: the link lasts 24 hours, and the file is kept until you ask us to delete it;</li>
 <li>logs: a short period, normally days;</li>
 <li>your account and email address: until you ask us to delete them.</li>

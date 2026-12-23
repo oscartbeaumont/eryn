@@ -110,6 +110,11 @@ const MIGRATIONS: readonly (readonly string[])[] = [
 		)`,
 		`CREATE INDEX IF NOT EXISTS identity_claim_identity ON identity_claim (kind, external_id)`,
 	],
+	[
+		// Machines were removed: nothing pairs a computer any more.
+		`DROP TABLE IF EXISTS machine_pairing`,
+		`DROP TABLE IF EXISTS machine_device`,
+	],
 ];
 
 let ready: Promise<D1Database> | undefined;
@@ -167,7 +172,5 @@ export async function sweep(env: Env): Promise<void> {
 		db.prepare("DELETE FROM auth_session WHERE expires_at < ?").bind(now),
 		db.prepare("DELETE FROM login_code WHERE expires_at < ?").bind(now),
 		db.prepare("DELETE FROM identity_claim WHERE expires_at < ?").bind(now),
-		db.prepare("DELETE FROM machine_pairing WHERE expires_at < ?").bind(now),
-		db.prepare("DELETE FROM machine_device WHERE expires_at < ?").bind(now),
 	]);
 }

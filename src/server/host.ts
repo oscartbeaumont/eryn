@@ -27,7 +27,6 @@ import { mintMcpToken } from "../mcp/token.ts";
 import { commandShellPlugin } from "../plugins/commands/index.ts";
 import { filesPlugin } from "../plugins/files/index.ts";
 import { agentInstructionsPlugin } from "../plugins/instructions/index.ts";
-import { machinesPlugin } from "../plugins/machines/index.ts";
 import { policyPlugin } from "../plugins/policy/index.ts";
 import { remotePlugins } from "../plugins/remote/index.ts";
 import type { PluginRuntime } from "../plugins/remote/index.ts";
@@ -170,14 +169,6 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 			contextFor: options.contextFor,
 			grantFor: options.grantFor,
 			configRules: () => workspace.rules,
-		}),
-		machinesPlugin({
-			env,
-			serverId,
-			origin,
-			storage,
-			principalFor: options.principalFor,
-			rootForSession,
 		}),
 		sessionPlugin(new URL(origin).hostname),
 		agentInstructionsPlugin(

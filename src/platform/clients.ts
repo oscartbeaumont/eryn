@@ -3,7 +3,6 @@
 import { control } from "../control/index.ts";
 import type { Gateway } from "../gateway/do.ts";
 import type { Hub } from "../hub/do.ts";
-import type { Machines } from "../machines/do.ts";
 import type { Server, ServerAccess } from "../server/do.ts";
 import { client } from "./rpc.ts";
 import type { Client } from "./rpc.ts";
@@ -16,7 +15,6 @@ export interface Peers {
 	hub(serverId: string): Client<Hub>;
 	gateway(): Client<Gateway>;
 	/** One console user's paired computers and the jobs queued for them. */
-	machines(userId: string): Client<Machines>;
 }
 
 function peers(env: Env, deploy: string | undefined, origin: string | undefined): Peers {
@@ -24,7 +22,6 @@ function peers(env: Env, deploy: string | undefined, origin: string | undefined)
 		server: (serverId) => client<Server>(env.SERVER.get(env.SERVER.idFromName(serverId)), deploy, origin),
 		hub: (serverId) => client<Hub>(env.HUB.get(env.HUB.idFromName(serverId)), deploy, origin),
 		gateway: () => client<Gateway>(env.GATEWAY.get(env.GATEWAY.idFromName(GATEWAY_NAME)), deploy, origin),
-		machines: (userId) => client<Machines>(env.MACHINES.get(env.MACHINES.idFromName(userId)), deploy, origin),
 	};
 }
 

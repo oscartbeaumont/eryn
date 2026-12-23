@@ -13,7 +13,6 @@ export { workspaceSkillsPlugin } from "./skills/index.ts";
 
 export { workspacePlugin } from "./workspace/index.ts";
 
-export { machinesPlugin } from "./machines/index.ts";
 
 export { policyPlugin } from "./policy/index.ts";
 

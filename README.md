@@ -2,13 +2,10 @@
 
 Eryn is a personal agent you can reach from a messaging surface. It runs a
 hosted [OpenCode](https://opencode.ai) agent in a Cloudflare Durable Object and
-connects it to Discord or iMessage through a small provider layer. It can also
-hand work to OpenCode running on your own computers, as an opt-in feature.
+connects it to Discord or iMessage through a small provider layer.
 
 The agent, its workspace, its inference, and its tools do not know which surface
-a message came from. Discord and iMessage are providers. Machines are another
-place a turn can run, reached through tools rather than through the message
-path.
+a message came from. Discord and iMessage are providers.
 
 ## Architecture
 
@@ -17,49 +14,40 @@ flowchart LR
     discord[Discord]
     imessage[SendBlue]
     browser[Browser]
-    computers[Your computers<br/>OpenCode + machine plugin]
 
     subgraph worker[Cloudflare Worker]
         http[HTTP routes]
         mcp[MCP endpoint]
     end
 
-    db[(D1<br/>users, logins, servers,<br/>guilds, pairing)]
+    db[(D1<br/>users, logins, servers,<br/>guilds)]
     server["Server<br/>OpenCode, files, models"]
     hub["Hub<br/>channels, policy, events"]
     gateway[Gateway<br/>Discord socket]
-    machines["Machines<br/>paired computers, jobs"]
 
     discord --> gateway -->|inbound| server
     discord -->|interactions| http
     imessage --> http -->|inbound| server
     browser --> http --> db
     browser --> http --> server
-    browser --> http --> machines
-    computers -->|WebSocket| machines
     server -->|ingest, policy, approvals| hub
     server -->|MCP events and tools| mcp --> hub
-    server -->|jobs through the agent tools| machines
-    machines -->|job finished| server
     hub -->|MessagingProvider| discord
     hub -->|MessagingProvider| imessage
 ```
 
-One D1 database and four Durable Objects, each with one job:
+One D1 database and three Durable Objects, each with one job:
 
 | Store      | Owns                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------- |
-| D1         | Users, email login codes, browser sessions, linked identities and pending identity links, the server registry, Discord guild bindings, machine pairing codes |
+| D1         | Users, email login codes, browser sessions, linked identities and pending identity links, the server registry, Discord guild bindings |
 | `Server`   | One Eryn server: settings, inference, MCP links, config, files, the embedded OpenCode host |
 | `Hub`      | Messaging connections, the access policy, conversation bindings, the event log, every surface action |
 | `Gateway`  | The singleton Discord gateway socket                                                     |
-| `Machines` | One console user's paired computers, their tokens, and the job queue                     |
 
 The split is deliberate. `Server` never calls back into itself through the
 Worker, so the MCP endpoint can be a plain HTTP server. `Hub` never builds an
-agent, so a tool call cannot re-enter the object waiting on it. `Machines`
-never talks to a surface: it accepts work from a server and moves it to a
-computer.
+agent, so a tool call cannot re-enter the object waiting on it.
 
 Anything every request may need and no one object owns lives in D1, read
 straight from the Worker or whichever object needs it. A singleton object would
@@ -458,77 +446,6 @@ the Effect API does not load.
 A broken plugin never stops a host from building. Its failure is a status in the
 console and a log line, and the rest of the server carries on.
 
-## Machines
-
-Machines let the agent use your own computers. It is opt-in and off by default:
-you pair a computer, and even then only the servers you tick may send it work.
-
-A machine is a laptop or workstation running OpenCode with the Eryn machine
-plugin. The plugin keeps one WebSocket open to your account and accepts work
-over it. Nothing runs while OpenCode is closed, and the plugin does not add tools
-to your own agent or change your sessions.
-
-Setup follows the **Account → Machines** page:
-
-1. **Allow servers.** Tick which of your servers may send work to these
-   machines. With none ticked, no server can use them.
-2. **Add a machine.** Eryn shows a one-time pairing code and the exact config
-   entry. Add it to the global OpenCode config on that computer:
-   `~/.config/opencode/opencode.jsonc` on macOS and Linux, or
-   `%APPDATA%\opencode\opencode.jsonc` on Windows. The page also offers the
-   same instruction as a prompt you can paste into OpenCode.
-
-   ```json
-   {
-     "plugins": [
-       {
-         "package": "https://<your Eryn origin>/machines/plugin.js",
-         "options": { "pair": "WDJB-MJHT" }
-       }
-     ]
-   }
-   ```
-
-   `name` is optional and defaults to the hostname.
-3. Restart OpenCode there. The code is exchanged once for a credential stored on
-   the machine, and the machine appears in the console, online, with the
-   directories its OpenCode instances are running in.
-
-If there is no pairing code, or a code has already been used, the plugin uses a
-device flow instead: it prints a banner with a verification URL and a short
-code, tries to open the browser, and waits for you to approve it on the
-Machines page. The device code expires after ten minutes.
-
-When a machine is offline, work is queued and delivered when it reconnects. A
-finished job is reported back to the conversation that started it, so the agent
-can tell the people there.
-
-The plugin's credential lives in `~/.config/eryn/machine.json` (respecting
-`XDG_CONFIG_HOME`, or `%APPDATA%\eryn` on Windows), alongside a stable machine
-id and a small job-result cache so a redelivered job is not run twice. The file
-is written owner-only. **Revoke access** closes the machine's sockets, cancels
-its queued work, and refuses its next connection; the plugin then deletes its
-local credential.
-
-The agent gets five tools:
-
-- `machine_list` — your machines, whether each is online, their directories, and
-  any queued jobs.
-- `machine_run` — run a prompt on a machine, optionally with a session,
-  directory, agent, model, or files, and wait for the reply by default. Files can
-  be a workspace path or an HTTPS URL, such as a chat attachment; they are sent
-  as data URIs.
-- `machine_describe` — ask a machine which OpenCode plugin methods it offers,
-  its directory, and its recent sessions.
-- `machine_api` — call any method on the machine's OpenCode plugin context,
-  the escape hatch beyond prompts. Registration hooks, transforms, and the
-  credential API are never exposed.
-- `machine_job` — check a job's status or result, or cancel it.
-
-All of them require the speaker to be linked to a console account, and that
-account to have allowed the server on the Machines page. Otherwise the tool
-result says where to link or allow it.
-
 ## Prompt triggers
 
 A prompt trigger is an MCP server URL managed by one Eryn server. Another agent,
@@ -627,11 +544,6 @@ Older page URLs keep working: `/channels` (sub-pages included), `/messaging`,
 and `/triggers` open Connections; `/members`, `/roles`, and `/access` open
 Access; `/mcp` and `/plugins` open MCP; `/automations` opens Overview;
 `/inference` opens Inference; and `/configuration` opens Settings.
-
-`/console/account` is one page for the things that belong to you rather than a
-server: your email, linked Discord and iMessage identities, and machines. Its
-machines section, `/console/account#machines`, is where you allow servers, pair
-computers, rename or revoke them, and see recent jobs.
 
 The console is the server owner's. Everyone else reaches the agent through the
 server's connections.
@@ -764,13 +676,6 @@ iMessage connection under **Connections**. Open the new connection and copy its
 webhook URL into SendBlue's `receive` webhook. Each connection has its own URL
 and secret.
 
-### Machines
-
-No extra configuration. The machine plugin is served from the deployment at
-`/machines/plugin.js` with its origin filled in, and the `MACHINES` object is
-part of the same Worker. The plugin bundle is built from
-`packages/opencode-eryn` before the Worker, so a deploy includes it.
-
 ### Without the button
 
 ```sh
@@ -794,7 +699,7 @@ Set `ERYN_DOMAIN=eryn.example.com` to attach a custom domain, and
 | `EMAIL_FROM`         | var     | From address for login emails; must be on an onboarded sending domain |
 | `ERYN_CLOUD`         | secret  | Hosted only. Set to `true` to serve the landing page at `/`; a fork leaves it unset so `/` redirects to `/login` |
 | `ERYN_DOMAIN`        | build   | Custom domain attached by `cf deploy`                           |
-| `CONTROL`/`SERVER`/`HUB`/`GATEWAY`/`MACHINES` | binding | The five Durable Object namespaces |
+| `CONTROL`/`SERVER`/`HUB`/`GATEWAY` | binding | The four Durable Object namespaces |
 | `ARTIFACTS`          | binding | The R2 bucket for shared files and installed plugin bundles    |
 | `LOADER`             | binding | The Worker Loader that runs each plugin in its own isolate     |
 | `AI`                 | binding | Workers AI, for the experimental Clef decisions and Clairic extraction |
@@ -833,12 +738,6 @@ pnpm run check
 Start the dev server with `ADMIN_EMAIL=you@example.com pnpm dev`: a fresh
 database has no accounts, and self-hosted login only admits `ADMIN_EMAIL`.
 
-`pnpm dev` builds the machine plugin in `packages/opencode-eryn` first, then
-runs the Worker with `cf dev`. `pnpm build` does the same before `cf build`,
-and `pnpm deploy` before `cf deploy`, so the served `/machines/plugin.js` is
-never stale.
-
 `pnpm run check` runs lint, typecheck, and the build. `pnpm typecheck` also
-regenerates the Worker's binding types, which is what makes the `LOADER` and
-`MACHINES` bindings available to TypeScript. `pnpm test` runs the Node test
-suites, including the machine plugin's own tests.
+regenerates the Worker's binding types, which is what makes the `LOADER`
+binding available to TypeScript. `pnpm test` runs the Node test suites.

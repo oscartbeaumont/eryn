@@ -522,29 +522,6 @@ function tokenCredentials(
 	return { headers: { [shape.header]: shape.prefix + token } };
 }
 
-/** How long a machine job's result is quoted back into the conversation. */
-const JOB_RESULT_LIMIT = 2_000;
-
-/** The text a finished machine job should quote, bounded so a huge reply is not pasted in. */
-function jobResultText(result: unknown): string {
-	const quoted =
-		typeof result === "string"
-			? result
-			: typeof result === "object" && result !== null && "text" in result && typeof result.text === "string"
-				? result.text
-				: result === undefined
-					? ""
-					: (() => {
-							try {
-								return JSON.stringify(result);
-							} catch {
-								return String(result);
-							}
-						})();
-
-	return quoted.length > JOB_RESULT_LIMIT ? quoted.slice(0, JOB_RESULT_LIMIT) + "…" : quoted;
-}
-
 /** The message an iMessage sender uses to attach their number to their account. */
 const IMESSAGE_LINK = /^\s*link\s*[.!]?\s*$/i;
 
@@ -2629,29 +2606,6 @@ export class Server extends RpcObject {
 				this.inbound(message).catch((error: unknown) => log("server", "could not handle a webhook: " + describeError(error))),
 			);
 		}
-	}
-
-	/**
-	 * Tell a conversation that a job it queued on one of its speaker's machines
-	 * finished. The agent gets a short note and can mention the result; a
-	 * conversation that is gone is ignored.
-	 */
-	async machineJobFinished(input: {
-		readonly channel: string;
-		readonly sessionID?: string;
-		readonly job: { readonly id: string; readonly status: string; readonly result?: unknown; readonly error?: string };
-		readonly machineName: string;
-	}): Promise<void> {
-		const result = input.job.error ?? jobResultText(input.job.result);
-		const text = [
-			"Machine job " + input.job.id + " on " + input.machineName + " finished: " + input.job.status + ".",
-			result ? "Result: " + result : "",
-			"Tell the people in this conversation if it matters.",
-		]
-			.filter((line) => line !== "")
-			.join("\n");
-
-		await this.agent.machineFinished({ channel: input.channel, sessionID: input.sessionID, text });
 	}
 
 	async approval(approvalId: string, decision: "once" | "always" | "block", userId?: string): Promise<boolean> {

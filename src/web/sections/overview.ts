@@ -68,13 +68,6 @@ export function overview(data: ServerPageData): Markup {
 			href: serverHref(data.id, "mcp"),
 			action: "Connect",
 		},
-		{
-			done: false,
-			title: "Pair a machine",
-			description: "Run jobs on your own computer, not just in the cloud.",
-			href: "/console/account#machines",
-			action: "Pair",
-		},
 	];
 	const setupPending = required.some((step) => !step.done);
 	const setupDone = required.filter((step) => step.done).length;

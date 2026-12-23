@@ -47,7 +47,6 @@ import type {
 	ServerQuery,
 	ServerSectionOptions,
 } from "./sections/shared.ts";
-import { handleAccount } from "./account.ts";
 import { clearReturnCookie, handleIdentityLink, returnPath as linkReturnPath } from "./link.ts";
 import { IDENTITY_LINK_PATH } from "../mcp/paths.ts";
 import { serverPage } from "./server-page.ts";
@@ -140,7 +139,6 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 	if ((path === "/console" || path === "/console/") && request.method === "GET") {
 		return await dashboard(request, env, ctx);
 	}
-	if (path === "/console/account" || path.startsWith("/console/account/")) return await handleAccount(request, env, url, ctx);
 	if (path === "/console/new" && request.method === "GET") return await newServer(request, env);
 	if (path === "/console/servers" && request.method === "POST") return await createServer(request, env, ctx);
 

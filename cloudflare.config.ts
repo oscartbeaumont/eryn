@@ -46,8 +46,7 @@ const adminEmail = SELF_HOSTED
  *
  * The split is deliberate: D1 holds identity and the server registry, read
  * from wherever a request is, `Server` owns agent state (OpenCode, models, MCP links, files), `Hub` owns
- * the messaging data plane, `Gateway` owns the one long-lived Discord socket,
- * and `Machines` owns one person's paired computers and their job queue. No
+ * the messaging data plane, and `Gateway` owns the one long-lived Discord socket. No
  * object calls back into itself through the Worker, which is what lets the MCP
  * transport stay a plain HTTP endpoint.
  */
@@ -74,8 +73,8 @@ export default defineConfig({
 		env: {
 			ASSETS: bindings.assets(),
 
-			// Identity, logins, the server registry, Discord guild bindings, and
-			// machine pairing: the lookups every request may need and no one
+			// Identity, logins, the server registry, and Discord guild
+			// bindings: the lookups every request may need and no one
 			// object owns. The schema is applied from code (src/db).
 			DB: bindings.d1({ name: "eryn" }),
 			// The old control-plane object, kept only until D1 has imported it.
@@ -86,8 +85,6 @@ export default defineConfig({
 			HUB: bindings.durableObject({ worker: "eryn", exportName: "Hub" }),
 			// The singleton Discord gateway.
 			GATEWAY: bindings.durableObject({ worker: "eryn", exportName: "Gateway" }),
-			// One per console user: their paired computers and the jobs queued for them.
-			MACHINES: bindings.durableObject({ worker: "eryn", exportName: "Machines" }),
 
 			// Shared, expiring files the agent sends to a messaging surface.
 			// Configure an R2 lifecycle rule on this bucket to bound retention.
@@ -134,12 +131,13 @@ export default defineConfig({
 			Server: exports.durableObject({ storage: "sqlite" }),
 			Hub: exports.durableObject({ storage: "sqlite" }),
 			Gateway: exports.durableObject({ storage: "sqlite" }),
-			Machines: exports.durableObject({ storage: "sqlite" }),
 			// The Discord-only design these replace. The tombstones retire their
 			// provisioned namespaces, which is the one-off storage reset this
 			// upgrade needs. Keep them until every deployment has moved on.
 			BotGateway: exports.durableObject({ state: "deleted" }),
 			BotSession: exports.durableObject({ state: "deleted" }),
+			// Machines were removed; this deletes every paired computer and job.
+			Machines: exports.durableObject({ state: "deleted" }),
 		},
 	},
 });

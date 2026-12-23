@@ -45,8 +45,6 @@ export interface AnalyticsPropertiesMap {
 	eryn_console_viewed: { servers: number };
 	/** One page of a server's console was opened. */
 	eryn_server_viewed: { section: string };
-	/** The account page was opened. */
-	eryn_account_viewed: Record<string, never>;
 	eryn_server_created: Record<string, never>;
 	/** General settings were saved. */
 	eryn_server_updated: { name_changed: boolean; timezone_changed: boolean };
@@ -141,16 +139,6 @@ export interface AnalyticsPropertiesMap {
 	eryn_discord_everyone_role_updated: { role?: string };
 	eryn_connection_fallback_role_updated: { role?: string };
 	eryn_conversation_rules_updated: { rules: number };
-
-	// --- Machines ------------------------------------------------------------
-	eryn_machine_pairing_started: Record<string, never>;
-	eryn_machine_connected: { platform: string };
-	eryn_machine_approved: Record<string, never>;
-	eryn_machine_denied: Record<string, never>;
-	eryn_machine_renamed: Record<string, never>;
-	eryn_machine_revoked: Record<string, never>;
-	eryn_machine_job_cancelled: Record<string, never>;
-	eryn_machine_server_access_updated: { servers: number };
 
 	// --- Marketing page ------------------------------------------------------
 	landing_app_clicked: { location?: string };

@@ -122,7 +122,7 @@ function initial(value: string): string {
 }
 
 function siteUser(email: string): Markup {
-	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item" href="/console/account">${icon("users")} Account</a><a class="user-menu-item menu-narrow" href="/">${icon("globe")} Website</a><a class="user-menu-item menu-narrow" href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">${icon("github")} GitHub</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
+	return h`<details class="user-menu"><summary class="user-trigger" aria-label="Account"><span class="account-avatar" aria-hidden="true">${initial(email)}</span>${icon("chevron-down", "user-chevron")}</summary><div class="user-popover"><div class="user-popover-email truncate" title="${email}">${email}</div><a class="user-menu-item menu-narrow" href="/">${icon("globe")} Website</a><a class="user-menu-item menu-narrow" href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">${icon("github")} GitHub</a><form method="post" action="/logout"><button class="user-menu-item" type="submit">${icon("log-out")} Log out</button></form></div></details>`;
 }
 
 function headLink(input: { href: string; label: string; icon: IconName }): Markup {
