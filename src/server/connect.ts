@@ -93,6 +93,11 @@ export class ConnectBroker {
 		return [...this.waits.values()].some((wait) => wait.linkId === linkId);
 	}
 
+	/** How many calls are waiting for a speaker to connect an account. */
+	get size(): number {
+		return this.waits.size;
+	}
+
 	/** Stop waiting for a session that is going away. */
 	cancelSession(sessionID: string): void {
 		for (const wait of this.waits.values()) {

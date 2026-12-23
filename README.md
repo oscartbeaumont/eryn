@@ -157,6 +157,36 @@ While a conversation has no watch yet (for example before inference is
 configured), the Server prompts the session directly and tells the agent to
 create the watch. That is the bootstrap path, not the steady state.
 
+### When the host runs
+
+The OpenCode host lives in the Server's memory, and a Durable Object is billed
+for every second it stays in memory, so the host is not kept up. It starts when
+something needs it (an inbound message, a console page, an MCP trigger, or a
+scheduled automation) and closes after three quiet minutes, so the object can
+hibernate.
+
+Messages need no live host. An inbound message is recorded in Hub before the
+Server starts the host. The conversation's watch then reconnects from the cursor
+OpenCode saved, and Hub replays everything after it, including the message that
+woke the host. Hub puts a real cursor on every frame it sends, including the
+opening `active` frame and heartbeats, so a watch always has a position to
+resume from. A message the reply gate withheld is never replayed.
+
+Before closing, the Server checks what a sleeping host would miss:
+
+- A running turn, a pending approval or form, a connection prompt, or an MCP
+  trigger turn keeps the host up. These live only in memory.
+- Time-based automations (`at`, `every`, `cron`) get an alarm a few seconds
+  before their next due time, which starts the host so OpenCode's scheduler
+  can run them.
+- A watch on any MCP server other than Eryn's own keeps the host up, because
+  only the open stream would see that server's events.
+
+A Durable Object has one alarm, and the Server needs several: the idle check,
+the next wake, OpenCode's workspace suspend, and a restart into a new deploy.
+`src/server/alarms.ts` keeps them as named slots in storage and points the alarm
+at the earliest. The storage OpenCode receives routes its `setAlarm` calls into
+that schedule, so it cannot overwrite the Server's alarm.
 ## Experimental decision models
 
 This is an experiment, not a core feature. It is behind an account allowlist
