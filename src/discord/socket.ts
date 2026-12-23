@@ -11,14 +11,16 @@
  * keeps the face the single connection used to have: open when every shard is
  * open, stale when any shard is old, and ensure/recycle across the set.
  *
- * Cloudflare stops keeping a Durable Object in memory 15 minutes after an
- * outbound connection opens, so the owner should call `recycle()` (for example
- * from a Durable Object alarm) before that cap is reached.
+ * A connection does not have to live in one place. `suspend()` closes every
+ * shard in a way Discord keeps resumable and `sessions()` returns what a later
+ * connection needs to resume, so a short-lived owner such as a cron invocation
+ * can hold the gateway for a minute and hand it to the next one. Discord
+ * replays anything sent in between.
  */
 
 import { Schema } from "effect";
 
-import { describeError } from "../errors";
+import { describeError } from "../errors.ts";
 import { isString, jsonBody, numberField, stringField } from "../json.ts";
 import type { DiscordAttachment, DiscordUser } from "./api";
 import type { DiscordComponent } from "./components";
@@ -243,6 +245,14 @@ const GatewayPayloadSchema = Schema.Struct({
 
 type GatewayPayload = typeof GatewayPayloadSchema.Type;
 
+/** What one shard needs to resume its session on a new connection. */
+export interface ShardSession {
+	readonly session: string;
+	readonly sequence: number | null;
+	/** Discord asks resumes to use this URL rather than the default gateway. */
+	readonly resumeUrl?: string;
+}
+
 /** One connection: a single shard of the bot's gateway. */
 class DiscordShard {
 	private socket: WebSocket | undefined;
@@ -251,6 +261,9 @@ class DiscordShard {
 	private startTimer: ReturnType<typeof setTimeout> | undefined;
 	private sequence: number | null = null;
 	private session: string | undefined;
+	private resumeUrl: string | undefined;
+	/** How many times this shard has sent IDENTIFY, which Discord limits per day. */
+	identifies = 0;
 	private intervalMs = 45_000;
 	private awaitingAck = 0;
 	private attempt = 0;
@@ -259,12 +272,38 @@ class DiscordShard {
 	private broken = false;
 	private reshard = false;
 
+	private readonly token: string;
+	private readonly shard: { index: number; count: number };
+	private readonly log: (message: string) => void;
+	private readonly handlers: DiscordSocketHandlers;
+
 	constructor(
-		private readonly token: string,
-		private readonly shard: { index: number; count: number },
-		private readonly log: (message: string) => void,
-		private readonly handlers: DiscordSocketHandlers,
-	) {}
+		token: string,
+		shard: { index: number; count: number },
+		log: (message: string) => void,
+		handlers: DiscordSocketHandlers,
+		resume?: ShardSession,
+	) {
+		this.token = token;
+		this.shard = shard;
+		this.log = log;
+		this.handlers = handlers;
+
+		if (resume) {
+			this.session = resume.session;
+			this.sequence = resume.sequence;
+			this.resumeUrl = resume.resumeUrl;
+		}
+	}
+
+	/** The session to resume on a later connection, once Discord has given one. */
+	get resumable(): ShardSession | undefined {
+		if (!this.session) return undefined;
+
+		return this.resumeUrl
+			? { session: this.session, sequence: this.sequence, resumeUrl: this.resumeUrl }
+			: { session: this.session, sequence: this.sequence };
+	}
 
 	/** True when Discord rejected the bot configuration itself, such as a missing intent. */
 	get fatallyClosed(): boolean {
@@ -320,7 +359,19 @@ class DiscordShard {
 		this.reconnect("connection refresh");
 	}
 
+	/**
+	 * Close without ending the session, so a later connection can resume it.
+	 * Discord ends a session closed with 1000 or 1001 and keeps any other.
+	 */
+	suspend(): void {
+		this.close(4000, "Eryn handing over");
+	}
+
 	stop(): void {
+		this.close(1000, "Eryn shutting down");
+	}
+
+	private close(code: number, reason: string): void {
 		this.disposed = true;
 		this.stopHeartbeat();
 
@@ -334,7 +385,7 @@ class DiscordShard {
 		this.socket = undefined;
 
 		try {
-			socket?.close(1000, "Eryn shutting down");
+			socket?.close(code, reason);
 		} catch {
 			// The socket is already gone; nothing to clean up.
 		}
@@ -363,7 +414,10 @@ class DiscordShard {
 				num_shards: String(this.shard.count),
 			});
 
-			socket = new WebSocket(`${GATEWAY_URL}?${query}`);
+			// A session resumes on the URL Discord gave for it.
+			const base = this.session && this.resumeUrl ? this.resumeUrl.replace(/\/?$/, "/") : GATEWAY_URL;
+
+			socket = new WebSocket(`${base}?${query}`);
 		} catch (error) {
 			this.reconnect(`connect failed (${describeError(error)})`);
 
@@ -408,10 +462,7 @@ class DiscordShard {
 				return;
 			}
 
-			if (SESSION_RESET_CLOSE_CODES.has(event.code)) {
-				this.session = undefined;
-				this.sequence = null;
-			}
+			if (SESSION_RESET_CLOSE_CODES.has(event.code)) this.forget();
 
 			this.reconnect(`socket closed (${event.code})`);
 		});
@@ -471,6 +522,7 @@ class DiscordShard {
 		if (this.session) {
 			this.send(jsonBody({ op: 6, d: { token: this.token, session_id: this.session, seq: this.sequence ?? 0 } }));
 		} else {
+			this.identifies += 1;
 			this.send(
 				jsonBody({
 					op: 2,
@@ -489,10 +541,7 @@ class DiscordShard {
 
 	/** Opcode 9: a session that cannot resume starts over, one that can resumes. */
 	private handleInvalidSession(resumable: boolean): void {
-		if (!resumable) {
-			this.session = undefined;
-			this.sequence = null;
-		}
+		if (!resumable) this.forget();
 
 		this.reconnect(resumable ? "invalid session, resuming" : "invalid session, re-identifying");
 	}
@@ -505,6 +554,7 @@ class DiscordShard {
 			const session = stringField(payload.d, "session_id");
 
 			if (session !== undefined) this.session = session;
+			this.resumeUrl = stringField(payload.d, "resume_gateway_url");
 			this.attempt = 0;
 			this.log(this.say("gateway connected"));
 		} else if (payload.t === "RESUMED") {
@@ -513,6 +563,12 @@ class DiscordShard {
 		} else if (payload.t) {
 			DISCORD_EVENTS[payload.t]?.(payload.d, this.handlers);
 		}
+	}
+
+	private forget(): void {
+		this.session = undefined;
+		this.sequence = null;
+		this.resumeUrl = undefined;
 	}
 
 	private sendHeartbeat(): void {
@@ -600,12 +656,26 @@ export class DiscordSocket {
 		log: (message: string) => void,
 		handlers: DiscordSocketHandlers,
 		shards = 1,
+		resume: readonly (ShardSession | undefined)[] = [],
 	) {
 		const count = Math.max(1, Math.floor(shards));
+		// Sessions saved under another shard layout belong to other shards.
+		const saved = resume.length === count ? resume : [];
+
 		this.shards = Array.from(
 			{ length: count },
-			(_, index) => new DiscordShard(token, { index, count }, log, handlers),
+			(_, index) => new DiscordShard(token, { index, count }, log, handlers, saved[index]),
 		);
+	}
+
+	/** Each shard's session, in shard order, for a later connection to resume. */
+	sessions(): (ShardSession | undefined)[] {
+		return this.shards.map((shard) => shard.resumable);
+	}
+
+	/** How many IDENTIFYs the shards have sent. */
+	get identifies(): number {
+		return this.shards.reduce((total, shard) => total + shard.identifies, 0);
 	}
 
 	/** True when every shard is connected. */
@@ -653,6 +723,13 @@ export class DiscordSocket {
 		this.disposed = true;
 
 		for (const shard of this.shards) shard.stop();
+	}
+
+	/** Close every shard but keep the sessions resumable. */
+	suspend(): void {
+		this.disposed = true;
+
+		for (const shard of this.shards) shard.suspend();
 	}
 }
 

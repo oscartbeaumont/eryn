@@ -24,6 +24,7 @@ import { guildCount } from "./discord/guilds.ts";
 import { handleInteraction } from "./discord/interactions.ts";
 import type { DiscordInteraction } from "./discord/socket.ts";
 import { Gateway } from "./gateway/do.ts";
+import { RELAY_WINDOW_MS, relayGateway, relayStatus, rememberOrigin } from "./gateway/relay.ts";
 import { Hub } from "./hub/do.ts";
 import { isPostHogRequest, posthogProxy } from "./landing/analytics.ts";
 import { privacyPage, termsPage } from "./legal.ts";
@@ -588,7 +589,7 @@ export async function handleWorkerRequest(request: Request, env: Env, ctx: Execu
 		}
 
 		const [socket, guilds] = await Promise.all([
-			fromWorker(env, url.origin).gateway().wake().catch(() => undefined),
+			relayStatus(env).catch(() => undefined),
 			guildCount(env).catch(() => undefined),
 		]);
 
@@ -614,6 +615,7 @@ export default {
 		// every request teaches it the origin it was served from. Local requests
 		// are ignored inside; the work is done once per isolate.
 		ctx.waitUntil(ensureEndpoint(env, url.origin).catch(() => undefined));
+		ctx.waitUntil(rememberOrigin(env, url.origin).catch(() => undefined));
 
 		const handled = await handleWorkerRequest(request, env, ctx).catch((error: unknown) => {
 			log("worker", "request failed: " + String(error));
@@ -624,8 +626,25 @@ export default {
 		return handled ?? new Response("Not found", { status: 404 });
 	},
 
-	scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-		ctx.waitUntil(fromWorker(env).gateway().wake().catch(() => undefined));
-		ctx.waitUntil(sweep(env).catch((error: unknown) => log("db", "sweep failed: " + describeError(error))));
+	/**
+	 * Runs every minute, and spends nearly all of it holding the Discord
+	 * gateway (see `gateway/relay.ts`). A Worker is not billed for that wall
+	 * time; the Durable Object that used to hold the socket was.
+	 */
+	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+		const fifth = new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0;
+
+		if (fifth) ctx.waitUntil(sweep(env).catch((error: unknown) => log("db", "sweep failed: " + describeError(error))));
+		const run = await relayGateway(env, controller.scheduledTime + RELAY_WINDOW_MS).catch((error: unknown) => {
+			log("gateway", "relay failed: " + describeError(error));
+
+			return undefined;
+		});
+
+		// An instance of the old Gateway object still running an earlier deploy
+		// holds its own socket. A call from this deploy restarts it into the
+		// current code, which holds none. Only once the relay runs every minute:
+		// until then the old socket is what covers the gaps.
+		if (fifth && run?.everyMinute) await fromWorker(env).gateway().wake().catch(() => undefined);
 	},
 } satisfies ExportedHandler<Env>;
