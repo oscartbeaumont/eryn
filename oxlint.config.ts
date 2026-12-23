@@ -34,7 +34,7 @@ export default defineConfig({
   ],
   // Plugins replaces oxlint's default set, so the preset list is kept and the
   // Effect rules are added to it.
-  plugins: [...(cloudflare.plugins ?? []), "effecttsgo"],
+  plugins: [...(cloudflare.plugins ?? []), ...(recommended.plugins ?? [])],
   rules: {
     ...cloudflare.rules,
     ...reactRulesOff,
@@ -76,9 +76,8 @@ export default defineConfig({
       },
     },
     {
-      // The landing site is a second TypeScript project (`tsconfig.landing.json`)
-      // that the type-aware linter does not load, so its type information is
-      // unreliable. Type checking still covers it.
+      // The landing site is a second TypeScript project (`src/landing/tsconfig.json`),
+      // and these rules misread its Solid JSX types. Type checking still covers it.
       files: ["src/landing/**"],
       rules: {
         "typescript/no-unsafe-argument": "off",

@@ -1,10 +1,16 @@
 {
 	"compilerOptions": {
 		"target": "es2024",
-		"lib": ["es2024", "dom", "dom.iterable"],
+		"lib": [
+			"es2024",
+			"dom",
+			"dom.iterable"
+		],
 		"module": "preserve",
 		"moduleResolution": "bundler",
-		"types": ["vite/client"],
+		"types": [
+			"vite/client"
+		],
 		"strict": true,
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
@@ -14,5 +20,8 @@
 		"jsx": "preserve",
 		"jsxImportSource": "@solidjs/web"
 	},
-	"include": ["src/landing", "src/public.ts"]
+	"include": [
+		".",
+		"../public.ts"
+	]
 }
