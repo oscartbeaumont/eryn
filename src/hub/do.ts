@@ -205,6 +205,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const HEARTBEAT_MS = 20_000;
 
+/** How far back a stream resuming from an expired cursor replays. */
+const STALE_REPLAY_MS = 10 * 60_000;
+
 const encoder = new TextEncoder();
 
 function frameText(frame: Frame): Uint8Array {
@@ -248,6 +251,14 @@ export class Hub extends RpcObject {
 			)`,
 		);
 		state.storage.sql.exec("CREATE INDEX IF NOT EXISTS event_channel ON event (channel, seq)");
+		// A message the reply gate withheld or the fast path answered stays in
+		// history but was never published, so a watch replaying from its cursor
+		// must not receive it. Rows from before this column were all published.
+		const columns = state.storage.sql.exec<{ name: string }>("PRAGMA table_info(event)").toArray();
+
+		if (!columns.some((column) => column.name === "published")) {
+			state.storage.sql.exec("ALTER TABLE event ADD COLUMN published INTEGER NOT NULL DEFAULT 1");
+		}
 		// Only arm when nothing is scheduled. Re-arming on every cold start
 		// pushes the retention sweep into the future forever.
 		void state.storage.getAlarm().then((at) => (at === null ? state.storage.setAlarm(Date.now() + DAY_MS) : undefined));
@@ -1059,6 +1070,7 @@ export class Hub extends RpcObject {
 	 * when a message is withheld or answered directly.
 	 */
 	async publishAdmission(admission: Admission): Promise<void> {
+		this.ctx.storage.sql.exec("UPDATE event SET published = 1 WHERE cursor = ?", admission.event.cursor);
 		this.publish(admission.event);
 	}
 
@@ -1073,7 +1085,7 @@ export class Hub extends RpcObject {
 		};
 
 		this.ctx.storage.sql.exec(
-			"INSERT INTO event (cursor, channel, payload, created) VALUES (?, ?, ?, ?)",
+			"INSERT INTO event (cursor, channel, payload, created, published) VALUES (?, ?, ?, ?, 0)",
 			stored.cursor,
 			message.channel,
 			JSON.stringify(message),
@@ -1298,8 +1310,15 @@ export class Hub extends RpcObject {
 		const stream = new ReadableStream<Uint8Array>({
 			start: async (controller) => {
 				let closed = false;
+				// The client saves the cursor from every frame, including `active`
+				// and heartbeats, and resumes from it after a reconnect. The Server
+				// closes its host when idle, so the saved cursor must always name
+				// a real point in the log; a null would make the next connect
+				// start from "now" and drop the message that woke the host.
+				let position: string | null = from ?? this.latestCursor();
 				const write = (frame: Frame) => {
 					if (closed) return;
+					if (frame.type === "event") position = frame.cursor;
 
 					try {
 						controller.enqueue(frameText(frame));
@@ -1313,12 +1332,13 @@ export class Hub extends RpcObject {
 
 				// Replay first. Live events that arrive meanwhile wait in `pending`
 				// so nothing falls between the query and the subscription.
-				let last: string | null = null;
+				let truncated = false;
 
 				try {
-					const rows = this.replay(channel, from);
+					const replay = this.replay(channel, from);
 
-					for (const row of rows) {
+					truncated = replay.truncated;
+					for (const row of replay.rows) {
 						const payload = Schema.decodeUnknownOption(InboundMessageSchema)(JSON.parse(row.payload));
 
 						write({
@@ -1329,17 +1349,16 @@ export class Hub extends RpcObject {
 							data: JSON.parse(row.payload) as unknown,
 							cursor: row.cursor,
 						});
-						last = row.cursor;
 					}
 				} catch (error) {
 					log("hub", `could not replay events: ${describeError(error)}`);
 				}
 
-				write({ type: "active", cursor: last ?? from ?? null, truncated: false });
+				write({ type: "active", cursor: position, truncated });
 				subscriber.ready = true;
 				for (const frame of subscriber.pending) subscriber.write(frame);
 				subscriber.pending = [];
-				heartbeat = setInterval(() => write({ type: "heartbeat", cursor: null }), HEARTBEAT_MS);
+				heartbeat = setInterval(() => write({ type: "heartbeat", cursor: position }), HEARTBEAT_MS);
 			},
 			cancel: () => {
 				if (heartbeat) clearInterval(heartbeat);
@@ -1350,35 +1369,40 @@ export class Hub extends RpcObject {
 		return stream;
 	}
 
+	/** The newest cursor in the log, which any channel can resume from. */
+	private latestCursor(): string | null {
+		return (
+			this.ctx.storage.sql.exec<{ cursor: string }>("SELECT cursor FROM event ORDER BY seq DESC LIMIT 1").toArray()[0]
+				?.cursor ?? null
+		);
+	}
+
 	private replay(
 		channel: string | undefined,
 		from: string | undefined,
-	): Array<{ cursor: string; payload: string; created: number }> {
+	): { rows: Array<{ cursor: string; payload: string; created: number }>; truncated: boolean } {
 		// No cursor means "from now": the subscription is live, and replaying the
 		// whole log would make every reconnect re-answer old messages.
-		if (!from) return [];
+		if (!from) return { rows: [], truncated: false };
 
-		const after =
-			this.ctx.storage.sql
-				.exec<{ seq: number }>("SELECT seq FROM event WHERE cursor = ?", from)
-				.toArray()[0]?.seq ?? 0;
-
-		if (channel) {
-			return this.ctx.storage.sql
-				.exec<{ cursor: string; payload: string; created: number }>(
-					"SELECT cursor, payload, created FROM event WHERE channel = ? AND seq > ? ORDER BY seq ASC LIMIT 500",
-					channel,
-					after,
-				)
-				.toArray();
-		}
-
-		return this.ctx.storage.sql
+		const known = this.ctx.storage.sql
+			.exec<{ seq: number }>("SELECT seq FROM event WHERE cursor = ?", from)
+			.toArray()[0]?.seq;
+		// A cursor past retention is older than everything left in the log.
+		// Replaying all of that would re-answer days of messages, so only the
+		// last few minutes come back, which covers the message that just woke
+		// the host. The client is told the replay is incomplete.
+		const after = known ?? 0;
+		const since = known === undefined ? Date.now() - STALE_REPLAY_MS : 0;
+		const scope = channel ? "channel = ? AND " : "";
+		const rows = this.ctx.storage.sql
 			.exec<{ cursor: string; payload: string; created: number }>(
-				"SELECT cursor, payload, created FROM event WHERE seq > ? ORDER BY seq ASC LIMIT 500",
-				after,
+				`SELECT cursor, payload, created FROM event WHERE ${scope}seq > ? AND created >= ? AND published = 1 ORDER BY seq ASC LIMIT 500`,
+				...(channel ? [channel, after, since] : [after, since]),
 			)
 			.toArray();
+
+		return { rows, truncated: known === undefined };
 	}
 
 	/** Drop replay history past its retention window. */

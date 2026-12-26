@@ -92,12 +92,33 @@ import type {
 	TriggerPromptResult,
 	TriggerReadResult,
 } from "./models.ts";
+import { AlarmSchedule, hostStorage } from "./alarms.ts";
 import { seedServer } from "./seed.ts";
-
-const AWAKE_MS = 2 * 60_000;
 
 /** How long after its last call a server with a live host counts as busy. */
 const BUSY_MS = 5 * 60_000;
+
+/**
+ * How long a host with nothing to do stays up after its last call. A live host
+ * keeps the object in memory and is billed for every second of it, so it is
+ * closed once quiet; the next message rebuilds it from storage.
+ */
+const IDLE_MS = 60_000;
+
+/** How often a host that has to stay up is checked again. */
+const RECHECK_MS = 60_000;
+
+/**
+ * A session still reported as running with no host event for this long is
+ * treated as stuck, so a lost `idle` event cannot pin the object forever.
+ */
+const STUCK_MS = 30 * 60_000;
+
+/** How early to start the host before a scheduled automation is due. */
+const AUTOMATION_LEAD_MS = 5_000;
+
+/** The shortest sleep before an overdue automation wakes the host again. */
+const MIN_SLEEP_MS = 5 * 60_000;
 
 /** A connection as the console lists it: messaging or MCP trigger. */
 export interface ConnectionView {
@@ -577,6 +598,7 @@ export class Server extends RpcObject {
 	private readonly agent: ServerAgent;
 	private inFlight = 0;
 	private lastActivityAt = Date.now();
+	private readonly alarms: AlarmSchedule;
 	/** When each conversation last got the no-inference notice. */
 	private readonly inferenceNotices = new Map<string, number>();
 
@@ -584,9 +606,11 @@ export class Server extends RpcObject {
 		super(state, env);
 		this.serverId = state.id.name ?? "";
 		this.store = recordStore(state.storage, env.ENCRYPTION_KEY);
+		this.alarms = new AlarmSchedule(state.storage);
 		this.agent = new ServerAgent({
 			env,
 			storage: state.storage,
+			hostStorage: hostStorage(state.storage, this.alarms),
 			serverId: this.serverId,
 			origin: () => this.origin,
 			conversations: async () => await this.conversations(),
@@ -598,6 +622,10 @@ export class Server extends RpcObject {
 			links: async () => await this.linksForHost(),
 			linkStore: this.linkStore(),
 			promptConnection: async (principal, link) => await this.promptConnection(principal, link),
+			hostStarted: () => {
+				this.lastActivityAt = Date.now();
+				this.ctx.waitUntil(this.armIdle().catch((error: unknown) => log("server", "could not arm the idle check: " + describeError(error))));
+			},
 		});
 	}
 
@@ -611,7 +639,65 @@ export class Server extends RpcObject {
 		} finally {
 			this.inFlight -= 1;
 			this.lastActivityAt = Date.now();
+			await this.armIdle().catch((error: unknown) => log("server", "could not arm the idle check: " + describeError(error)));
 		}
+	}
+
+	/**
+	 * Make sure a live host has an idle check pending. The check re-arms itself
+	 * from the last call when it fires, so this writes storage at most once per
+	 * idle cycle rather than once per call.
+	 */
+	private async armIdle(): Promise<void> {
+		if (!this.agent.hasHost()) return;
+		const pending = await this.alarms.get("idle");
+
+		if (pending !== undefined && pending > Date.now()) return;
+		await this.alarms.set("idle", this.lastActivityAt + IDLE_MS);
+	}
+
+	/**
+	 * Close the host once nothing needs it, so the object can hibernate.
+	 *
+	 * Closing loses only what lives in memory, so it waits for running turns,
+	 * pending approvals, forms, connection prompts, and triggers. Messages need
+	 * no live host: an inbound message starts it, and the conversation's watch
+	 * replays from its saved cursor. Scheduled automations get an alarm for
+	 * their next due time. A watch on another MCP server keeps the host up.
+	 */
+	private async idle(): Promise<void> {
+		if (!this.agent.hasHost()) return;
+		const now = Date.now();
+		// The window starts when the conversation last moved, which for a long
+		// turn is when it finished, not when the message that started it came in.
+		const last = Math.max(this.lastActivityAt, this.agent.lastTurnEventAt);
+		const quiet = now - last;
+
+		if (this.inFlight > 0) return await this.alarms.set("idle", now + IDLE_MS);
+		if (this.agent.busy()) {
+			if (quiet < STUCK_MS) return await this.alarms.set("idle", now + RECHECK_MS);
+			log("server", "closing a busy host that has sent no event for " + Math.round(quiet / 60_000) + " minutes");
+		} else if (quiet < IDLE_MS) {
+			return await this.alarms.set("idle", last + IDLE_MS);
+		}
+
+		const plan = await this.agent.sleepPlan().catch((error: unknown) => {
+			// Without the automation list there is no knowing what sleeping would
+			// miss, so stay up and ask again later.
+			log("server", "could not read automations before sleeping: " + describeError(error));
+
+			return { keepAwake: true, nextDueAt: undefined };
+		});
+
+		if (plan.keepAwake) return await this.alarms.set("idle", now + IDLE_MS);
+
+		await this.agent.close();
+		await this.alarms.set("workspace", undefined);
+		await this.alarms.set(
+			"wake",
+			plan.nextDueAt === undefined ? undefined : Math.max(plan.nextDueAt - AUTOMATION_LEAD_MS, now + MIN_SLEEP_MS),
+		);
+		log("server", "closed the idle host");
 	}
 
 	override async alarm(): Promise<void> {
@@ -620,22 +706,46 @@ export class Server extends RpcObject {
 		if (this.restartPending) {
 			// A turn may still be running inside the host. Wait for the object to
 			// be quiet before resetting into the new deploy.
-			if (this.inFlight > 0 || (this.agent.hasHost() && Date.now() - this.lastActivityAt < BUSY_MS)) {
+			if (
+				this.inFlight > 0 ||
+				this.agent.busy() ||
+				(this.agent.hasHost() && Date.now() - this.lastActivityAt < BUSY_MS)
+			) {
 				await this.ctx.storage.setAlarm(Date.now() + 5_000);
 
 				return;
 			}
 
+			// The new instance starts with no host. One that was running may
+			// hold a watch or a schedule only it knows about, so have the new
+			// instance start it again and let the idle check decide from there.
+			if (this.agent.hasHost()) await this.alarms.set("wake", Date.now() + 1_000);
 			await this.agent.close().catch(() => undefined);
 
 			return await super.alarm();
 		}
 
-		if ((await this.hub().channels()).length > 0) {
-			await this.agent.wake().catch((error: unknown) => log("server", "could not wake the host: " + describeError(error)));
+		// An alarm with no slot behind it came from somewhere else: the deploy
+		// before this one re-armed every two minutes to keep the host up. Start
+		// the host once, as that alarm would have, and let the idle check work
+		// out from the automations when it next needs to run.
+		const stray = await this.alarms.empty();
+		const due = await this.alarms.due(Date.now());
+
+		if (stray && (await this.hub().channels()).length > 0) due.push("wake");
+
+		if (due.includes("workspace")) {
+			await this.agent.workspaceAlarm().catch((error: unknown) => log("server", "workspace alarm failed: " + describeError(error)));
 		}
 
-		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
+		if (due.includes("wake")) {
+			// OpenCode's scheduler runs whatever is due once the host is up.
+			this.lastActivityAt = Date.now();
+			await this.agent.wake().catch((error: unknown) => log("server", "could not wake for an automation: " + describeError(error)));
+			await this.armIdle();
+		}
+
+		if (due.includes("idle")) await this.idle();
 	}
 
 	// --- State ---------------------------------------------------------------
@@ -732,14 +842,12 @@ export class Server extends RpcObject {
 		await this.hub().setPolicy(defaultPolicy());
 		await this.hub().setOwner(ownerId);
 		await seedServer(this.ctx.storage, this.serverId);
-		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
 
 		return settings;
 	}
 
 	async wake(): Promise<{ ready: boolean }> {
 		await this.agent.wake().catch((error: unknown) => log("server", describeError(error)));
-		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
 
 		return { ready: this.agent.ready() };
 	}
@@ -2392,7 +2500,6 @@ export class Server extends RpcObject {
 			connectionId: binding.connectionId,
 			name: binding.name,
 		});
-		await this.ctx.storage.setAlarm(Date.now() + AWAKE_MS);
 	}
 
 	async detach(channelId: string): Promise<void> {

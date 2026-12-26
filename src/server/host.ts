@@ -52,6 +52,11 @@ export interface HostConfig {
 export interface HostOptions {
 	readonly env: Env;
 	readonly storage: DurableObjectStorage;
+	/**
+	 * The storage handed to OpenCode itself. Its alarm calls are routed into the
+	 * Server's shared alarm schedule; everything else is the object's storage.
+	 */
+	readonly hostStorage: DurableObjectStorage;
 	readonly serverId: string;
 	readonly origin: string;
 	/** The channel project root for a session, resolved at tool-call time. */
@@ -220,7 +225,7 @@ export async function buildHost(config: HostConfig, options: HostOptions): Promi
 
 	if (options.requestConnection) hostFetchOptions.requestConnection = options.requestConnection;
 	const built = await createHost({
-		storage,
+		storage: options.hostStorage,
 		models: {
 			snapshot: false,
 			fetch: true,

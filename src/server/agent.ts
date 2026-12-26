@@ -37,6 +37,8 @@ import type { Mutable } from "../mutable.ts";
 export interface AgentDeps {
 	readonly env: Env;
 	readonly storage: DurableObjectStorage;
+	/** The storage OpenCode gets, whose alarm calls share the Server's alarm. */
+	readonly hostStorage: DurableObjectStorage;
 	readonly serverId: string;
 	readonly origin: () => string | undefined;
 	/** Every bound conversation, joined with its project. */
@@ -52,6 +54,8 @@ export interface AgentDeps {
 	 * false when they cannot be asked.
 	 */
 	readonly promptConnection: (principal: TurnPrincipal & { readonly channel: string }, link: McpLink) => Promise<boolean>;
+	/** A host finished building. The Server arms its idle check from here. */
+	readonly hostStarted: () => void;
 }
 
 interface RunningHost {
@@ -89,6 +93,12 @@ interface CommandSummary {
 }
 
 const HOST_VERSION = "8";
+
+/** Host events that mean a conversation is moving. */
+const TURN_EVENT = /^(session|message|permission|question)\./;
+
+/** The name Eryn's own messaging MCP server has in every host. */
+const ERYN_MCP = "eryn";
 
 function automationName(channelId: string): string {
 	return "messages:" + channelId;
@@ -155,6 +165,15 @@ export class ServerAgent {
 	private consuming: Promise<void> | undefined;
 	private abort: AbortController | undefined;
 	private readyAt = 0;
+	/** Sessions OpenCode reports as running a turn, from `session.status` events. */
+	private readonly busySessions = new Set<string>();
+	/**
+	 * When the host last sent an event about a turn. A running turn streams them
+	 * steadily, and \`session.status\` idle is the last one, so this is when the
+	 * conversation last moved. Bus-wide events are not counted, so a periodic
+	 * one cannot keep an idle host up.
+	 */
+	lastTurnEventAt = 0;
 
 	constructor(private readonly deps: AgentDeps) {
 		this.connections = new ConnectBroker({
@@ -202,6 +221,51 @@ export class ServerAgent {
 		return this.running !== undefined;
 	}
 
+	/**
+	 * Whether closing the host now would lose work: a turn is running, a person
+	 * is being asked something, or a trigger or attach is still in progress.
+	 * Everything here lives in memory and does not survive the object sleeping.
+	 */
+	busy(): boolean {
+		return (
+			this.busySessions.size > 0 ||
+			this.approvals.waiting > 0 ||
+			this.connections.size > 0 ||
+			this.triggerTurns.size > 0 ||
+			this.attaching.size > 0 ||
+			this.handling.size > 0
+		);
+	}
+
+	/**
+	 * What a sleeping host would miss. Time-based automations only need a wake
+	 * at their next due time. Watches on Eryn's own MCP server are caught up by
+	 * the next inbound message, because OpenCode resumes a watch from its saved
+	 * cursor. A watch on any other MCP server needs the stream held open, so a
+	 * server with one stays awake.
+	 */
+	async sleepPlan(): Promise<{ readonly keepAwake: boolean; readonly nextDueAt?: number }> {
+		const host = this.running ? await this.running.promise.catch(() => undefined) : undefined;
+
+		if (!host) return { keepAwake: false };
+		const automations = await host.experimental.automation.list();
+		let nextDueAt: number | undefined;
+		let keepAwake = false;
+
+		for (const automation of automations) {
+			if (automation.status !== "active") continue;
+
+			if (automation.trigger.type === "event") {
+				if (automation.trigger.server !== ERYN_MCP) keepAwake = true;
+				continue;
+			}
+
+			if (automation.nextDueAt !== undefined) nextDueAt = Math.min(nextDueAt ?? Infinity, automation.nextDueAt);
+		}
+
+		return nextDueAt === undefined ? { keepAwake } : { keepAwake, nextDueAt };
+	}
+
 	/** Build or reuse a host whose inputs have not changed. */
 	async ensureHost(): Promise<HostInterface> {
 		const origin = this.deps.origin();
@@ -244,11 +308,13 @@ export class ServerAgent {
 		this.consuming = undefined;
 		this.approvals.close();
 		this.connections.close();
+		this.busySessions.clear();
 		// Plugin status describes the plugins this build loads, not a previous one.
 		this.runtime.reset();
 		const promise = buildHost(config, {
 			env: this.deps.env,
 			storage: this.deps.storage,
+			hostStorage: this.deps.hostStorage,
 			serverId: this.deps.serverId,
 			origin,
 			rootForSession: (sessionID) => this.rootForSession(sessionID),
@@ -262,10 +328,14 @@ export class ServerAgent {
 
 		this.running = { promise, signature: key };
 		this.readyAt = Date.now() + 3_000;
+		const started = Date.now();
 
 		void promise
 			.then(async (host) => {
 				this.readyAt = Date.now() + 3_000;
+				// Every message after an idle close pays this, so it is worth seeing.
+				log("server", "host started in " + (Date.now() - started) + "ms");
+				this.deps.hostStarted();
 				this.startConsuming(host);
 				await this.attachAll(host);
 				await previous?.then((old) => old.close()).catch(() => undefined);
@@ -276,6 +346,13 @@ export class ServerAgent {
 			});
 
 		return await promise;
+	}
+
+	/** Run OpenCode's workspace suspend, which it scheduled through the shared alarm. */
+	async workspaceAlarm(): Promise<void> {
+		const host = this.running ? await this.running.promise.catch(() => undefined) : undefined;
+
+		await host?.alarm();
 	}
 
 	/** Ensure the host and every bound channel's session and automation. */
@@ -365,7 +442,9 @@ export class ServerAgent {
 		// must not keep suppressing prompts forever.
 		try {
 			const automations = await host.experimental.automation.list({ sessionID });
-			const existing = automations.find((entry) => entry.name === name);
+			// A paused or finished watch delivers nothing, so it must not suppress
+			// the direct prompt either.
+			const existing = automations.find((entry) => entry.name === name && entry.status === "active");
 
 			automationID = existing?.id;
 		} catch (error) {
@@ -430,6 +509,18 @@ export class ServerAgent {
 		const data = toJsonObject(event?.data);
 
 		if (!type || !data) return;
+		if (TURN_EVENT.test(type)) this.lastTurnEventAt = Date.now();
+
+		if (type === "session.status") {
+			const sessionID = stringField(data, "sessionID");
+			const status = stringField(toJsonObject(data.status), "type");
+
+			if (!sessionID || !status) return;
+			if (status === "idle") this.busySessions.delete(sessionID);
+			else this.busySessions.add(sessionID);
+
+			return;
+		}
 
 		if (type === "permission.asked") {
 			const sessionID = stringField(data, "sessionID");
@@ -614,9 +705,11 @@ export class ServerAgent {
 		// mid-turn cannot change the permissions this turn runs with.
 		if (record.sessionID) await this.freezePrincipal(record.sessionID, channel);
 
-		// Once the agent has created its watch and the MCP stream is open, the
-		// event drives the turn and prompting here would run it twice.
-		if (record.automationID && this.ready()) return false;
+		// Once the agent has created its watch, the event drives the turn and
+		// prompting here would run it twice. The host may have been asleep: the
+		// watch resumes from its saved cursor when the host starts, so Hub replays
+		// this message to it and the turn still happens exactly once.
+		if (record.automationID) return false;
 
 		if (!record.sessionID) return false;
 		const ref = modelRef((await this.deps.settings()).model);
@@ -924,6 +1017,7 @@ export class ServerAgent {
 		this.running = undefined;
 		this.sessionChannel.clear();
 		this.channelSession.clear();
+		this.busySessions.clear();
 		await running?.promise.then((host) => host.close()).catch(() => undefined);
 	}
 }

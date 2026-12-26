@@ -503,6 +503,11 @@ export class ApprovalBroker {
 	}
 
 	/** Drop every wait for a session that is going away. */
+	/** How many approvals and forms are waiting for a person. */
+	get waiting(): number {
+		return this.pending.size;
+	}
+
 	cancelSession(sessionID: string): void {
 		for (const [id, pending] of this.pending) {
 			if (pending.sessionID !== sessionID) continue;
