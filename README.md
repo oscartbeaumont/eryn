@@ -6,6 +6,16 @@
 > existing accounts can still sign in. A self-hosted deployment keeps working
 > as it is, but issues and pull requests are not being looked at.
 
+**Why I stopped.** A Discord bot is hard to run cheaply on Cloudflare Workers.
+Discord only sends server messages over a WebSocket the bot keeps open, and a
+Durable Object holding an outbound WebSocket can never hibernate, so the bot
+alone uses about 335,000 GB-s a month, most of the Workers Paid allowance. I
+tried holding the socket from the Worker's cron instead, which costs almost
+nothing, but no one else runs a bot that way, and I didn't want to depend on
+it. That experiment is on the `oscar/o/cron-gateway-relay` branch. I now use
+OpenCode's mobile app with a persistent machine, which covers what I built Eryn
+for.
+
 Eryn is a personal agent you can reach from a messaging surface. It runs a
 hosted [OpenCode](https://opencode.ai) agent in a Cloudflare Durable Object and
 connects it to Discord or iMessage through a small provider layer.
