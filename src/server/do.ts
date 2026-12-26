@@ -2967,6 +2967,8 @@ export class Server extends RpcObject {
 		});
 
 		await registerGuild(this.env, guildId, this.serverId, connection.id);
+		// The socket may be idle with no guild to serve; this one needs it now.
+		this.ctx.waitUntil(fromObject(this.env).gateway().wake().catch(() => undefined));
 	}
 
 	/** Remove a connection, its conversations, and any triggers that pointed at them. */

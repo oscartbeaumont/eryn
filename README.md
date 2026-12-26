@@ -18,14 +18,14 @@ flowchart LR
     subgraph worker[Cloudflare Worker]
         http[HTTP routes]
         mcp[MCP endpoint]
-        relay[Cron relay<br/>Discord socket]
     end
 
     db[(D1<br/>users, logins, servers,<br/>guilds)]
     server["Server<br/>OpenCode, files, models"]
     hub["Hub<br/>channels, policy, events"]
+    gateway[Gateway<br/>Discord socket]
 
-    discord --> relay -->|inbound| server
+    discord --> gateway -->|inbound| server
     discord -->|interactions| http
     imessage --> http -->|inbound| server
     browser --> http --> db
@@ -36,13 +36,14 @@ flowchart LR
     hub -->|MessagingProvider| imessage
 ```
 
-One D1 database and two Durable Objects, each with one job:
+One D1 database and three Durable Objects, each with one job:
 
 | Store      | Owns                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------- |
 | D1         | Users, email login codes, browser sessions, linked identities and pending identity links, the server registry, Discord guild bindings |
 | `Server`   | One Eryn server: settings, inference, MCP links, config, files, the embedded OpenCode host |
 | `Hub`      | Messaging connections, the access policy, conversation bindings, the event log, every surface action |
+| `Gateway`  | The singleton Discord gateway socket                                                     |
 
 The split is deliberate. `Server` never calls back into itself through the
 Worker, so the MCP endpoint can be a plain HTTP server. `Hub` never builds an
@@ -52,8 +53,7 @@ Anything every request may need and no one object owns lives in D1, read
 straight from the Worker or whichever object needs it. A singleton object would
 sit in one place, serve one call at a time, and restart on every deploy, so
 every login, signed-in page, and incoming message would queue behind it. The
-Discord socket is the one thing that must be unique, because Discord allows one
-socket per shard, and the Worker's cron holds it (see Discord below).
+only singleton left is `Gateway`, because Discord allows one socket per shard.
 The schema is applied from code (`src/db`), so a fork needs no migration step.
 
 Every inbound message, whatever its surface, takes one path: the surface
@@ -101,19 +101,9 @@ numbered text every approval carries anyway.
 ### Discord
 
 One bot application serves the whole deployment. Each Eryn server binds to one
-guild. The Worker's cron holds the sharded socket, looks up the guild's Eryn server
-in D1, and forwards normalised messages to that server's `inbound` method.
-
-The socket is not held by a Durable Object. An object with an outbound
-WebSocket can never hibernate, so it would be billed for every second of the
-month, about 335,000 GB-s. A Worker is billed for CPU, not wall time, and a cron
-run may last 15 minutes. So the cron runs every five minutes and each run holds
-the gateway for 4 minutes 57 seconds (`src/gateway/relay.ts`), about as many
-reconnects as one long-lived socket sees anyway. It resumes the session the
-previous run saved in D1, and Discord replays anything sent in the gap. It closes
-with code 4000, which keeps the session resumable, and saves the session for
-the next run. A replay can repeat a message, and Hub drops repeats. The
-`Gateway` object is left only to hand its old guild bindings to D1. Slash commands and button presses arrive at the Worker's interaction
+guild. The `Gateway` object holds the sharded socket, looks up the guild's Eryn
+server in D1, and forwards normalised messages to that server's `inbound`
+method. Slash commands and button presses arrive at the Worker's interaction
 endpoint and go straight to the server; permission checks run in the server's
 own Discord provider. The
 Discord provider is built for the bound guild, so a channel id from any other
