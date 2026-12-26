@@ -286,8 +286,17 @@ export function loginPage(input: {
 	error?: string;
 	sent?: boolean;
 	email?: string;
+	/** The hosted deployment is shutting down: say so above the form. */
+	deprecated?: boolean;
 }): Response {
 	const email = input.email ?? "";
+	const notice = input.deprecated
+		? h`<div class="auth-alert">${alert(
+				"warn",
+				"Eryn is deprecated and no longer takes new accounts. If you already have one, you can still sign in.",
+				"Eryn is shutting down",
+			)}</div>`
+		: "";
 	const error = input.error ? h`<div class="auth-alert" id="auth-error">${alert("destructive", input.error)}</div>` : "";
 	const invalid = input.error ? raw(' aria-invalid="true"') : "";
 	const describedBy = (ids: string): string => (input.error ? "auth-error " + ids : ids);
@@ -298,7 +307,7 @@ export function loginPage(input: {
 		? h`<form method="post" action="/verify" class="auth-form" data-busy-label="Signing in…"><input type="hidden" name="email" value="${email}"><div class="auth-sent"><span class="auth-sent-text" id="code-sent-text">Sent to <strong class="auth-sent-email">${email || "your email"}</strong></span><a class="auth-change" href="/login">Use a different email</a></div><div class="field"><label class="label" for="code">Six-digit code</label><div class="otp"${input.error ? raw(" data-invalid") : ""} data-otp><input class="otp-input" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" title="Enter the six-digit code" aria-describedby="${describedBy("code-sent-text code-hint")}"${invalid} autofocus>${slots}</div><p class="hint" id="code-hint">Paste it or type it in. Check spam if it has not arrived.</p></div>${authSubmit("Sign in")}</form>`
 		: h`<form method="post" action="/login" class="auth-form" data-busy-label="Sending code…"><div class="field"><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email" value="${email}" required autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="you@example.com"${input.error ? raw(' aria-describedby="auth-error"') : ""}${invalid} autofocus></div>${authSubmit("Send code")}</form>`;
 
-	const content = h`<div class="auth-stack"><header class="auth-intro"><h1 id="auth-title">${input.sent ? h`Check your <span class="auth-accent">email</span>` : h`Sign in to <span class="auth-accent">Eryn</span>`}</h1><p class="auth-lede">${input.sent ? "Enter the code we sent to finish signing in." : "Login to manage your Eryn agents."}</p></header><section class="auth-card" aria-labelledby="auth-title">${error}${form}<p class="sr-only" id="auth-live" role="status" aria-live="polite"></p></section></div>${AUTH_SCRIPT}`;
+	const content = h`<div class="auth-stack"><header class="auth-intro"><h1 id="auth-title">${input.sent ? h`Check your <span class="auth-accent">email</span>` : h`Sign in to <span class="auth-accent">Eryn</span>`}</h1><p class="auth-lede">${input.sent ? "Enter the code we sent to finish signing in." : "Login to manage your Eryn agents."}</p></header><section class="auth-card" aria-labelledby="auth-title">${notice}${error}${form}<p class="sr-only" id="auth-live" role="status" aria-live="polite"></p></section></div>${AUTH_SCRIPT}`;
 
 	return authShell({
 		title: input.sent ? "Check your email" : "Sign in",

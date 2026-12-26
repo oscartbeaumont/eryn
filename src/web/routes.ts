@@ -1,7 +1,7 @@
 /** The browser routes: sign-in, the server list, and server settings. */
 
 import { capture, createTracker } from "../analytics.ts";
-import { log } from "../config.ts";
+import { isCloud, log } from "../config.ts";
 import { DISCORD_CALLBACK_PATH, exchange, readState } from "../discord/oauth.ts";
 import { control } from "../control/index.ts";
 import { isTimeZone } from "../core/timezone.ts";
@@ -126,7 +126,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 		return redirect("/console" + path.slice("/app".length) + url.search);
 	}
 
-	if (path === "/login" && request.method === "GET") return loginPage({});
+	if (path === "/login" && request.method === "GET") return loginPage({ deprecated: isCloud(env) });
 	if (path === "/login" && request.method === "POST") return await sendCode(request, env, ctx);
 	if (path === "/verify" && request.method === "GET") {
 		return loginPage({ sent: true, email: url.searchParams.get("email") ?? undefined });
@@ -256,7 +256,7 @@ export async function handleWeb(request: Request, env: Env, ctx: ExecutionContex
 }
 
 async function sendCode(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-	if (!sameOrigin(request)) return loginPage({ error: "That request did not come from this site." });
+	if (!sameOrigin(request)) return loginPage({ deprecated: isCloud(env), error: "That request did not come from this site." });
 	const email = field(await formFields(request), "email");
 
 	try {
@@ -269,10 +269,10 @@ async function sendCode(request: Request, env: Env, ctx: ExecutionContext): Prom
 		}
 
 		if (!result.sent) {
-			return loginPage({ email, error: result.error ?? "The login email could not be sent. Try again." });
+			return loginPage({ deprecated: isCloud(env), email, error: result.error ?? "The login email could not be sent. Try again." });
 		}
 	} catch (error) {
-		return loginPage({ email, error: describeError(error) });
+		return loginPage({ deprecated: isCloud(env), email, error: describeError(error) });
 	}
 
 	return redirect("/verify?email=" + encodeURIComponent(email));
