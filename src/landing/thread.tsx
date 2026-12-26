@@ -643,12 +643,23 @@ export function ThreadLanding() {
 				<div class="mx-auto flex min-h-14 w-full max-w-[1280px] items-center justify-between gap-6 px-5 sm:px-8">
 					<Brand />
 					<nav aria-label="Primary" class="flex items-center">
-						<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.sm}`} href={CONSOLE} location="nav">
-							Get started
+						<Action analytics="landing_app_clicked" class={`${BUTTON.outline} ${BUTTON.sm}`} href={CONSOLE} location="nav">
+							Sign in
 						</Action>
 					</nav>
 				</div>
 			</header>
+
+			<div class="border-b border-line bg-panel" role="note">
+				<p class="mx-auto w-full max-w-[1280px] px-5 py-3 text-[0.875rem] leading-[1.6] text-muted sm:px-8">
+					<strong class="font-semibold text-ink">Eryn is deprecated.</strong> The hosted service no longer accepts new
+					accounts, and its Discord bot is offline. Existing accounts can still sign in, and the source stays on{" "}
+					<a class="text-ink underline underline-offset-2" href={REPOSITORY}>
+						GitHub
+					</a>
+					.
+				</p>
+			</div>
 
 			<main id="main" tabindex="-1">
 				<section class="relative isolate border-b border-line" id="hero">
@@ -662,16 +673,16 @@ export function ThreadLanding() {
 								{LEDE}
 							</p>
 							<div class="enter mt-9 flex flex-wrap gap-2" style={delay(0.2)}>
-								<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="hero">
-									Get started <Icon name="arrow-right" />
-								</Action>
 								<Action
 									analytics="landing_repository_clicked"
-									class={`${BUTTON.outline} ${BUTTON.md}`}
+									class={`${BUTTON.primary} ${BUTTON.md}`}
 									href={REPOSITORY}
 									location="hero"
 								>
 									<Icon name="github" /> View source
+								</Action>
+								<Action analytics="landing_app_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={CONSOLE} location="hero">
+									Sign in
 								</Action>
 							</div>
 						</div>
@@ -753,14 +764,14 @@ export function ThreadLanding() {
 						>
 							<div>
 								<Label>Hosted</Label>
-								<h3 class="mt-3 text-[1.25rem] font-semibold tracking-[-0.03em] text-balance">We run it for you</h3>
+								<h3 class="mt-3 text-[1.25rem] font-semibold tracking-[-0.03em] text-balance">Closed to new accounts</h3>
 								<p class="mt-2 mb-8 max-w-[46ch] text-[0.875rem] leading-[1.65] text-muted">
-									Sign in with your email and get going. Nothing to maintain or setup.
+									The hosted service is deprecated. If you already have an account, you can still sign in with your email.
 								</p>
 							</div>
 							<div class="mt-auto flex flex-wrap content-start gap-2 border-t border-line pt-6">
-								<Action analytics="landing_app_clicked" class={`${BUTTON.primary} ${BUTTON.md}`} href={CONSOLE} location="cta">
-									Get started <Icon name="arrow-right" />
+								<Action analytics="landing_app_clicked" class={`${BUTTON.outline} ${BUTTON.md}`} href={CONSOLE} location="cta">
+									Sign in
 								</Action>
 							</div>
 						</div>
