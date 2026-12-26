@@ -241,7 +241,7 @@ export function publicShell(input: {
 	readonly cacheControl?: string;
 	readonly status?: number;
 }): Response {
-	const content = h`<div class="public-body"><a class="skip-link" href="#main">Skip to content</a><header class="public-head"><div class="public-head-inner">${brand()}<a class="btn btn-primary" href="/console">Get started</a></div></header><main class="public-main${input.narrow ? " narrow" : ""}" id="main" tabindex="-1">${input.content}</main><footer class="public-foot"><div class="public-foot-inner"><p>Created by <a href="https://otbeaumont.me" rel="noreferrer">Oscar Beaumont</a></p><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a><a href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">GitHub</a></nav></div></footer></div>`;
+	const content = h`<div class="public-body"><a class="skip-link" href="#main">Skip to content</a><header class="public-head"><div class="public-head-inner">${brand()}<a class="btn btn-outline" href="/console">Sign in</a></div></header><main class="public-main${input.narrow ? " narrow" : ""}" id="main" tabindex="-1">${input.content}</main><footer class="public-foot"><div class="public-foot-inner"><p>Created by <a href="https://otbeaumont.me" rel="noreferrer">Oscar Beaumont</a></p><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:oscar@otbeaumont.me">Contact</a><a href="https://github.com/oscartbeaumont/eryn" rel="noreferrer">GitHub</a></nav></div></footer></div>`;
 
 	return new Response(
 		page({

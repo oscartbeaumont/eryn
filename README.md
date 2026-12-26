@@ -1,5 +1,11 @@
 # Eryn
 
+> [!WARNING]
+> Eryn is deprecated and no longer maintained. The hosted service at
+> eryn.otbeaumont.me takes no new accounts, and its Discord bot is offline;
+> existing accounts can still sign in. A self-hosted deployment keeps working
+> as it is, but issues and pull requests are not being looked at.
+
 Eryn is a personal agent you can reach from a messaging surface. It runs a
 hosted [OpenCode](https://opencode.ai) agent in a Cloudflare Durable Object and
 connects it to Discord or iMessage through a small provider layer.

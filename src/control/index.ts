@@ -19,7 +19,7 @@ import { newId } from "../core/ids.ts";
 import { database } from "../db/index.ts";
 import { BotError, botError, describeError } from "../errors.ts";
 import type { Mutable } from "../mutable.ts";
-import { loginAllowed, PRIVATE_LOGIN_ERROR } from "./login.ts";
+import { loginAllowed, loginError } from "./login.ts";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -251,7 +251,7 @@ export function control(env: Env, background: Background = (work) => void work.c
 				if (!EMAIL_PATTERN.test(email)) throw botError("Enter a valid email address.");
 				const account = await userByEmail(email);
 
-				if (!loginAllowed(env, email, account !== undefined)) return { sent: false, error: PRIVATE_LOGIN_ERROR };
+				if (!loginAllowed(env, email, account !== undefined)) return { sent: false, error: loginError(env) };
 				const code = numericCode();
 				const hash = await codeHash(email, code, secret());
 				const now = Date.now();
@@ -327,13 +327,13 @@ export function control(env: Env, background: Background = (work) => void work.c
 			},
 		),
 
-		/** Exchange a code for a session. An allowed first login creates the account. */
+		/** Exchange a code for a session. On a self-hosted deployment, the admin's first login creates the account. */
 		verifyCode: guard("verifyCode", async (address: string, code: string, userAgent?: string): Promise<{ session: string; user: User }> => {
 			const email = normaliseEmail(address);
 			const database = await db();
 			const account = await userByEmail(email);
 
-			if (!loginAllowed(env, email, account !== undefined)) throw botError(PRIVATE_LOGIN_ERROR);
+			if (!loginAllowed(env, email, account !== undefined)) throw botError(loginError(env));
 			const now = Date.now();
 			// Every guess counts, right or wrong, and the count is taken before the
 			// comparison so parallel guesses cannot share one attempt.

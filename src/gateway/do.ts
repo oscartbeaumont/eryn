@@ -9,7 +9,7 @@
  * where they are needed, not here.
  */
 
-import { KEYS, log, optional } from "../config.ts";
+import { KEYS, isCloud, log, optional } from "../config.ts";
 import { InboundMessageSchema, asConnectionId, asConversationId, asGuildId } from "../core/schema.ts";
 import { describeError } from "../errors.ts";
 import { discordRest } from "../discord/api.ts";
@@ -151,6 +151,18 @@ export class Gateway extends RpcObject {
 
 	private async keepAlive(): Promise<void> {
 		if (this.restartPending) return;
+
+		// The hosted deployment is deprecated, and its bot no longer listens for
+		// messages. Close a socket an earlier deploy opened and stop the keep-alive.
+		// Slash commands still arrive over HTTP. A self-hosted deployment is unchanged.
+		if (isCloud(this.env)) {
+			this.socket?.stop();
+			this.socket = undefined;
+			await this.ctx.storage.deleteAlarm();
+
+			return;
+		}
+
 		if (!this.token) return;
 
 		if (!this.socket) {
