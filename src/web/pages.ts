@@ -227,6 +227,7 @@ function authShell(input: {
 			title: input.title,
 			description: input.description,
 			body,
+			noindex: true,
 		}),
 	);
 }

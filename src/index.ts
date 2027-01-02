@@ -71,6 +71,7 @@ function healthOriginAllowed(origin: string): boolean {
 function healthHeaders(request: Request): Headers {
 	const headers = new Headers({
 		"cache-control": "no-store",
+		"x-robots-tag": "noindex",
 		"access-control-allow-methods": "GET, HEAD, OPTIONS",
 		"access-control-allow-headers": "accept",
 		"access-control-max-age": "86400",
